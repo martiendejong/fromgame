@@ -1,0 +1,369 @@
+// Core game loop: player/car, clock and light, NPC schedules, creatures, interactions, GM hooks. World-specific content comes from the pack.
+import * as THREE from 'three';
+import { createWorld } from './world.js';
+import * as M from './models.js';
+import { clamp, lerp, smoothstep, polyDist, fmtTime, rng } from './util.js';
+import { Director } from './director.js';
+import { buildUI, makeAudio, STR } from './ui.js';
+import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
+
+const BEAT_NL = {
+  arrive: 'Je rijdt alleen door een bosrijke omgeving. Je navigatie is twintig minuten geleden uitgevallen; de radio geeft alleen ruis. Na een bocht moet je remmen: een enorme omgevallen boom versperrt de weg. Zwarte kraaien cirkelen erboven. Je herkent de situatie meteen.',
+  van: 'In je spiegel nadert een witte bestelbus. Hij stopt dertig meter achter je. Een man van middelbare leeftijd stapt uit en loopt naar je raam.',
+  turnback: 'Je keert de auto. De weg is leeg en stil.', town: 'Een klein dorp. Een diner, een sheriffspost. Onmiskenbaar het dorp uit de serie.',
+};
+const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+export class Game {
+  constructor(canvas, pack) {
+    this.pack = pack; this.canvas = canvas; this.lang = localStorage.getItem('from.lang') || ((navigator.language || 'nl').slice(0, 2) === 'en' ? 'en' : 'nl');
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, 1, 0.15, 1200); this.scene.add(this.camera);
+    this.scene.fog = new THREE.FogExp2(0x8a9a9a, 0.007); this.scene.background = new THREE.Color(0x8a9a9a);
+    // lights
+    this.hemi = new THREE.HemisphereLight(0x9bb0c0, 0x2a3326, 1.0); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0d0, 2.2); this.scene.add(this.sun, this.sun.target);
+    this.moon = new THREE.DirectionalLight(0x6f86c8, 0.0); this.moon.position.set(-60, 120, 80); this.scene.add(this.moon);
+    this.torch = new THREE.SpotLight(0xfff2d8, 0, 55, 0.5, 0.55, 1.2); this.scene.add(this.torch, this.torch.target);
+    this.torchOn = true; this.pl = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffc27a, 0, 16, 1.6); this.scene.add(l); return l; });
+    this.headL = new THREE.SpotLight(0xfff0c8, 0, 60, 0.5, 0.5, 1.2); this.scene.add(this.headL, this.headL.target);
+    // stars
+    { const n = 700, p = new Float32Array(n * 3), r = rng(5); for (let i = 0; i < n; i++) { const a = r() * 6.283, b = Math.acos(r() * 0.95), R = 900; p[i * 3] = Math.sin(b) * Math.cos(a) * R; p[i * 3 + 1] = Math.cos(b) * R; p[i * 3 + 2] = Math.sin(b) * Math.sin(a) * R; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); this.scene.add(this.stars); }
+    this.world = createWorld(pack); this.scene.add(this.world.group);
+    this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this);
+    this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
+    this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
+    this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.saved = this.loadSave();
+    this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); this.setupTitle();
+  }
+  S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
+  isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = w; this.H = h; }
+  // ---------------------------------------------------------------- setup
+  setupTitle() {
+    const T = this.ui.title; T.querySelector('#bstart').onclick = () => this.newGame(); const bc = T.querySelector('#bcont'); if (this.saved) { bc.hidden = false; bc.onclick = () => this.continueGame(); }
+    T.querySelector('#blang').onclick = () => { this.lang = this.lang === 'nl' ? 'en' : 'nl'; localStorage.setItem('from.lang', this.lang); this.ui.refreshText(); };
+    this.ui.death.querySelector('button').onclick = () => this.retry();
+    this.ui.act.hidden = true; this.ui.hud.hidden = true; this.ui.refreshText(); this.renderLoop();
+  }
+  initEntities(startMin, day) {
+    for (const o of [...this.npcs, ...this.creatures, ...this.extra]) this.scene.remove(o.h ? o.h.group : o.group); this.npcs = []; this.creatures = []; this.extra = [];
+    const c = this.pack.clock; this.clock.day = day; this.clock.min = startMin; this.clock.abs = (day - 1) * 1440 + startMin; this.lastMinute = Math.floor(startMin);
+    const P = this.world.places, r = rng(42);
+    for (const cs of this.pack.cast) {
+      if (cs.optional || cs.spawn) continue; const npc = this.makeNpc(cs, 0, 0), tg = this.npcTarget(npc), p = P[tg.place];
+      if (p && p.size) { const q = p.interior(r); npc.x = q[0]; npc.z = q[1]; } else if (p) { npc.x = p.at[0] + 3; npc.z = p.at[1] + 5; } else { npc.x = (r() - 0.5) * 80; npc.z = 4; }
+      npc.destKey = tg.place; this.placeNpc(npc);
+    }
+    if (!this.player) { this.player = { x: 0, z: 0, y: 0, a: 0, hp: 100, h: M.makeHuman({ skin: 0.45, shirt: [0.35, 0.4, 0.5], pants: [0.2, 0.22, 0.3], hair: [0.12, 0.09, 0.07] }), t: 0, speed: 0 }; this.scene.add(this.player.h.group); }
+    if (!this.car) { this.car = { x: 0, z: 0, a: 0, v: 0, fuel: this.pack.start.car.fuel, g: M.makeCar() }; this.scene.add(this.car.g); }
+  }
+  makeNpc(cs, x, z) {
+    const h = M.makeHuman(cs.look); this.scene.add(h.group); const n = { id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0 }; this.npcs.push(n); return n;
+  }
+  placeNpc(n) { n.h.group.position.set(n.x, this.world.heightAt(n.x, n.z), n.z); n.h.group.rotation.y = n.a; }
+  newGame() {
+    this.audio.start(); const c = this.pack.clock; this.items = [...this.pack.start.items]; this.flags = {}; this.tension = 0.1; this.dir.log = [];
+    this.initEntities(c.start.h * 60 + c.start.m, c.start.day);
+    const r = this.pack.road; this.car.x = r.start.at[0]; this.car.z = r.start.at[1]; this.car.a = r.start.heading; this.car.v = 0; this.player.hp = 100; this.inCar = true; this.camYaw = this.car.a;
+    this.begin(); this.say('narrator', this.lang === 'nl' ? BEAT_NL.arrive : this.pack.beats[0].text); this.setObjective(this.lang === 'nl' ? 'Kijk wat er met de weg is.' : 'See what is wrong with the road.'); this.dir.note('start', 'arrived by car, tree on road');
+    this.vanT = 0; this.van = null; this.world.updateForest(this.car.x, this.car.z);
+  }
+  continueGame() {
+    const s = this.saved; if (!s) return this.newGame(); this.audio.start(); this.items = s.items; this.flags = s.flags; this.tension = s.tension || 0.3; this.dir.log = [];
+    this.initEntities(this.pack.clock.sunrise + 90, s.day); for (const id of s.dead || []) { const n = this.npcs.find(n => n.id === id); if (n) { n.alive = false; n.h.group.visible = false; } }
+    const sp = this.world.places.sheriff; this.player.x = sp.doorOut[0]; this.player.z = sp.doorOut[1]; this.inCar = false; this.car.x = 14; this.car.z = 6; this.car.a = 1.57; this.player.hp = 100; this.flags.arrivedTown = true; this.begin(); this.say('system', `${this.t('day')} ${s.day}`);
+    this.world.updateForest(this.player.x, this.player.z);
+  }
+  begin() { this.state = 'play'; this.ui.act.hidden = false; this.ui.title.hidden = true; this.ui.death.hidden = true; this.ui.hud.hidden = false; this.canvas.focus(); this.dead = false; }
+  retry() { if (this.saved) { this.ui.death.hidden = true; this.continueGame(); } else location.reload(); }
+  loadSave() { try { return JSON.parse(localStorage.getItem('from.save') || 'null'); } catch { return null; } }
+  save() { try { const s = { day: this.clock.day, items: this.items, flags: this.flags, tension: this.tension, dead: this.npcs.filter(n => !n.alive).map(n => n.id) }; localStorage.setItem('from.save', JSON.stringify(s)); this.saved = s; } catch { /* storage blocked */ } }
+  // ---------------------------------------------------------------- input
+  bindInput() {
+    const k = this.keys;
+    addEventListener('keydown', e => {
+      if (this.state !== 'play') return; const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input') { if (e.key === 'Escape') { e.target.blur(); if (this.talking) this.closeDialog(); } return; }
+      k[e.code] = true;
+      if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn;
+      else if (e.code === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.ui.act.querySelector('input').focus(); }
+      else if (e.code === 'Tab') { e.preventDefault(); this.toggleJournal(); }
+      if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+    });
+    addEventListener('keyup', e => { k[e.code] = false; });
+    this.canvas.addEventListener('mousedown', () => { if (this.state === 'play' && !this.talking) this.canvas.requestPointerLock?.(); });
+    document.addEventListener('pointerlockchange', () => { this.mouse.lock = document.pointerLockElement === this.canvas; });
+    addEventListener('mousemove', e => { if (this.mouse.lock) { this.camYaw -= e.movementX * 0.0024; this.camPitch = clamp(this.camPitch + e.movementY * 0.0021, -0.25, 1.1); this.camAuto = 2; } });
+    addEventListener('wheel', e => { this.camDist = clamp(this.camDist + Math.sign(e.deltaY) * 0.6, 3, 12); });
+    this.ui.act.onsubmit = e => { e.preventDefault(); const i = this.ui.act.querySelector('input'), v = i.value.trim(); i.value = ''; i.blur(); if (v) this.act(v); };
+    this.ui.dlg.querySelector('#dlgform').onsubmit = e => { e.preventDefault(); const i = e.target.querySelector('input'), v = i.value.trim(); i.value = ''; if (v) this.talk(v); };
+  }
+  // ---------------------------------------------------------------- messaging
+  say(kind, text, who) {
+    if (!text) return; const names = { narrator: '', system: '', you: this.lang === 'nl' ? 'Jij' : 'You', radio: 'Radio', voice: '???', npc: who || '' };
+    const nm = kind === 'npc' ? ((this.npcs.find(n => n.id === who) || {}).name || who || '') : names[kind] ?? ''; this.ui.addLog(kind, nm, text); this.dir.note(kind, (nm ? nm + ': ' : '') + text);
+  }
+  npcSpeak(n, text) { this.say('npc', text, n.id); this.ui.bubble(n.id, text, 6000); n.say = 6; if (this.talking === n) this.ui.dlg.querySelector('#dlgtxt').textContent = text; }
+  setObjective(t) { this.objective = t; this.ui.hud.querySelector('#obj').textContent = t ? this.t('objective') + ': ' + t : ''; }
+  // ---------------------------------------------------------------- interactions
+  pressF() {
+    if (this.talking) return; const it = this.interact; if (!it) return;
+    if (it.kind === 'exitcar') this.exitCar(); else if (it.kind === 'entercar') this.enterCar(); else if (it.kind === 'talk') this.openDialog(it.target); else if (it.kind === 'sleep') this.trySleep(true);
+  }
+  enterCar() { this.inCar = true; this.player.h.group.visible = false; this.camYaw = this.car.a; this.flags.drove = true; }
+  exitCar() { if (Math.abs(this.car.v) > 4) return; const c = Math.cos(this.car.a), s = Math.sin(this.car.a); const [x, z] = this.world.collide(this.car.x - c * 2.1, this.car.z + s * 2.1, 0.4); this.player.x = x; this.player.z = z; this.player.a = this.car.a; this.inCar = false; this.player.h.group.visible = true; this.car.v = 0; }
+  computeInteract() {
+    const p = this.player, cx = this.inCar ? this.car.x : p.x, cz = this.inCar ? this.car.z : p.z; let best = null, bd = 1e9;
+    if (this.inCar) { if (Math.abs(this.car.v) < 4) best = { kind: 'exitcar', label: this.t('exitCar') + ' (F)' }; this.interact = best; return; }
+    for (const n of this.npcs) { if (!n.alive) continue; const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.2 && d < bd) { bd = d; best = { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F)` }; } }
+    for (const n of this.extra) if (n.talk) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.6 && d < bd) { bd = d; best = { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F)` }; } }
+    const dc = Math.hypot(this.car.x - cx, this.car.z - cz); if (dc < 4 && dc < bd) { bd = dc; best = { kind: 'entercar', label: this.t('enterCar') + ' (F)' }; }
+    const tal = this.nearTalisman(); if (tal && 2 < bd) best = { kind: 'pray', label: this.t('pray') };
+    const pl = this.world.placeAt(cx, cz); if (pl && pl.protected && this.isNight() && !best) best = { kind: 'sleep', label: this.t('sleep') };
+    this.interact = best;
+  }
+  nearTalisman() { const p = this.player; for (const t of this.world.talismans) if (t.hp > 0 && Math.hypot(t.wx - p.x, t.wz - p.z) < 2.6) return t; return null; }
+  describeSurroundings() { const p = this.player, near = Object.values(this.world.places).filter(o => !o.hidden && Math.hypot(o.at[0] - p.x, o.at[1] - p.z) < 60).map(o => o.name[this.lang]); return near.length ? near.join(', ') + '.' : '...'; }
+  // ---------------------------------------------------------------- dialog + GM
+  openDialog(npc) {
+    this.talking = npc; document.exitPointerLock?.(); const d = this.ui.dlg; d.hidden = false; d.querySelector('#dlgname').textContent = npc.name; d.querySelector('#dlgtxt').textContent = '';
+    const q = d.querySelector('#dlgq'); q.innerHTML = ''; const qs = this.lang === 'nl' ? ['Wie ben je?', 'Waar zijn we?', 'Wat moet ik doen?', 'Vertel over de nacht'] : ['Who are you?', 'Where are we?', 'What should I do?', 'Tell me about the night'];
+    for (const s of qs) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => this.talk(s); q.appendChild(b); }
+    d.querySelector('#dlgin').focus(); if (npc.id === 'thomas' && !npc.met) this.talk(this.lang === 'nl' ? 'Wie ben je, waar zijn we?' : 'Who are you, where are we?', true);
+    npc.facePlayer = true; this.flags['met_' + npc.id] = true;
+  }
+  closeDialog() { this.talking = null; this.ui.dlg.hidden = true; this.canvas.focus(); }
+  async talk(text, silent) {
+    const n = this.talking; if (!n) return; if (!silent) this.say('you', text); this.dir.note('talk', `to ${n.id}: ${text}`); this.ui.dlg.querySelector('#dlgtxt').textContent = '...';
+    const res = await this.dir.ask('talk', text, n.id); if (res && (res.say?.length || res.narration)) { if (!(res.say || []).some(s => s.id === n.id) && res.narration) this.ui.dlg.querySelector('#dlgtxt').textContent = ''; this.dir.apply(res); }
+    else this.npcSpeak(n, npcReply(this, n, text));
+  }
+  async act(text) {
+    this.say('you', text); this.dir.note('act', text); const res = await this.dir.ask('action', text);
+    if (res) this.dir.apply(res); else { const r = offlineAct(this, text); if (r) this.say('narrator', r); }
+  }
+  toggleJournal() {
+    const j = this.ui.jr; j.hidden = !j.hidden; if (j.hidden) return; document.exitPointerLock?.();
+    const L = this.dir.log.filter(l => l.kind !== 'system').slice(-30).map(l => `<div class="jl ${l.kind}"><b>${l.t}</b> ${l.text.replace(/</g, '&lt;')}</div>`).join('');
+    j.innerHTML = `<h3>${this.t('journal')}</h3><div>${this.t('objective')}: ${this.objective || '-'}</div><div>${this.t('items')}: ${this.items.join(', ') || '-'}</div><hr>${L}`;
+  }
+  // ---------------------------------------------------------------- events (called by director)
+  knockAt(placeId, who, text) {
+    const p = this.world.places[placeId]; if (!p) return; this.sleeping = false; this.timeMult = 1; this.audio.knock(); this.say('narrator', this.t('knock')); if (who || text) this.say('voice', text || (this.lang === 'nl' ? 'Doe open... ik ben het.' : 'Open up... it is me.'));
+    const c = this.nearestCreature(p.doorOut[0], p.doorOut[1], 400); if (c) c.spot = [p.doorOut[0] + (Math.random() - 0.5) * 1.5, p.doorOut[1] + 1.6 * Math.cos(p.a) + 1.0]; this.tension = Math.min(1, this.tension + 0.1);
+  }
+  crackTalisman(placeId, amt) {
+    const p = this.world.places[placeId]; if (!p || !p.talisman || p.talisman.hp <= 0) return; this.sleeping = false; this.timeMult = 1; const t = p.talisman; t.hp = Math.max(0, t.hp - amt); this.audio.thump(0.5, 50);
+    if (t.hp <= 0) { if (p.barrier) p.barrier.off = true; this.say('narrator', this.t('crackBad')); this.tension = 1; } else this.say('narrator', this.t('crack'));
+  }
+  blackout(sec) { this.blackoutT = sec; this.sleeping = false; this.timeMult = 1; }
+  apparition(kind, placeId, near) {
+    if (kind === 'creature') { this.spawnCreature(1, this.player.x + (Math.random() - 0.5) * 60, this.player.z + 30 + Math.random() * 20); return; }
+    const pl = placeId ? this.world.places[placeId] : this.world.placeAt(this.player.x, this.player.z); const base = pl && pl.doorOut ? [pl.doorOut[0] + Math.sin(pl.a) * 6, pl.doorOut[1] + Math.cos(pl.a) * 6] : [this.player.x + 12, this.player.z];
+    const old = this.extra.find(e => e.id === 'girl'); if (old) { this.scene.remove(old.h.group); this.extra = this.extra.filter(e => e !== old); }
+    const h = M.makeHuman({ skin: 0.1, shirt: [0.92, 0.92, 0.9], pants: [0.92, 0.92, 0.9], hair: [0.25, 0.2, 0.15], small: true }, { pale: false }); this.scene.add(h.group);
+    const e = { id: 'girl', name: this.lang === 'nl' ? 'Meisje in het wit' : 'Girl in white', x: base[0], z: base[1], a: 0, h, talk: true, life: 45, alive: true }; this.extra.push(e); this.placeNpc(e); this.say('narrator', this.lang === 'nl' ? 'Aan de overkant staat een klein meisje in een witte jurk. Haar jurk is schoon, ondanks de modder.' : 'Across the way stands a little girl in a white dress. Her dress is clean despite the mud.'); this.tension = Math.min(1, this.tension + 0.15);
+  }
+  // ---------------------------------------------------------------- sleeping / time
+  trySleep(toggle) {
+    if (this.sleeping) { if (toggle) { this.sleeping = false; this.timeMult = 1; } return; }
+    const p = this.player, pl = this.world.placeAt(p.x, p.z);
+    if (!(pl && pl.protected && this.isNight() && !this.inCar)) { this.say('system', this.t('sleepNo')); return; }
+    this.sleeping = true; this.timeMult = 30; this.say('narrator', this.t('sleepGo'));
+  }
+  minuteTick() {
+    const c = this.pack.clock, m = Math.floor(this.clock.min), G = this;
+    if (this.isNight()) this.dir.nightTick();
+    if (m === c.sunset - 60 && !this.flags['dusk' + this.clock.day]) { this.flags['dusk' + this.clock.day] = true; this.audio.bell(); this.say('radio', this.lang === 'nl' ? 'Boyd: Een uur daglicht. Iedereen naar binnen en de talismans controleren.' : 'Boyd: One hour of daylight. Everybody inside, check the talismans.'); this.dirAsk('dusk'); }
+    if (m === c.sunset && !this.flags['sun' + this.clock.day]) { this.flags['sun' + this.clock.day] = true; this.say('narrator', this.t('nightfall')); this.spawnCreature(this.pack.rules.creature.count); this.tension = Math.max(this.tension, 0.5); this.dirAsk('sunset'); }
+    if (m === c.sunrise && !this.flags['dawn' + this.clock.day]) { this.flags['dawn' + this.clock.day] = true; this.sleeping = false; this.timeMult = 1; this.say('narrator', this.t('dawn')); this.save(); }
+    if (m % 25 === 0 && m !== this.lastGm) { this.lastGm = m; this.dirAsk('tick'); }
+  }
+  async dirAsk(why) { if (this.dir.online === false && this.t_ - (this.dir.lastFail || 0) < 90) return; if (this.dir.pending) return; this.dir.pending = true; const r = await this.dir.ask('tick', why); this.dir.pending = false; if (!r) this.dir.lastFail = this.t_; else this.dir.apply(r); }
+  // ---------------------------------------------------------------- NPCs
+  npcTarget(n) {
+    const c = this.clock, min = c.min, P = this.pack.clock; if (n.override && n.override.until > c.abs) return n.override;
+    if (min >= P.sunset - 40 || min < P.sunrise + 5) return { place: n.cast.home };
+    let cur = n.cast.home; for (const [pl, st] of n.cast.day) if (min >= st) cur = pl; return { place: cur };
+  }
+  routeFor(n, tg) {
+    const W = this.world, here = W.placeAt(n.x, n.z), wp = [];
+    if (here && (!tg.place || here.id !== tg.place)) wp.push(here.doorIn, here.doorOut);
+    if (tg.pos) wp.push(tg.pos); else if (tg.place === 'patrol') wp.push([(Math.random() - 0.5) * 150, (Math.random() - 0.5) * 8]);
+    else { const p = W.places[tg.place]; if (p && p.size) { if (!(here && here.id === p.id)) wp.push(p.doorOut, p.doorIn); wp.push(p.interior(Math.random)); } else if (p) wp.push([p.at[0] + (Math.random() - 0.5) * 6, p.at[1] + 4 + (Math.random() - 0.5) * 4]); }
+    return wp;
+  }
+  stepNpc(n, dt) {
+    n.t += dt; if (n.say > 0) n.say -= dt; if (!n.alive) return;
+    const tg = this.npcTarget(n), key = tg.pos ? 'pos:' + tg.pos : tg.place;
+    if (n.destKey !== key || (tg.place === 'patrol' && !n.wp.length && (n.idle -= dt) < 0)) { n.destKey = key; n.wp = this.routeFor(n, tg); n.idle = 8 + Math.random() * 12; }
+    let sp = 0; const hurry = this.clock.min >= this.pack.clock.sunset - 45 && !this.world.placeAt(n.x, n.z);
+    if (this.talking === n || n.facePlayer && this.talking !== n) { if (this.talking !== n) n.facePlayer = false; }
+    if (this.talking === n) { const dx = this.player.x - n.x, dz = this.player.z - n.z; n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 6); }
+    else if (n.wp.length) {
+      const w = n.wp[0], dx = w[0] - n.x, dz = w[1] - n.z, d = Math.hypot(dx, dz); if (d < 0.7) n.wp.shift();
+      else { sp = hurry ? 3.4 : 1.5; n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 7); const nx = n.x - Math.sin(n.a) * sp * dt, nz = n.z - Math.cos(n.a) * sp * dt; const r = this.world.collide(nx, nz, 0.35); n.x = r[0]; n.z = r[1]; }
+    } else { const dx = this.player.x - n.x, dz = this.player.z - n.z; if (Math.hypot(dx, dz) < 6) n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 3); }
+    n.speed = sp; n.h.pose(n.t, sp); this.placeNpc(n);
+  }
+  // ---------------------------------------------------------------- creatures
+  spawnCreature(count, ax, az) {
+    const W = this.world, cave = W.places.cave, r = Math.random;
+    for (let i = 0; i < count; i++) {
+      let x, z; if (ax !== undefined) { x = ax; z = az; } else if (i < 6) { x = cave.at[0] + 6 + r() * 5; z = cave.at[1] + 7 + r() * 5; } else { const a = r() * 6.283, d = 170 + r() * 80; x = Math.cos(a) * d; z = Math.sin(a) * d; }
+      const h = M.makeHuman({ skin: 0.1, shirt: [0.2 + r() * 0.08, 0.19 + r() * 0.06, 0.17], pants: [0.12, 0.11, 0.1], hair: [0.05, 0.05, 0.05] }, { pale: true }); this.scene.add(h.group);
+      const c = { x, z, a: r() * 6.28, h, speed: this.pack.rules.creature.speed * (0.85 + r() * 0.3), t: r() * 10, spot: null, tgt: null, think: 0, mode: 'watch' }; this.creatures.push(c); h.group.position.set(x, W.heightAt(x, z), z);
+    }
+  }
+  nearestCreature(x, z, maxD = 1e9) { let b = null, bd = maxD; for (const c of this.creatures) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; b = c; } } return b; }
+  stepCreature(c, dt) {
+    const W = this.world, P = this.player, night = this.isNight(); c.t += dt; c.think -= dt;
+    const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected, pExposed = !pSafe && P.hp > 0;
+    if (!night) c.mode = 'retreat';
+    if (c.think <= 0) {
+      c.think = 0.4 + Math.random() * 0.4; c.tgt = null; const R = this.pack.rules.creature.sightRange;
+      if (night && pExposed) { const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z; if (Math.hypot(px - c.x, pz - c.z) < R) c.tgt = [px, pz, 'player']; }
+      if (night && !c.tgt) for (const n of this.npcs) if (n.alive && !W.placeAt(n.x, n.z) && Math.hypot(n.x - c.x, n.z - c.z) < R) { c.tgt = [n.x, n.z, n]; break; }
+      if (night && !c.tgt && (!c.spot || Math.hypot(c.spot[0] - c.x, c.spot[1] - c.z) < 1.5)) { // pick a doorway to stand in front of, biased towards the player
+        const list = Object.values(W.places).filter(p => p.size && p.protected); const pick = Math.random() < 0.5 ? list.reduce((b, p) => (!b || Math.hypot(p.at[0] - P.x, p.at[1] - P.z) < Math.hypot(b.at[0] - P.x, b.at[1] - P.z)) ? p : b, null) : list[Math.floor(Math.random() * list.length)];
+        const sx = Math.sin(pick.a), sz = Math.cos(pick.a); c.spot = [pick.doorOut[0] + sx * (0.6 + Math.random() * 2.5) + sz * (Math.random() - 0.5) * 4, pick.doorOut[1] + sz * (0.6 + Math.random() * 2.5) - sx * (Math.random() - 0.5) * 4]; }
+    }
+    let gx, gz; if (!night) { const cv = W.places.cave; gx = cv.at[0] + 5; gz = cv.at[1] + 6; if (Math.hypot(c.x - gx, c.z - gz) < 6) { c.dead = true; return; } } else if (c.tgt) { gx = c.tgt[0]; gz = c.tgt[1]; } else if (c.spot) { gx = c.spot[0]; gz = c.spot[1]; } else { gx = 0; gz = 0; }
+    const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz); let sp = 0;
+    if (d > 1.1) { const ta = Math.atan2(-dx, -dz); c.a += angDiff(c.a, ta) * Math.min(1, dt * 4); sp = c.speed * (c.tgt ? 1.15 : 1); const jit = Math.sin(c.t * 9) > 0.8 ? 0.4 : 1; const nx = c.x - Math.sin(c.a) * sp * jit * dt, nz = c.z - Math.cos(c.a) * sp * jit * dt; const r = W.collide(nx, nz, 0.45, true); c.x = r[0]; c.z = r[1]; }
+    else { const fx = (this.inCar ? this.car.x : P.x) - c.x, fz = (this.inCar ? this.car.z : P.z) - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
+    c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a;
+    // kill
+    if (night) { const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z; if (pExposed && !this.inCar && Math.hypot(px - c.x, pz - c.z) < this.pack.rules.creature.killRadius) this.die('creature'); else if (this.inCar && Math.hypot(px - c.x, pz - c.z) < 1.6 && Math.abs(this.car.v) < 3 && !this.flags.carSafe) { this.player.hp -= 40 * dt; if (this.player.hp <= 0) this.die('creature'); }
+      for (const n of this.npcs) if (n.alive && !W.placeAt(n.x, n.z) && Math.hypot(n.x - c.x, n.z - c.z) < 1.0) { n.alive = false; n.h.group.visible = false; this.say('narrator', (this.lang === 'nl' ? `${n.name} wordt buiten gegrepen.` : `${n.name} is caught outside.`)); this.dir.note('death', n.id); this.tension = 1; } }
+  }
+  die(why) { if (this.dead) return; this.dead = true; this.state = 'dead'; this.ui.death.hidden = false; document.exitPointerLock?.(); this.dir.note('death', why); }
+  // ---------------------------------------------------------------- van (Thomas)
+  pathAt(s) { const rp = this.world.roadPath; if (!this.cum) { this.cum = [0]; for (let i = 1; i < rp.length; i++) this.cum.push(this.cum[i - 1] + Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1])); }
+    s = clamp(s, 0, this.cum[this.cum.length - 1]); let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const u = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1), a = rp[i - 1], b = rp[i]; return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]))]; }
+  stepVan(dt) {
+    const car = this.car, rp = this.world.roadPath; if (!this.cum) this.pathAt(0);
+    if (!this.van && !this.flags.vanDone) {
+      const pr = polyDist(rp, car.x, car.z); const stopped = Math.abs(car.v) < 0.5 && Math.hypot(car.x - this.pack.road.fallenTree.at[0], car.z - this.pack.road.fallenTree.at[1]) < 90;
+      this.vanT += dt; if (stopped || this.vanT > 60) { this.vanT = 0; const g = M.makeVan(); this.scene.add(g); this.van = { g, s: pr.t + 300, v: 0, state: 'approach' }; this.say('narrator', this.lang === 'nl' ? BEAT_NL.van : this.pack.beats[1].text); }
+    }
+    const v = this.van; if (!v) return; const pr = polyDist(rp, this.inCar ? car.x : this.player.x, this.inCar ? car.z : this.player.z);
+    if (v.state === 'approach') { const gap = v.s - pr.t; v.v = gap > 70 ? 15 : Math.max(0, (gap - 28) * 1.2); v.s -= v.v * dt; if (gap < 29) { v.state = 'parked'; this.spawnThomas(v); } }
+    if (v.state === 'parked' && !this.flags.vanLeft && Math.hypot(this.player.x - v.g.position.x, this.player.z - v.g.position.z) > 160 && Math.hypot(car.x, car.z) < 220) this.vanToTown();
+    if (v.state === 'approach' || v.state === 'parked') { const [x, z, a] = this.pathAt(v.s), ox = Math.cos(a) * 1.9, oz = -Math.sin(a) * 1.9; v.g.position.set(x + ox, this.world.heightAt(x, z), z + oz); v.g.rotation.y = a; v.x = x + ox; v.z = z + oz; }
+    if (v.state === 'parked') for (const w of v.g.userData.wheels) w.rotation.x = 0; else for (const w of v.g.userData.wheels) w.rotation.x += v.v * dt * 2.4;
+  }
+  spawnThomas(v) {
+    const cs = this.pack.cast.find(c => c.id === 'thomas'), n = this.makeNpc(cs, v.x - Math.cos(v.g.rotation.y) * 2.2, v.z + Math.sin(v.g.rotation.y) * 2.2); n.destKey = 'x'; const px = this.inCar ? this.car.x : this.player.x, pz = this.inCar ? this.car.z : this.player.z; const dx = px - n.x, dz = pz - n.z, d = Math.hypot(dx, dz) || 1;
+    n.override = { pos: [px - dx / d * 2.6, pz - dz / d * 2.6], until: 1e9 }; this.placeNpc(n); this.flags.vanDone = true;
+  }
+  vanToTown() {
+    const v = this.van, d = this.world.places.diner, th = this.npcs.find(n => n.id === 'thomas'); this.flags.vanLeft = true; v.state = 'town'; v.g.position.set(d.at[0] + 14, this.world.heightAt(d.at[0] + 14, 6), 6.5); v.g.rotation.y = Math.PI / 2;
+    if (th) { th.override = null; th.x = d.at[0] + 11; th.z = 4; th.destKey = null; this.placeNpc(th); }
+  }
+  // ---------------------------------------------------------------- vehicle + player motion
+  stepCar(dt) {
+    const c = this.car, k = this.keys, W = this.world; if (c.fuel <= 0) { c.v *= 1 - Math.min(1, dt * 1.5); }
+    const thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), steer = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
+    if (this.inCar && c.fuel > 0) { if (thr > 0) c.v += (c.v < 0 ? 16 : 8.5) * dt; else if (thr < 0) c.v -= (c.v > 0 ? 16 : 5) * dt; }
+    if (this.inCar && k.Space) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 24 * dt);
+    c.v *= 1 - 0.28 * dt; if (!thr) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); c.v = clamp(c.v, -6, 21);
+    if (this.inCar) c.a += steer * 1.45 * dt * clamp(c.v / 6, -1, 1);
+    const fx = -Math.sin(c.a), fz = -Math.cos(c.a); let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt, hit = false;
+    for (const off of [1.35, -1.35, 0]) { const r = W.collide(nx + fx * off, nz + fz * off, 1.0); if (r[2]) { hit = true; nx += r[0] - (nx + fx * off); nz += r[1] - (nz + fz * off); } }
+    if (hit && Math.abs(c.v) > 3) { this.audio.crash(); } if (hit) c.v *= 0.35; c.x = nx; c.z = nz; if (this.inCar && Math.abs(c.v) > 0.5) c.fuel = Math.max(0, c.fuel - Math.abs(c.v) * dt * 0.000011);
+    const y = W.heightAt(c.x, c.z), yf = W.heightAt(c.x + fx * 1.4, c.z + fz * 1.4), yb = W.heightAt(c.x - fx * 1.4, c.z - fz * 1.4); c.g.position.set(c.x, y, c.z); c.g.rotation.order = 'YXZ'; c.g.rotation.y = c.a; c.g.rotation.x = Math.atan2(yf - yb, 2.8);
+    for (const w of c.g.userData.wheels) w.rotation.x -= c.v * dt * 2.6;
+  }
+  stepPlayer(dt) {
+    const p = this.player, k = this.keys, W = this.world; p.h.group.visible = !this.inCar; if (this.inCar) { p.x = this.car.x; p.z = this.car.z; p.speed = this.car.v; return; }
+    const fw = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), rt = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    if (this.talking || this.sleeping || this.dead) { p.speed = 0; return; }
+    const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
+    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); const r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); p.x = r[0]; p.z = r[1]; }
+    p.speed = sp; p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); p.y = W.heightAt(p.x, p.z); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
+    if (this.prayAt > 0 || (k.KeyF && this.interact && this.interact.kind === 'pray')) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (t.hp > 0 && this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } this.prayAt = Math.max(0, this.prayAt - dt); }
+  }
+  loopCheck() {
+    const px = this.inCar ? this.car.x : this.player.x, pz = this.inCar ? this.car.z : this.player.z, d = Math.hypot(px, pz), road = this.pack.road, near = polyDist(this.world.roadPath, px, pz);
+    if (d > 520 && !(near.d < 40 && pz < -300) && !this.looping) {
+      this.looping = true; this.ui.fade.style.opacity = 1;
+      setTimeout(() => { const fromCar = this.inCar; const [x, z] = this.pathAt(this.cum[this.cum.length - 1] - 260); if (fromCar) { this.car.x = x; this.car.z = z; this.car.a = Math.PI; this.car.v = 8; } else { this.player.x = x + 3; this.player.z = z; } this.clock.min += fromCar ? 7 : 60; this.clock.abs += fromCar ? 7 : 60; this.say('narrator', fromCar ? this.t('looped') : this.t('loopedFoot')); this.flags.looped = true; this.world.updateForest(x, z); this.ui.fade.style.opacity = 0; this.looping = false; }, 1300);
+    }
+  }
+  // ---------------------------------------------------------------- lighting
+  updateLight(dt) {
+    const c = this.pack.clock, m = this.clock.min; let f = smoothstep(c.sunrise - 45, c.sunrise + 50, m) * (1 - smoothstep(c.sunset - 35, c.sunset + 45, m)); const dusk = Math.max(0, 1 - Math.abs(m - c.sunset) / 55) + Math.max(0, 1 - Math.abs(m - c.sunrise) / 55); this.f = f;
+    const ang = clamp((m - c.sunrise) / (c.sunset - c.sunrise), 0, 1) * Math.PI, dir = new THREE.Vector3(Math.cos(ang), Math.sin(ang) * 0.9 + 0.12, 0.35).normalize();
+    const px = this.player.x, pz = this.player.z; this.sun.position.set(px + dir.x * 120, dir.y * 120, pz + dir.z * 120); this.sun.target.position.set(px, 0, pz); this.sun.intensity = 2.6 * f; this.sun.color.setRGB(1, 0.9 - dusk * 0.25, 0.75 - dusk * 0.3);
+    this.moon.position.set(px - 60, 120, pz + 80); this.moon.intensity = 1.1 * (1 - f); this.hemi.intensity = 0.55 + 0.7 * f; this.hemi.color.setRGB(lerp(0.2, 0.62, f), lerp(0.26, 0.7, f), lerp(0.4, 0.75, f)); this.hemi.groundColor.setRGB(0.08 + f * 0.1, 0.1 + f * 0.1, 0.07 + f * 0.05);
+    const dayC = new THREE.Color(0x92a29f), duskC = new THREE.Color(0xb7805a), nightC = new THREE.Color(0x070b13); const sky = nightC.clone().lerp(dayC, f).lerp(duskC, clamp(dusk * 0.55, 0, 0.6) * (1 - Math.abs(f - 0.5)));
+    this.scene.fog.color.copy(sky); this.scene.background.copy(sky); this.scene.fog.density = lerp(0.0122, 0.0068, f) * (this.blackoutT > 0 ? 1.5 : 1);
+    this.stars.material.opacity = clamp(1 - f * 1.4, 0, 1); this.stars.position.copy(this.camera.position);
+    const dark = f < 0.55 || this.inside; const on = this.torchOn && !this.inCar && (f < 0.7); { const pa = this.player.a, pp = this.player; this.torch.position.set(pp.x - Math.sin(pa) * 0.4, (pp.y || 0) + 1.5, pp.z - Math.cos(pa) * 0.4); this.torch.target.position.set(pp.x - Math.sin(pa) * 12, (pp.y || 0) + 0.2, pp.z - Math.cos(pa) * 12); }
+    this.torch.intensity = on ? lerp(380, 150, f) * (this.blackoutT > 0 ? 0.4 + 0.6 * Math.random() : 1) : 0;
+    this.headL.intensity = this.inCar && f < 0.75 ? 700 : 0; const c0 = this.car; this.headL.position.set(c0.x - Math.sin(c0.a) * 2, 1.0, c0.z - Math.cos(c0.a) * 2); this.headL.target.position.set(c0.x - Math.sin(c0.a) * 20, 0.2, c0.z - Math.cos(c0.a) * 20);
+    this.car.g.userData.lampMat.color.setHex(this.inCar && f < 0.75 ? 0xfff2b0 : 0x666650);
+    // windows + porch + interior lights
+    this.winT = (this.winT || 0) - dt; if (this.winT <= 0) { this.winT = 0.4; const night = 1 - f, off = this.blackoutT > 0;
+      for (const w of this.world.windows) { if (w.place.hash === undefined) w.place.hash = ['sheriff', 'diner', 'colony', 'matthews'].includes(w.place.id) || Math.abs(Math.sin(w.place.at[0] * 12.9898 + w.place.at[1] * 78.233)) > 0.35; const lit = !off && night > 0.3 && w.place.hash; w.mat.color.setHex(lit ? 0xffd78a : 0x1a2128); }
+      for (const l of this.world.lights) l.bulb.visible = !off && night > 0.3;
+      const cand = Object.values(this.world.places).filter(p => p.size && night > 0.3 && !off && (p.hash)).map(p => ({ p, d: Math.hypot(p.at[0] - px, p.at[1] - pz) })).sort((a, b) => a.d - b.d).slice(0, 4);
+      this.pl.forEach((l, i) => { const e = cand[i]; if (e && e.d < 70) { l.position.set(e.p.at[0], (e.p.y || 0) + 2.4, e.p.at[1]); l.intensity = 22 * night; } else l.intensity = 0; });
+      for (const t of this.world.talismans) { const hp = t.hp; t.mesh.material.color.setHex(hp <= 0 ? 0x1a1a1a : hp > 60 ? 0x66d6ff : hp > 30 ? 0xffa040 : 0xff3a2a); }
+      for (const p of this.world.roofs) { p.roof.visible = !(this.player.x !== undefined && p.inside(this.player.x, this.player.z, 0.5) && !this.inCar); }
+      const lh = this.world.places.lighthouse; if (lh && lh.obj) lh.obj.userData.lamp.visible = night > 0.3; const rt = this.world.places.radiotower; if (rt && rt.obj) rt.obj.userData.lamp.visible = Math.sin(this.time * 3) > 0; }
+  }
+  // ---------------------------------------------------------------- main loop
+  renderLoop() { let last = performance.now(); const fr = now => { requestAnimationFrame(fr); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t_ = (this.t_ || 0) + dt; if (this.state === 'play' || this.state === 'dead') this.update(dt); else this.titleCam(dt); this.renderer.render(this.scene, this.camera); }; requestAnimationFrame(fr); }
+  titleCam(dt) { this.time = (this.time || 0) + dt; if (!this.titleSet) { this.titleSet = true; this.clock.min = 1050; this.f = 0.4; this.initEntitiesLite(); } this.camera.position.set(Math.cos(this.time * 0.05) * 60, 30, -190 + Math.sin(this.time * 0.05) * 30); this.camera.lookAt(0, 4, -40); this.world.updateForest(0, -100, 380); this.updateLight(dt); }
+  initEntitiesLite() { this.player = { x: 0, z: -100, y: 0, a: 0, hp: 100, h: M.makeHuman({}), t: 0, speed: 0 }; this.scene.add(this.player.h.group); this.car = { x: 0, z: -110, a: 0, v: 0, fuel: 1, g: M.makeCar() }; this.scene.add(this.car.g); this.car.g.position.set(0, this.world.heightAt(0, -110), -110); }
+  update(dt) {
+    this.time += dt; const dead = this.state === 'dead'; if (dead) dt *= 0.2;
+    // clock
+    if (!this.talking && !dead) { const mult = this.timeMult * (this.inside ? 1 : 1); this.clock.min += dt / this.pack.clock.secPerMin * mult; this.clock.abs += dt / this.pack.clock.secPerMin * mult; if (this.clock.min >= 1440) { this.clock.min -= 1440; this.clock.day++; } const mi = Math.floor(this.clock.min); if (mi !== this.lastMinute) { this.lastMinute = mi; this.minuteTick(); } }
+    if (this.blackoutT > 0) this.blackoutT -= dt;
+    if (this.sleeping && Math.floor(this.clock.min) === this.pack.clock.sunrise) { this.sleeping = false; this.timeMult = 1; }
+    if (this.sleeping && (this.keys.KeyW || this.keys.KeyS || this.keys.KeyA || this.keys.KeyD)) { this.sleeping = false; this.timeMult = 1; }
+    const sdt = dt * Math.min(this.timeMult, 6);
+    this.stepCar(dt); this.stepPlayer(dt); this.stepVan(dt);
+    for (const n of this.npcs) this.stepNpc(n, sdt);
+    for (const c of this.creatures) this.stepCreature(c, sdt); this.creatures = this.creatures.filter(c => { if (c.dead) { this.scene.remove(c.h.group); return false; } return true; });
+    for (const e of this.extra) { e.life -= dt; const dx = this.player.x - e.x, dz = this.player.z - e.z; e.a = Math.atan2(-dx, -dz); e.h.group.rotation.y = e.a; if (e.life <= 0 || (this.clock.min >= this.pack.clock.sunrise && this.clock.min < this.pack.clock.sunset - 1 && e.life < 38)) { this.scene.remove(e.h.group); e.dead = true; } } this.extra = this.extra.filter(e => !e.dead);
+    this.inside = !!(this.world.placeAt(this.player.x, this.player.z)); if (this.looping === undefined) this.looping = false; this.loopCheck();
+    // first-town beat
+    const dc = Math.hypot(this.player.x, this.player.z); if (!this.flags.arrivedTown && dc < 130 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
+    if (this.flags.vanDone && !this.flags.turned && this.inCar && Math.cos(this.car.a) < -0.6 && this.car.v > 3) { this.flags.turned = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.turnback : this.pack.beats[2].text); this.setObjective(this.lang === 'nl' ? 'Volg de weg terug en zoek mensen.' : 'Follow the road back and look for people.'); }
+    this.computeInteract(); this.updateCamera(dt); this.updateLight(dt); this.world.updateForest(this.camera.position.x, this.camera.position.z, 410); if (this.world.crows) this.world.crows.userData.update(this.time);
+    this.tension = Math.max(0.05, this.tension - dt * 0.004);
+    const cn = this.nearestCreature(this.player.x, this.player.z, 200); this.audio.update(dt, { night: this.isNight() ? 1 : 0, tension: this.tension, inCar: this.inCar, speed: this.car.v, creatureNear: cn ? Math.hypot(cn.x - this.player.x, cn.z - this.player.z) : 0 });
+    this.ui.tickBubbles(dt); this.updateHud(dt);
+  }
+  arriveTown() {
+    this.flags.arrivedTown = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.town : this.pack.beats[3].text); this.setObjective(this.lang === 'nl' ? 'Praat met de sheriff. Wees voor zonsondergang binnen.' : 'Talk to the sheriff. Be indoors before sunset.'); this.dirAsk('arrive');
+    for (const id of ['boyd', 'kenny']) { const n = this.npcs.find(n => n.id === id); if (!n) continue; const px = this.player.x, pz = this.player.z; n.override = { pos: [px + (id === 'boyd' ? 4 : -4), pz + 4], until: this.clock.abs + 25 }; n.x = id === 'boyd' ? -30 : -28; n.z = 3; n.wp = []; n.destKey = null; this.placeNpc(n); }
+    setTimeout(() => { const b = this.npcs.find(n => n.id === 'boyd'); if (b && b.alive) this.npcSpeak(b, this.lang === 'nl' ? 'Jullie moeten naar binnen. Nu. We hebben niet veel tijd meer.' : 'You need to get inside. Now. We do not have much time left.'); }, 6000);
+  }
+  updateCamera(dt) {
+    const cam = this.camera, tx = this.inCar ? this.car.x : this.player.x, tz = this.inCar ? this.car.z : this.player.z, ty = (this.inCar ? this.car.g.position.y : this.player.y || 0) + (this.inCar ? 1.7 : 1.55);
+    if (this.inCar && Math.abs(this.car.v) > 2 && this.camAuto <= 0) this.camYaw += angDiff(this.camYaw, this.car.a) * Math.min(1, dt * 1.6); if (this.camAuto > 0) this.camAuto -= dt;
+    const k = this.keys; if (k.KeyQ) this.camYaw += 1.8 * dt; if (k.KeyE) this.camYaw -= 1.8 * dt; this.camAuto = Math.max(this.camAuto, k.KeyQ || k.KeyE ? 0.5 : 0);
+    const D = this.inCar ? this.camDist + 3.4 : this.camDist, cy = this.camYaw, pit = this.camPitch, hx = Math.sin(cy) * Math.cos(pit) * D, hz = Math.cos(cy) * Math.cos(pit) * D, hy = Math.sin(pit) * D;
+    let cx = tx + hx, cz = tz + hz, cyy = ty + hy; const gh = this.world.heightAt(cx, cz) + 0.6; if (cyy < gh) cyy = gh; cam.position.set(cx, cyy, cz); cam.lookAt(tx, ty + (this.inCar ? 0.2 : 0.1), tz);
+    if (this.sleeping) cam.position.y += 0;
+  }
+  updateHud(dt) {
+    this._h = (this._h || 0) - dt; if (this._h > 0) return; this._h = 0.15; const t = this.S(), c = this.clock, ss = this.pack.clock.sunset; const night = this.isNight(); const left = ss - c.min;
+    const pl = this.world.placeAt(this.player.x, this.player.z), nm = pl && pl.name ? pl.name[this.lang] : '';
+    this.ui.hud.querySelector('#clock').innerHTML = `${t.day} ${c.day} · <b>${fmtTime(c.min)}</b>${night ? ` · <span class="night">${t.night}</span>` : left > 0 && left < 180 ? ` · ${t.sunsetIn} <b>${Math.round(left)}</b> ${t.min}` : ''}${nm ? ` · ${nm}` : ''}${pl && pl.protected ? ` · <span class="safe">${t.safe}</span>` : night ? ` · <span class="night">${t.outside}</span>` : ''}`;
+    this.ui.hud.querySelector('#stats').innerHTML = `${t.hp} ${Math.round(this.player.hp)}% · ${t.fuel} ${Math.round(this.car.fuel * 100)}%<br>${this.items.join(' · ')}`;
+    this.ui.prompt.textContent = this.talking || this.dead ? '' : this.interact ? this.interact.label : ''; this.ui.gm.textContent = this.dir.online === null ? '' : this.dir.online ? t.gmOnline : t.gmOffline;
+    // plates
+    const items = []; for (const n of this.npcs) if (n.alive && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 22) items.push({ key: n.id, name: n.name, pos: new THREE.Vector3(n.x, n.h.group.position.y + 2.0 * (n.cast.look.small ? 0.72 : 1) + 0.15, n.z) });
+    for (const e of this.extra) items.push({ key: e.id, name: e.name, pos: new THREE.Vector3(e.x, e.h.group.position.y + 1.6, e.z) });
+    this.ui.updatePlates(items, this.camera, this.W, this.H);
+    this.ui.fade.style.background = this.sleeping ? 'rgba(0,0,0,0.55)' : '#000'; if (!this.looping) this.ui.fade.style.opacity = this.sleeping ? 1 : this.blackoutT > 0 ? 0.6 : 0;
+  }
+}

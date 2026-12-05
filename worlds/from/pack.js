@@ -1,0 +1,106 @@
+// WORLD PACK: "FROM" (the MGM+ series). Everything the engine needs to know about this world is data here.
+// A new world = a new pack with the same shape (later generated from an instruction by a world-builder agent).
+// Coordinates are metres, x east, z south. The town centre is (0,0).
+// `canon`: 'high' = certain from the series, 'med' = roughly right, 'low' = invented filler. Refine later against the series.
+
+export const pack = {
+  id: 'from',
+  title: { nl: 'FROM', en: 'FROM' },
+  premise: {
+    nl: 'Je rijdt een bosweg op en komt in een stad die je niet meer kunt verlaten. Overdag is het stil. Bij zonsondergang komen ze uit het bos.',
+    en: 'You drive onto a forest road and arrive in a town you cannot leave. By day it is quiet. At sunset they come out of the woods.',
+  },
+  // ---- clock ----
+  clock: {
+    start: { day: 1, h: 16, m: 43 },
+    sunrise: 6 * 60 + 40,           // minutes after midnight
+    sunset: 18 * 60 + 7,
+    secPerMin: 3,                    // real seconds per game minute (day); sleeping runs faster
+  },
+  // ---- the world ----
+  size: 2600,
+  forestSeed: 1864,
+  road: {
+    // the road the player arrives on: from the fallen tree (north) south to the town; width m
+    width: 7,
+    points: [[0, -1180], [10, -1000], [-30, -820], [-60, -640], [-20, -460], [30, -300], [20, -180], [0, -90]],
+    fallenTree: { at: [0, -1180], len: 15 },
+    start: { at: [8, -1060], heading: 0 },          // player's car, facing north (-z)
+    vanStop: { at: [18, -1010] },
+  },
+  town: { radius: 150, mainStreet: { from: [-110, 0], to: [110, 0], width: 8 }, crossStreet: { from: [0, -90], to: [0, 70], width: 7 },
+    // leaving the town along any road for this long loops you back to the arrival road (the roads loop)
+    loopDistance: 330 },
+  // ---- places (interactive buildings and landmarks) ----
+  places: [
+    { id: 'sheriff', kind: 'station', name: { nl: 'Sheriffspost', en: "Sheriff's station" }, at: [-34, -13], size: [12, 9], rot: 0, protected: true, talismans: 2, canon: 'high',
+      desc: 'Boyd Stevens and Kenny. Cells, a radio, a map of the town, photographs of the dead.' },
+    { id: 'diner', kind: 'diner', name: { nl: 'Diner', en: 'Diner' }, at: [22, -14], size: [14, 9], rot: 0, protected: true, talismans: 1, canon: 'high', desc: 'Communal meals; the heart of daily life.' },
+    { id: 'clinic', kind: 'clinic', name: { nl: 'Kliniek', en: 'Clinic' }, at: [52, 15], size: [11, 8], rot: 0, protected: true, talismans: 1, canon: 'med', desc: 'Medicine and the dead on the table.' },
+    { id: 'church', kind: 'church', name: { nl: 'Kerkje', en: 'Chapel' }, at: [-62, 17], size: [9, 12], rot: 0, protected: true, talismans: 1, canon: 'med', desc: 'Small chapel.' },
+    { id: 'matthews', kind: 'house', name: { nl: 'Huis van de Matthews', en: 'Matthews house' }, at: [-18, 24], size: [9, 8], rot: 0, protected: true, talismans: 1, canon: 'high', desc: 'The family that arrived in an RV.' },
+    { id: 'house_a', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [10, 28], size: [8, 7], rot: 0.1, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_b', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [38, 34], size: [8, 7], rot: -0.1, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_c', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [-48, -42], size: [8, 7], rot: 0.2, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_d', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [-14, -50], size: [8, 7], rot: 0, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_e', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [24, -52], size: [8, 7], rot: -0.15, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_f', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [66, -34], size: [8, 7], rot: 0, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_g', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [-78, -20], size: [8, 7], rot: 0.1, protected: true, talismans: 1, canon: 'low' },
+    { id: 'house_h', kind: 'house', name: { nl: 'Woonhuis', en: 'House' }, at: [-84, 38], size: [8, 7], rot: 0, protected: true, talismans: 1, canon: 'low' },
+    { id: 'colony', kind: 'mansion', name: { nl: 'Colony House', en: 'Colony House' }, at: [150, -135], size: [26, 16], rot: -0.5, protected: true, talismans: 4, canon: 'high', elevated: 14,
+      desc: 'Big house on the hill, run by Donna. Residents share most of their belongings. Outside the sheriff\'s authority.' },
+    { id: 'bottletree', kind: 'landmark', name: { nl: 'Flessenboom', en: 'Bottle tree' }, at: [-118, 92], canon: 'med', desc: 'Where Victor plays his violin among hanging bottles.' },
+    { id: 'lighthouse', kind: 'tower', name: { nl: 'Vuurtoren', en: 'Lighthouse' }, at: [-260, 170], canon: 'med', desc: 'On the lake shore. Tabitha was pushed from it.' },
+    { id: 'radiotower', kind: 'tower', name: { nl: 'Radiotoren', en: 'Radio tower' }, at: [210, 150], canon: 'med', desc: 'Built to call for help. Something answered.' },
+    { id: 'cave', kind: 'cave', name: { nl: 'Grot / tunnels', en: 'Caves / tunnels' }, at: [-96, -138], canon: 'high', desc: 'Where the creatures sleep by day.' },
+    { id: 'cemetery', kind: 'graves', name: { nl: 'Begraafplaats', en: 'Cemetery' }, at: [-92, -78], canon: 'med', desc: 'Graves of the town.' },
+    { id: 'invertedtree', kind: 'landmark', name: { nl: 'Omgekeerde boom', en: 'Inverted tree' }, at: [330, -310], canon: 'low', hidden: true,
+      desc: 'Not in the series as such; Part of this campaign\'s hidden puzzle. Do not reveal on the map.' },
+  ],
+  lake: { at: [-300, 200], r: 120 },
+  // ---- people ----
+  cast: [
+    { id: 'boyd', name: 'Boyd Stevens', role: 'sheriff', home: 'sheriff', canon: 'high', look: { skin: 0.55, shirt: [0.25, 0.3, 0.2], pants: [0.2, 0.22, 0.25], hat: [0.35, 0.28, 0.2], hair: [0.2, 0.15, 0.1] },
+      traits: 'Careful, sceptical, protective. Keeps a notebook of every event. Does not send anyone out without proof. Will not be pushed.',
+      day: [['sheriff', 480], ['diner', 720], ['sheriff', 780], ['patrol', 960], ['sheriff', 1020]] },
+    { id: 'kenny', name: 'Kenny Liu', role: 'deputy', home: 'sheriff', canon: 'high', look: { skin: 0.6, shirt: [0.3, 0.32, 0.25], pants: [0.2, 0.22, 0.25], hat: null, hair: [0.05, 0.05, 0.05] },
+      traits: 'Young deputy, loyal to Boyd, armed, nervous. Suspicious of strangers who know too much.', day: [['sheriff', 480], ['patrol', 600], ['diner', 720], ['sheriff', 800]] },
+    { id: 'donna', name: 'Donna Raines', role: 'colony leader', home: 'colony', canon: 'high', look: { skin: 0.5, shirt: [0.55, 0.3, 0.3], pants: [0.2, 0.2, 0.22], hat: null, hair: [0.3, 0.2, 0.15] },
+      traits: 'Runs Colony House; practical, controlling, protective of her people, offers nothing for free.', day: [['colony', 480], ['diner', 700], ['colony', 800]] },
+    { id: 'jade', name: 'Jade Herrera', role: 'scientist', home: 'house_c', canon: 'high', look: { skin: 0.45, shirt: [0.3, 0.45, 0.5], pants: [0.25, 0.25, 0.28], hat: null, hair: [0.1, 0.07, 0.05] },
+      traits: 'Observer, loves hypotheses and data; asks what is rule and what is intention. Keeps notes.', day: [['house_c', 480], ['cemetery', 600], ['diner', 720], ['church', 800]] },
+    { id: 'tabitha', name: 'Tabitha Matthews', role: 'villager', home: 'matthews', canon: 'high', look: { skin: 0.5, shirt: [0.4, 0.45, 0.3], pants: [0.25, 0.28, 0.3], hat: null, hair: [0.35, 0.2, 0.1] },
+      traits: 'Has died and returned; hears things. Gentle, haunted, can feel when the Boy in White is near.', day: [['matthews', 480], ['church', 620], ['diner', 740], ['matthews', 820]] },
+    { id: 'victor', name: 'Victor', role: 'boy', home: 'house_f', canon: 'high', look: { skin: 0.5, shirt: [0.55, 0.5, 0.35], pants: [0.25, 0.28, 0.4], hat: null, hair: [0.1, 0.08, 0.06], small: true },
+      traits: 'A boy who draws. Knows more than he says. Terrified of the Man in Yellow. Plays violin at the bottle tree.', day: [['house_f', 480], ['bottletree', 600], ['diner', 740], ['house_f', 840]] },
+    { id: 'sara', name: 'Sara Myers', role: 'widow', home: 'house_g', canon: 'high', look: { skin: 0.45, shirt: [0.35, 0.3, 0.45], pants: [0.2, 0.2, 0.25], hat: null, hair: [0.4, 0.3, 0.2] },
+      traits: 'Grieving, impulsive; has lost her husband to the woods.', day: [['house_g', 480], ['diner', 720], ['house_g', 800]] },
+    { id: 'jim', name: 'Jim Matthews', role: 'father', home: 'matthews', canon: 'high', look: { skin: 0.5, shirt: [0.3, 0.35, 0.45], pants: [0.25, 0.25, 0.3], hat: null, hair: [0.25, 0.18, 0.1] },
+      traits: 'Husband of Tabitha; will do anything for his family. (Start of campaign: you decide what has happened yet.)', day: [['matthews', 480], ['sheriff', 600], ['patrol', 700], ['matthews', 840]], optional: true },
+    { id: 'thomas', name: 'Thomas', role: 'delivery driver', home: 'diner', spawn: 'van', canon: 'low', look: { skin: 0.35, shirt: [0.5, 0.52, 0.55], pants: [0.2, 0.22, 0.3], hat: null, hair: [0.3, 0.25, 0.2] },
+      traits: 'Middle-aged American delivery driver; says he carries medical equipment (a lie: he was paid $5000 to deliver a sealed wooden crate he may not open). Wedding ring, dried blood on his right sleeve. Scared, evasive.', day: [['diner', 480]] },
+  ],
+  // ---- hidden truth (GM only; never shown to the player directly) ----
+  hiddenTruth: `The town is an engineered environment kept by an unseen operator. The 'creatures' are reconstructions of the previous inhabitants who sacrificed children for immortality; they only come at night.
+The Man in Yellow can take other forms, e.g. a girl in white. Talismans are access/permission keys, not magic. The way out is not where you entered; it is under the inverted tree (a hatch with nine dials, a melody with eight notes; the ninth never sings).
+Beneath is a control room with terminals: OBSERVER / CARETAKER / ARCHITECT, switches ACCESS / OBSERVATION / RESET. The fixed puzzle never changes because the player guesses it. Characters have their own interests, can lie and refuse. Time passes; mistakes have consequences; the player can really lose.`,
+  // ---- game rules ----
+  rules: {
+    night: 'From sunset to sunrise creatures walk (never run) from the woods. They cannot pass a talisman-protected doorway. Anyone outside at night is killed.',
+    creature: { speed: 1.5, sightRange: 90, killRadius: 1.2, count: 22, spawnDelayMin: 10 },
+    talisman: { maxHealth: 100, decayPerMinNearCreature: 0.05 },
+  },
+  // ---- story spine: beats the director may fire when the conditions hold ----
+  beats: [
+    { id: 'arrive', when: 'start', text: 'You drive alone through forest. Your navigation died twenty minutes ago; the radio gives only static. After a bend you brake: a huge fallen tree blocks the road. Black crows circle. You recognise the situation immediately.' },
+    { id: 'van', when: 'after:arrive+25s', text: 'In the mirror a white delivery van approaches and stops thirty metres behind you. A middle-aged man gets out and walks to your window.' },
+    { id: 'turnback', when: 'flag:turned', text: 'You turn the car around. The road is empty and silent.' },
+    { id: 'town', when: 'enter:town', text: 'A small town. A diner, a post office, a sheriff\'s station. Unmistakably the town from the series.' },
+    { id: 'loop', when: 'flag:looped', text: 'You drive out of town and, minutes later, you drive in again from the same side. The roads loop.' },
+    { id: 'dusk', when: 'time:sunset-60', text: 'An hour of daylight left. Boyd tells everyone to get inside.' },
+    { id: 'sunset', when: 'time:sunset', text: 'The light drops. Figures appear between the trees.' },
+  ],
+  start: { player: { name: 'You', hp: 100 }, items: ['phone (38%)', 'car keys'], car: { fuel: 0.62 } },
+};
+
+export default pack;
