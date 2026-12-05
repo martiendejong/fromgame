@@ -85,7 +85,8 @@ export class Game {
     const k = this.keys;
     addEventListener('keydown', e => {
       if (this.state !== 'play') return; const tag = (e.target.tagName || '').toLowerCase();
-      if (tag === 'input') { if (e.key === 'Escape') { e.target.blur(); if (this.talking) this.closeDialog(); } return; }
+      if (e.code === 'Escape') { e.preventDefault(); this.escape(); return; }
+      if (tag === 'input') return;
       k[e.code] = true;
       if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn;
       else if (e.code === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.ui.act.querySelector('input').focus(); }
@@ -128,11 +129,17 @@ export class Game {
   describeSurroundings() { const p = this.player, near = Object.values(this.world.places).filter(o => !o.hidden && Math.hypot(o.at[0] - p.x, o.at[1] - p.z) < 60).map(o => o.name[this.lang]); return near.length ? near.join(', ') + '.' : '...'; }
   // ---------------------------------------------------------------- dialog + GM
   openDialog(npc) {
-    this.talking = npc; document.exitPointerLock?.(); const d = this.ui.dlg; d.hidden = false; d.querySelector('#dlgname').textContent = npc.name; d.querySelector('#dlgtxt').textContent = '';
+    this.talking = npc; document.exitPointerLock?.(); const d = this.ui.dlg; d.hidden = false; d.querySelector('#dlgname').innerHTML = ''; d.querySelector('#dlgname').append(npc.name + ' '); { const x = document.createElement('button'); x.textContent = 'Esc'; x.style.float = 'right'; x.onclick = () => this.escape(); d.querySelector('#dlgname').appendChild(x); } d.querySelector('#dlgtxt').textContent = '';
     const q = d.querySelector('#dlgq'); q.innerHTML = ''; const qs = this.lang === 'nl' ? ['Wie ben je?', 'Waar zijn we?', 'Wat moet ik doen?', 'Vertel over de nacht'] : ['Who are you?', 'Where are we?', 'What should I do?', 'Tell me about the night'];
     for (const s of qs) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => this.talk(s); q.appendChild(b); }
     d.querySelector('#dlgin').focus(); if (npc.id === 'thomas' && !npc.met) this.talk(this.lang === 'nl' ? 'Wie ben je, waar zijn we?' : 'Who are you, where are we?', true);
     npc.facePlayer = true; this.flags['met_' + npc.id] = true;
+  }
+  // Esc: leave whatever menu/chat is open and go back to the game (one step at a time)
+  escape() {
+    const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'BUTTON')) a.blur();
+    if (this.talking) this.closeDialog(); if (!this.ui.jr.hidden) this.ui.jr.hidden = true;
+    for (const k in this.keys) this.keys[k] = false; this.canvas.focus();
   }
   closeDialog() { this.talking = null; this.ui.dlg.hidden = true; this.canvas.focus(); }
   async talk(text, silent) {
@@ -273,6 +280,9 @@ export class Game {
     if (this.inCar) c.a += steer * 1.45 * dt * clamp(c.v / 6, -1, 1);
     const fx = -Math.sin(c.a), fz = -Math.cos(c.a); let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt, hit = false;
     for (const off of [1.35, -1.35, 0]) { const r = W.collide(nx + fx * off, nz + fz * off, 1.0); if (r[2]) { hit = true; nx += r[0] - (nx + fx * off); nz += r[1] - (nz + fz * off); } }
+    // people are solid for the car too (NPCs, the girl, creatures): you cannot drive through them
+    const bodies = [...this.npcs.filter(n => n.alive), ...this.extra, ...this.creatures];
+    for (const o of bodies) for (const off of [1.5, 0, -1.5]) { const ox = nx + fx * off, oz = nz + fz * off, dx = ox - o.x, dz = oz - o.z, d = Math.hypot(dx, dz), m = 1.0 + 0.5; if (d < m) { const k = d > 1e-4 ? m / d : 0; nx += (o.x + (d > 1e-4 ? dx * k : m)) - ox; nz += (o.z + (d > 1e-4 ? dz * k : 0)) - oz; hit = true; } }
     if (hit && Math.abs(c.v) > 3) { this.audio.crash(); } if (hit) c.v *= 0.35; c.x = nx; c.z = nz; if (this.inCar && Math.abs(c.v) > 0.5) c.fuel = Math.max(0, c.fuel - Math.abs(c.v) * dt * 0.000011);
     const y = W.heightAt(c.x, c.z), yf = W.heightAt(c.x + fx * 1.4, c.z + fz * 1.4), yb = W.heightAt(c.x - fx * 1.4, c.z - fz * 1.4); c.g.position.set(c.x, y, c.z); c.g.rotation.order = 'YXZ'; c.g.rotation.y = c.a; c.g.rotation.x = Math.atan2(yf - yb, 2.8);
     for (const w of c.g.userData.wheels) w.rotation.x -= c.v * dt * 2.6;
@@ -282,13 +292,13 @@ export class Game {
     const fw = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), rt = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     if (this.talking || this.sleeping || this.dead) { p.speed = 0; return; }
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
-    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); const r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); p.x = r[0]; p.z = r[1]; }
+    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } p.x = r[0]; p.z = r[1]; }
     p.speed = sp; p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); p.y = W.heightAt(p.x, p.z); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
     if (this.prayAt > 0 || (k.KeyF && this.interact && this.interact.kind === 'pray')) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (t.hp > 0 && this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } this.prayAt = Math.max(0, this.prayAt - dt); }
   }
   loopCheck() {
     const px = this.inCar ? this.car.x : this.player.x, pz = this.inCar ? this.car.z : this.player.z, d = Math.hypot(px, pz), road = this.pack.road, near = polyDist(this.world.roadPath, px, pz);
-    if (d > 520 && !(near.d < 40 && pz < -300) && !this.looping) {
+    if (d > (this.inCar ? 380 : 520) && !(near.d < 40 && pz < -300) && !this.looping) {
       this.looping = true; this.ui.fade.style.opacity = 1;
       setTimeout(() => { const fromCar = this.inCar; const [x, z] = this.pathAt(this.cum[this.cum.length - 1] - 260); if (fromCar) { this.car.x = x; this.car.z = z; this.car.a = Math.PI; this.car.v = 8; } else { this.player.x = x + 3; this.player.z = z; } this.clock.min += fromCar ? 7 : 60; this.clock.abs += fromCar ? 7 : 60; this.say('narrator', fromCar ? this.t('looped') : this.t('loopedFoot')); this.flags.looped = true; this.world.updateForest(x, z); this.ui.fade.style.opacity = 0; this.looping = false; }, 1300);
     }

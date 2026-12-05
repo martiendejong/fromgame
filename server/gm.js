@@ -3,7 +3,6 @@
 import pack from '../worlds/from/pack.js';
 
 const EVENTS = ['narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
-const MODEL = process.env.GM_MODEL || 'claude-sonnet-5-5';
 let lastTick = 0;
 
 export function systemPrompt(lang) {
@@ -63,16 +62,28 @@ function mock(body) {
   return { narration: null, say: [], events: night && Math.random() < 0.3 ? [{ type: 'knock', place: (s.player || {}).where || 'sheriff' }] : [] };
 }
 
+// Provider: OpenAI (OPENAI_API_KEY) is preferred; Anthropic (ANTHROPIC_API_KEY) is the fallback. No key = offline (local rules).
+// Models (ids from jengo-knowledge-private/models/CURRENT_MODELS.md): fast one for NPC chat, stronger one for the game master.
+const MODEL_TALK = process.env.GM_MODEL_TALK || 'gpt-6-luna', MODEL_GM = process.env.GM_MODEL || 'gpt-6.2-sol';
+async function callOpenAI(key, model, system, user) {
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    body: JSON.stringify({ model, max_completion_tokens: 900, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }), // gpt-6 family: max_completion_tokens, never max_tokens
+  });
+  if (!r.ok) return null; const j = await r.json(); return (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+}
+async function callAnthropic(key, model, system, user) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 800, system, messages: [{ role: 'user', content: user }] }) });
+  if (!r.ok) return null; const j = await r.json(); return (j.content || []).map(c => c.text || '').join('');
+}
+export function provider() { return process.env.GM_MOCK ? 'mock' : process.env.OPENAI_API_KEY ? 'openai' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'offline'; }
 export async function handleGm(body) {
   if (process.env.GM_MOCK) return sanitize(mock(body), body.state);
-  const key = process.env.ANTHROPIC_API_KEY; if (!key) return { offline: true };
+  const prov = provider(); if (prov === 'offline') return { offline: true };
   if (body.mode === 'tick') { if (Date.now() - lastTick < 12000) return { narration: null, say: [], events: [] }; lastTick = Date.now(); }
   const user = JSON.stringify({ mode: body.mode, npc: body.npc || null, player_text: String(body.text || '').slice(0, 400), state: body.state });
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 800, system: systemPrompt(body.lang), messages: [{ role: 'user', content: user }] }),
-  });
-  if (!r.ok) return { offline: true };
-  const j = await r.json(); const text = (j.content || []).map(c => c.text || '').join('').replace(/^```(?:json)?|```$/gm, '').trim();
+  let text; try { text = prov === 'openai' ? await callOpenAI(process.env.OPENAI_API_KEY, body.mode === 'talk' ? MODEL_TALK : MODEL_GM, systemPrompt(body.lang), user) : await callAnthropic(process.env.ANTHROPIC_API_KEY, process.env.GM_MODEL || 'claude-sonnet-5-5', systemPrompt(body.lang), user); } catch { text = null; }
+  if (text === null) return { offline: true };
+  text = text.replace(/^```(?:json)?|```$/gm, '').trim();
   try { return sanitize(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), body.state); } catch { return { narration: text.slice(0, 500) || null, say: [], events: [] }; }
 }

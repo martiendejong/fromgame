@@ -6,7 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { handleGm } from './gm.js';
+import { handleGm, provider } from './gm.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.env.PORT || 8820), HOST = process.env.HOST || '127.0.0.1';
@@ -28,4 +28,4 @@ export function createServer() {
     } catch (e) { res.writeHead(500).end(JSON.stringify({ error: String(e.message || e) })); }
   });
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) createServer().listen(PORT, HOST, () => console.log(`FROM on http://${HOST}:${PORT}/  (GM: ${process.env.GM_MOCK ? 'mock' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'offline'})`));
+if (import.meta.url === pathToFileURL(process.argv[1]).href) createServer().listen(PORT, HOST, () => console.log(`FROM on http://${HOST}:${PORT}/  (GM: ${provider()})`));
