@@ -18,7 +18,7 @@ try:
           // turn around: set car heading south and drive
           g.car.a = Math.PI; g.car.v = 10; g.keys.KeyW = true; step(120); out.turned = !!g.flags.turned;
           // teleport near town, check arrival + Boyd override
-          g.pathAt(0); const rp = g.pathAt(g.cum[g.cum.length - 1] - 150); g.car.x = rp[0]; g.car.z = rp[1]; g.car.a = Math.PI; g.car.v = 15; step(900); out.arrivedTown = !!g.flags.arrivedTown; out.carPos = [Math.round(g.car.x), Math.round(g.car.z)];
+          g.pathAt(0); const rp = g.pathAt(g.cum[g.cum.length - 1] - 150); g.car.x = rp[0]; g.car.z = rp[1]; g.car.a = Math.PI; g.car.v = 15; { const L = g.cum[g.cum.length - 1]; for (let i = 0; i < 900 && !g.flags.arrivedTown; i++) { let bs = 0, bd = 1e9; for (let t = 0; t <= L; t += 8) { const q = g.pathAt(t); const d = Math.hypot(q[0] - g.car.x, q[1] - g.car.z); if (d < bd) { bd = d; bs = t; } } const tg = g.pathAt(Math.min(L, bs + 22)), want = Math.atan2(-(tg[0] - g.car.x), -(tg[1] - g.car.z)); let diff = want - g.car.a; while (diff > Math.PI) diff -= 2 * Math.PI; while (diff < -Math.PI) diff += 2 * Math.PI; g.keys.KeyA = diff > 0.05; g.keys.KeyD = diff < -0.05; g.update(1/30); } g.keys.KeyA = g.keys.KeyD = false; } out.arrivedTown = !!g.flags.arrivedTown; out.carPos = [Math.round(g.car.x), Math.round(g.car.z)];
           // jump to sunset-1 and run through the night
           g.keys.KeyW = false; g.car.v = 0; g.inCar = false; const sp = g.world.places.sheriff; g.player.x = sp.doorIn[0]; g.player.z = sp.doorIn[1]; g.clock.min = 18*60+5; g.lastMinute = -1; step(200);
           out.creatures = g.creatures.length; out.night = g.isNight(); out.insideSheriff = !!(g.world.placeAt(g.player.x, g.player.z));
