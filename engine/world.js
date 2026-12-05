@@ -13,9 +13,9 @@ export function createWorld(pack) {
   const streets = [
     { id: 'main', pts: [ms.from, ms.to], w: ms.width, col: 0x5a5148 },
     { id: 'cross', pts: [cs.from, cs.to], w: cs.width, col: 0x5a5148 },
-    { id: 'east', pts: smoothPath([ms.to, [220, 8], [330, -6], [440, 12], [520, 0]], 5), w: 6, col: 0x544a3d, exit: true },
-    { id: 'west', pts: smoothPath([ms.from, [-220, -10], [-330, 8], [-440, -12], [-520, 0]], 5), w: 6, col: 0x544a3d, exit: true },
-    { id: 'south', pts: smoothPath([cs.to, [8, 190], [-10, 300], [12, 420], [0, 520]], 5), w: 6, col: 0x544a3d, exit: true },
+    { id: 'east', pts: smoothPath([ms.to, [220, 8], [330, -6], [440, 12], [560, 20], [760, -14], [1000, 24], [1300, -18], [1700, 26], [2200, -12], [2800, 22], [3500, -16], [4200, 18], [5000, 0], [5300, 6]], 6), w: 6, col: 0x544a3d, exit: true },
+    { id: 'west', pts: smoothPath([ms.from, [-220, -10], [-330, 8], [-440, -12], [-580, -22], [-800, 16], [-1100, -26], [-1500, 20], [-2000, -14], [-2600, 24], [-3300, -18], [-4100, 20], [-4900, -4], [-5300, 0]], 6), w: 6, col: 0x544a3d, exit: true },
+    { id: 'south', pts: smoothPath([cs.to, [8, 190], [-10, 300], [12, 420], [20, 580], [-16, 800], [22, 1100], [-20, 1500], [14, 2000], [-22, 2600], [18, 3300], [-14, 4100], [10, 4900], [0, 5300]], 6), w: 6, col: 0x544a3d, exit: true },
     // dirt tracks to the places everybody knows: Colony House on its hill, the lighthouse, the radio tower, the bottle tree
     { id: 'colony', pts: smoothPath([[62, 0], [90, -40], [112, -82], [128, -112], [140, -124]], 5), w: 4.6, col: 0x5a4d3a },
     { id: 'lighthouse', pts: smoothPath([[-104, 4], [-170, 60], [-225, 120], [-250, 158]], 5), w: 4.4, col: 0x5a4d3a },
@@ -35,7 +35,7 @@ export function createWorld(pack) {
     const d = Math.hypot(x, z);
     let h = (fbm(x / 190, z / 190, 3) - 0.5) * 6 + (fbm(x / 46, z / 46, 8, 3) - 0.5) * 0.9;
     h += (fbm(x / 900, z / 900, 31) - 0.5) * 14 * smoothstep(300, 1500, d);                       // long rolling hills grow with distance
-    const far = smoothstep(1800, 4200, d); if (far > 0) { const r = 1 - Math.abs(fbm(x / 1100, z / 1100, 57) * 2 - 1); h += far * 62 * r * r * r * r; }   // distant ridges (the world never ends)
+    const far = smoothstep(1800, 4200, d); if (far > 0) { const r = 1 - Math.abs(fbm(x / 1100, z / 1100, 57) * 2 - 1); h += far * 62 * r * r * r * r * corridor(x, z); }   // distant ridges (the world never ends)
     h *= smoothstep(110, 260, d);
     const open = smoothstep(380, 520, d) * (d > 380 ? corridor(x, z) : 0);
     if (open > 0) {
@@ -119,8 +119,11 @@ export function createWorld(pack) {
   ribbon(roadPath, road.width, 0x34353a, 0.2, true);
   for (const s of streets) ribbon(s.pts.length > 2 ? s.pts : smoothPath(s.pts, 5), s.w, s.col, 0.18);
   W.roadPath = roadPath; W.streets = streets;
-  const streetSegs = streets.map(s => ({ pts: s.pts.filter((_, i) => i % 2 === 0 || i === s.pts.length - 1), w: s.w }));
-  W.roadDist = (x, z) => { let d = polyDist(roadCoarse, x, z).d - road.width / 2; for (const s of streetSegs) d = Math.min(d, polyDist(s.pts, x, z).d - s.w / 2); return d; };
+  // road index: a uniform grid of road segments so distance queries stay O(1) even with roads thousands of metres long
+  { const RC = 90, grid = new Map(), add = (pts, w) => { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], m = 72, x0 = Math.floor((Math.min(a[0], b[0]) - m) / RC), x1 = Math.floor((Math.max(a[0], b[0]) + m) / RC), z0 = Math.floor((Math.min(a[1], b[1]) - m) / RC), z1 = Math.floor((Math.max(a[1], b[1]) + m) / RC), seg = [a[0], a[1], b[0], b[1], w / 2];
+      for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const k = cx * 100003 + cz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(seg); } } };
+    add(roadCoarse, road.width); for (const s of streets) add(s.pts.length > 40 ? s.pts.filter((_, i) => i % 2 === 0 || i === s.pts.length - 1) : s.pts, s.w);
+    W.roadDist = (x, z) => { const l = grid.get(Math.floor(x / RC) * 100003 + Math.floor(z / RC)); if (!l) return 99; let best = 99; for (const [ax, az, bx, bz, hw] of l) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - (ax + dx * u), z - (az + dz * u)) - hw; if (d < best) best = d; } return best; }; }
   // ---------- buildings ----------
   const door = 1.25, th = 0.35, glassMat = new THREE.MeshLambertMaterial({ color: 0x9db3be, transparent: true, opacity: 0.2, depthWrite: false });
   function frontAngle(p) { const [x, z] = p.at, d = Math.hypot(x, z); const fx = d > 100 ? -x / d : 0, fz = d > 100 ? -z / d : (z < 0 ? 1 : -1); return Math.atan2(fx, fz) + (p.rot || 0); }
@@ -162,9 +165,8 @@ export function createWorld(pack) {
         b.box(gx0 + hw, 0.22, d, (gx0 - hw) / 2, yc, 0, floorC2); b.box(hw - gx1, 0.22, d, (gx1 + hw) / 2, yc, 0, floorC2); b.box(gx1 - gx0, 0.22, hd - sz1, sx0, yc, (sz1 + hd) / 2, floorC2); if (sz0 + hd > 0.1) b.box(gx1 - gx0, 0.22, sz0 + hd, sx0, yc, (-hd + sz0) / 2, floorC2);
         wallL('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL); wallL('z', -hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('z', hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('x', hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL);
         const prev = levels[k - 1], sh = prev / 10; for (let i = 0; i < 10; i++) b.box(1.5, 0.18, 0.4, sx0, yc - prev + (i + 1) * sh - 0.09, sz1 - 0.3 - i * (sz1 - sz0 - 0.6) / 9, M.col(0x6a5238));
-        const [ux, uz] = toWorld(p, sx0, sz1 + 0.7), [dx2, dz2] = toWorld(p, sx0, sz1 + 2.6); W.interactables.push({ id: p.id + ':up' + k, kind: 'level', place: p.id, level: k - 1, to: k, label: 'Climb the stairs', x: ux, z: uz, r: 1.7, dest: [dx2, dz2] }, { id: p.id + ':down' + k, kind: 'level', place: p.id, level: k, to: k - 1, label: 'Go down the stairs', x: dx2, z: dz2, r: 1.7, dest: [ux, uz] });
         yc += HL; }
-      p.stairLocal = [sx0, (sz0 + sz1) / 2, 0.95, (sz1 - sz0) / 2]; if (levels.length > 1) { const [qx, qz] = toWorld(p, sx0, (sz0 + sz1) / 2); addObb(qx, qz, 0.95, (sz1 - sz0) / 2, p.a); } }
+      p.stairs = levels.length > 1 ? { sx0, sz0, sz1 } : null; }
     const addWall = (lx, lz, hx, hz) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a); };
     addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2);
     // talisman barrier across the doorway (creatures only)
