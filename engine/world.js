@@ -128,32 +128,43 @@ export function createWorld(pack) {
   const wallCol = { barn: [0x8a3a30], cabin: [0x6b5a48], house: [0x8a7a62, 0x6b5a48, 0x7d6c58, 0x8b8f93], station: [0x7a7f86], diner: [0xa44a3c], clinic: [0xb9bdb7], church: [0xd7d1c2], mansion: [0x6e6256] };
   function buildPlace(p) {
     if (!p.size) return;
-    const [w, d] = p.size, hw = w / 2, hd = d / 2, H = p.kind === 'mansion' ? 4.4 : p.kind === 'church' ? 3.8 : p.kind === 'barn' ? 4.8 : 3.1, y0 = p.kind === 'mansion' ? colony.elevated : heightAt(p.at[0], p.at[1]) + 0.05;
+    const [w, d] = p.size, hw = w / 2, hd = d / 2, H = (p.levels && p.levels[0]) || (p.kind === 'mansion' ? 4.4 : p.kind === 'church' ? 3.8 : p.kind === 'barn' ? 4.8 : 3.1), y0 = p.kind === 'mansion' ? colony.elevated : heightAt(p.at[0], p.at[1]) + 0.05;
+    const levels = p.levels || [H], Htot = levels.reduce((x, y) => x + y, 0); p.levelY = k => levels.slice(0, k).reduce((x, y) => x + y, 0);
     p.a = frontAngle(p); p.y = y0 + 0; const g = new THREE.Group(); g.position.set(p.at[0], y0, p.at[1]); g.rotation.y = p.a; p.group = g;
     const cw = new THREE.Color((wallCol[p.kind] || wallCol.house)[Math.floor(hash2(p.at[0], p.at[1], 1) * (wallCol[p.kind] || wallCol.house).length)]).toArray();
     const b = new M.Builder(), roofC = M.col(p.kind === 'diner' ? 0x3a2a26 : p.kind === 'church' ? 0x4c4f56 : 0x3f3a36), floorC = M.col(0x4a3b2c), trim = M.col(0x24201c);
     b.box(w, 0.12, d, 0, 0.03, 0, floorC);                            // floor
     const L = (w - door) / 2, winH0 = 0.95, winH1 = 2.15, ww = 1.2, frameC = M.col(0xe6e0d0), win = new M.Builder(), glass = new M.Builder(), mid = (winH0 + winH1) / 2;
     // wall run along `axis` ('x' = along local x at z=c, 'z' = along local z at x=c) from a0 to a1, with real window openings (sill, lintel, frame, glass, glow pane)
-    const wall = (axis, c, a0, a1, wins) => {
-      const flat = (B, len, h, m, y, t, color) => (axis === 'x' ? B.box(len, h, t, m, y, c, color) : B.box(t, h, len, c, y, m, color));
+    const wallL = (axis, c, a0, a1, wins, y0 = 0, HL = HL) => {
+      const flat = (B, len, h, m, y, t, color) => (axis === 'x' ? B.box(len, h, t, m, y + y0, c, color) : B.box(t, h, len, c, y + y0, m, color));
       let cur = a0;
-      for (const wc of wins) { if (wc - ww / 2 - cur > 0.02) flat(b, wc - ww / 2 - cur, H, (cur + wc - ww / 2) / 2, H / 2, th, cw); cur = wc + ww / 2; }
-      if (a1 - cur > 0.02) flat(b, a1 - cur, H, (cur + a1) / 2, H / 2, th, cw);
+      for (const wc of wins) { if (wc - ww / 2 - cur > 0.02) flat(b, wc - ww / 2 - cur, HL, (cur + wc - ww / 2) / 2, HL / 2, th, cw); cur = wc + ww / 2; }
+      if (a1 - cur > 0.02) flat(b, a1 - cur, HL, (cur + a1) / 2, HL / 2, th, cw);
       for (const wc of wins) {
-        flat(b, ww, winH0, wc, winH0 / 2, th, cw); flat(b, ww, H - winH1, wc, winH1 + (H - winH1) / 2, th, cw);
+        flat(b, ww, winH0, wc, winH0 / 2, th, cw); flat(b, ww, HL - winH1, wc, winH1 + (HL - winH1) / 2, th, cw);
         flat(win, ww, winH1 - winH0, wc, mid, 0.05, [1, 1, 1]); flat(glass, ww, winH1 - winH0, wc, mid, 0.03, [1, 1, 1]);
         flat(b, ww + 0.2, 0.09, wc, winH0 - 0.02, th + 0.14, frameC); flat(b, ww + 0.2, 0.09, wc, winH1 + 0.02, th + 0.1, frameC);
         flat(b, 0.08, winH1 - winH0, wc - ww / 2 - 0.02, mid, th + 0.1, frameC); flat(b, 0.08, winH1 - winH0, wc + ww / 2 + 0.02, mid, th + 0.1, frameC);
         flat(b, 0.05, winH1 - winH0, wc, mid, th + 0.04, frameC); flat(b, ww, 0.05, wc, mid, th + 0.04, frameC);
       }
     };
+    const wall = (axis, c, a0, a1, wins) => wallL(axis, c, a0, a1, wins, 0, H);
     const spread = (len, step) => { const n = Math.max(0, Math.floor(len / step)); return Array.from({ length: n }, (_, i) => -len / 2 + (i + 0.5) * len / n); };
     wall('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4)); wall('z', -hw, -hd, hd, spread(d - 1.2, 3.6)); wall('z', hw, -hd, hd, spread(d - 1.2, 3.6));
     wall('x', hd, -hw - th / 2, -door / 2, L >= 2.4 ? [-(door / 2 + L / 2)] : []); wall('x', hd, door / 2, hw + th / 2, L >= 2.4 ? [door / 2 + L / 2] : []);
     b.box(door, H - 2.4, th, 0, 2.4 + (H - 2.4) / 2, hd, cw);
     b.box(door + 0.3, 0.12, 0.5, 0, 2.42, hd + 0.1, trim);            // lintel
     b.box(door + 0.8, 0.1, 1.6, 0, 0.06, hd + 0.9, M.col(0x5b4a38));  // porch step
+    // upper floors (and an attic): slabs with a stairwell, walls with windows, steps, and a way up and down
+    { const sx0 = -hw + 1.4, sz0 = -hd + 0.5, sz1 = -hd + 4.1, gx0 = sx0 - 0.9, gx1 = sx0 + 0.9; let yc = levels[0];
+      for (let k = 1; k < levels.length; k++) { const HL = levels[k], floorC2 = M.col(0x53432f);
+        b.box(gx0 + hw, 0.22, d, (gx0 - hw) / 2, yc, 0, floorC2); b.box(hw - gx1, 0.22, d, (gx1 + hw) / 2, yc, 0, floorC2); b.box(gx1 - gx0, 0.22, hd - sz1, sx0, yc, (sz1 + hd) / 2, floorC2); if (sz0 + hd > 0.1) b.box(gx1 - gx0, 0.22, sz0 + hd, sx0, yc, (-hd + sz0) / 2, floorC2);
+        wallL('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL); wallL('z', -hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('z', hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('x', hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL);
+        const prev = levels[k - 1], sh = prev / 10; for (let i = 0; i < 10; i++) b.box(1.5, 0.18, 0.4, sx0, yc - prev + (i + 1) * sh - 0.09, sz1 - 0.3 - i * (sz1 - sz0 - 0.6) / 9, M.col(0x6a5238));
+        const [ux, uz] = toWorld(p, sx0, sz1 + 0.7), [dx2, dz2] = toWorld(p, sx0, sz1 + 2.6); W.interactables.push({ id: p.id + ':up' + k, kind: 'level', place: p.id, level: k - 1, to: k, label: 'Climb the stairs', x: ux, z: uz, r: 1.7, dest: [dx2, dz2] }, { id: p.id + ':down' + k, kind: 'level', place: p.id, level: k, to: k - 1, label: 'Go down the stairs', x: dx2, z: dz2, r: 1.7, dest: [ux, uz] });
+        yc += HL; }
+      p.stairLocal = [sx0, (sz0 + sz1) / 2, 0.95, (sz1 - sz0) / 2]; if (levels.length > 1) { const [qx, qz] = toWorld(p, sx0, (sz0 + sz1) / 2); addObb(qx, qz, 0.95, (sz1 - sz0) / 2, p.a); } }
     const addWall = (lx, lz, hx, hz) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a); };
     addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2);
     // talisman barrier across the doorway (creatures only)
@@ -167,7 +178,7 @@ export function createWorld(pack) {
     // roof (prism) hidden when the player is inside
     const rw = w + 1.2, r = rw / Math.sqrt(3), roofGeo = new THREE.CylinderGeometry(r, r, d + 1.2, 3).rotateX(-Math.PI / 2);
     const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().fromArray(roofC) })); roof.scale.set(1, (p.kind === 'house' ? 0.62 : 0.5), 1);
-    roof.position.set(0, H + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
+    roof.position.set(0, Htot + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
     if (p.kind === 'church') { const tx = hw + 1.6, t = new M.Builder().box(2.6, 7, 2.6, tx, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, tx, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(tx, hd - 1.6, 1.4, 1.4); }
     // talisman plaque next to the door
     const tal = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), new THREE.MeshBasicMaterial({ color: 0x66d6ff })); tal.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.06); g.add(tal);
@@ -183,6 +194,13 @@ export function createWorld(pack) {
     else if (p.kind === 'mansion') { ib.box(7, 0.2, 2, 0, 0.85, 0, wood); for (let i = -3; i <= 3; i++) { ib.box(0.8, 0.5, 0.5, i * 1.1, 0.4, -1.5, wood); ib.box(0.8, 0.5, 0.5, i * 1.1, 0.4, 1.5, wood); } for (const x of [-6, -3, 0, 3, 6]) { ib.box(1, 0.45, 2, x, 0.3, -hd + 2, wood); ib.box(0.95, 0.1, 1.9, x, 0.6, -hd + 2, cloth); } }
     if (p.kind === 'house' || p.kind === 'station' || p.kind === 'mansion' || p.kind === 'clinic') { ib.box(1.0, 0.45, 2.0, bedAt[0], 0.3, bedAt[1], wood); ib.box(0.95, 0.12, 1.9, bedAt[0], 0.58, bedAt[1], cloth); p.bedLocal = bedAt; }
     if (p.kind === 'house') { ib.box(1.4, 0.8, 0.8, hw - 1.6, 0.4, -hd + 1.2, wood); ib.box(0.5, 0.5, 0.5, hw - 1, 1.0, -hd + 1.2, M.col(0x7d8a6a)); }
+    for (let k = 1; k < levels.length; k++) { const yk = p.levelY(k) + 0.11, att = k === levels.length - 1 && levels.length > 2 || (levels.length === 2 && k === 1 && p.kind === 'house' && false);
+      const beds = p.kind === 'mansion' && k === 1 ? 5 : 1; for (let i = 0; i < beds; i++) { const bx = -hw + 3.2 + (i % 3) * 2.6, bz = hd - 2.2 - Math.floor(i / 3) * 3; ib.box(1.0, 0.45, 2.0, bx, yk + 0.25, bz, wood); ib.box(0.95, 0.12, 1.9, bx, yk + 0.52, bz, cloth); }
+      ib.box(1.2, 1.9, 0.5, hw - 1, yk + 0.95, -hd + 0.5, wood);
+      const T2 = (id, kind, label, lx, lz, extra = {}) => { const [x, z] = toWorld(p, lx, lz); W.interactables.push({ id: p.id + ':' + id + k, kind, place: p.id, level: k, label, x, z, r: 1.9, ...extra }); };
+      T2('wardrobe', 'search', 'Search the wardrobe', hw - 1, -hd + 1.5);
+      if (p.kind === 'mansion' && k === 1) { ib.box(2.6, 0.9, 1.1, 0, yk + 0.45, 0, wood); T2('ledger', 'look', "Read Donna's ledger", 0, 1.3, { name: "Donna's ledger", desc: 'Columns of names and nights. Who stood watch, who chopped, who ate. Some names have a line through them. The last page lists rules for Colony House, the first of which is: nobody sleeps here for free.' }); }
+      if (k === levels.length - 1 && levels.length > 2) { ib.box(1.4, 0.8, 0.9, -hw + 2, yk + 0.4, hd - 2, wood); T2('trunk', 'search', 'Open the old trunk', -hw + 2, hd - 3.1); T2('attic', 'look', 'Look through the dusty attic window', 0, hd - 0.9, { name: 'Attic window', desc: 'From up here the whole valley is visible: the town, the dark line of the woods, the lighthouse far away, and a thin straight scar in the trees to the north where the arrival road runs. Nothing moves out there in the daylight.' }); } }
     g.add(ib.mesh());
     { const T = (id, kind, label, lx, lz, r = 1.6) => { const [x, z] = toWorld(p, lx, lz); W.interactables.push({ id: p.id + ':' + id, kind, place: p.id, label, x, z, r }); };
       if (p.kind === 'house') T('cupboard', 'search', 'Search the cupboard', hw - 1.6, -hd + 1.9);
