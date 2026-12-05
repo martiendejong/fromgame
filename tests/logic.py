@@ -18,7 +18,7 @@ try:
           // turn around: set car heading south and drive
           g.car.a = Math.PI; g.car.v = 10; g.keys.KeyW = true; step(120); out.turned = !!g.flags.turned;
           // teleport near town, check arrival + Boyd override
-          g.car.x = 0; g.car.z = -200; g.car.a = Math.PI; g.car.v = 15; step(900); out.arrivedTown = !!g.flags.arrivedTown; out.carPos = [Math.round(g.car.x), Math.round(g.car.z)];
+          g.pathAt(0); const rp = g.pathAt(g.cum[g.cum.length - 1] - 150); g.car.x = rp[0]; g.car.z = rp[1]; g.car.a = Math.PI; g.car.v = 15; step(900); out.arrivedTown = !!g.flags.arrivedTown; out.carPos = [Math.round(g.car.x), Math.round(g.car.z)];
           // jump to sunset-1 and run through the night
           g.keys.KeyW = false; g.car.v = 0; g.inCar = false; const sp = g.world.places.sheriff; g.player.x = sp.doorIn[0]; g.player.z = sp.doorIn[1]; g.clock.min = 18*60+5; g.lastMinute = -1; step(200);
           out.creatures = g.creatures.length; out.night = g.isNight(); out.insideSheriff = !!(g.world.placeAt(g.player.x, g.player.z));
