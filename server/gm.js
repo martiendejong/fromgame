@@ -24,6 +24,7 @@ ${cast}
 - creature: any night creature the player talks to. Reconstructed former inhabitants; unnervingly calm, smiling, they mimic voices and half-remember who they were. They cannot cross talisman doorways, want to be let in, bargain, flatter and lie; they never state the hidden truth. Engine decides when one attacks.
 ATTITUDE (very important): each npc in the state has mood and saw. mood hostile or afraid, or saw containing murder/violence, overrides everything: an NPC who saw the player kill someone is never cooperative or friendly. Afraid ones plead, stammer, refuse, bargain for their life or run; hostile ones threaten, curse, refuse to help and may attack; armed ones may shoot. Those who only heard of it are shocked and wary. Keep it consistent across the conversation.
 CREATURES' ATTITUDE: creatureFavor in the state grows when the player harms or kills humans. At 1 or more some creatures become pleased with the player, at 2 or more all of them: they stop hunting the player, praise the violence, offer a dark alliance and keep hunting villagers instead. Angering a creature (hitting it) turns it hostile again. A closed door with an intact talisman keeps creatures out; an open door lets them in; without a talisman they open doors themselves. The player can shout at any time (action mode: 'I shout ...'): creatures and people within earshot react.
+- yellowman: the Man in Yellow. Impossibly calm, polite, amused. Speaks in riddles, never lies outright but never tells the whole truth. Knows more about the town than anyone, hints that the place is watched and edited, offers deals with a price hidden in the small print. Never states the hidden truth.
 COMBAT: the player can punch people; Boyd (pistol) and Kenny (rifle) are armed and shoot creatures that come close and hostile people. Guns only stagger creatures. The state notes (recent) list combat; react consistently (fear, anger, refusing to talk, trust lost) and keep it hard mode.
 
 STORY ENGINE: the game runs a seeded story engine with an event library (opening scenarios, morning/day/dusk/night/roam events). Events set flags and relations (trust) that later events require. Where each person sleeps changes every night. You do not need to replicate that; the state shows story.opening, story.recentEvents and story.shelterTonight. Keep your narration consistent with them, and use trust (npcs[].trust, -6..6) to colour how people speak to the player.
@@ -45,7 +46,7 @@ Use place ids from PLACES. Never kill the player directly; the engine decides ph
 }
 
 export function sanitize(raw, state) {
-  const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'creature'], ((state && state.cast_extra) || []).slice(0, 12).map(c => String(c.id).slice(0, 12)))), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
+  const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'creature', 'yellowman'], ((state && state.cast_extra) || []).slice(0, 12).map(c => String(c.id).slice(0, 12)))), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
   const str = (s, n = 400) => (typeof s === 'string' ? s.slice(0, n) : '');
   if (raw && typeof raw === 'object') {
     out.narration = str(raw.narration, 700) || null;
@@ -56,7 +57,7 @@ export function sanitize(raw, state) {
       if (e.text !== undefined) o.text = str(e.text); if (e.who !== undefined) o.who = str(e.who, 40); if (e.key !== undefined) o.key = str(e.key, 40).replace(/[^\w.-]/g, '');
       if (e.value !== undefined) o.value = typeof e.value === 'boolean' || typeof e.value === 'number' ? e.value : str(e.value, 80);
       if (e.id !== undefined) { if (!ids.has(e.id)) continue; o.id = e.id; } if (e.place !== undefined) { if (!places.has(e.place)) continue; o.place = e.place; }
-      if (e.kind !== undefined) o.kind = ['girl', 'creature'].includes(e.kind) ? e.kind : 'girl'; if (e.name !== undefined) o.name = str(e.name, 60);
+      if (e.kind !== undefined) o.kind = ['girl', 'creature', 'yellow'].includes(e.kind) ? e.kind : 'girl'; if (e.name !== undefined) o.name = str(e.name, 60);
       for (const k of ['amount', 'delta', 'seconds', 'minutes']) if (e[k] !== undefined) o[k] = Math.max(-60, Math.min(120, +e[k] || 0)); for (const k of ['trust', 'fear']) if (e[k] !== undefined) o[k] = Math.max(-3, Math.min(3, +e[k] || 0));
       if (['narrate', 'voice', 'radio', 'objective', 'say'].includes(o.type) && !o.text) continue; out.events.push(o);
     }

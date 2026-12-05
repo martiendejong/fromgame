@@ -212,6 +212,8 @@ export function createWorld(pack) {
   }
   // street lamps along the main street
   for (let x = -90; x <= 90; x += 30) for (const z of [-5.5, 5.5]) { if (Math.abs(x) < 4) continue; const l = M.makeLamp(); l.position.set(x, heightAt(x, z), z); W.group.add(l); W.lights.push({ x, z, y: heightAt(x, z) + 3.3, bulb: l.userData.bulb }); addCircle(x, z, 0.2); }
+  // abandoned cars left by earlier arrivals, scattered around the town edge
+  [[-98, 9, 0.4], [104, -9, 2.8], [44, 46, 1.2], [-30, 62, 0.2], [8, -74, 2.0]].forEach(([x, z, a], i) => { const w = M.makeWreck(); w.position.set(x, heightAt(x, z), z); w.rotation.y = a; W.group.add(w); addObb(x, z, 1.0, 2.2, a); W.interactables.push({ id: 'wreck:' + i, kind: 'search', label: 'Search the wrecked car', x, z, r: 3.3 }); });
   // ---------- fallen tree + crows ----------
   { const f = M.makeFallenTree(road.fallenTree.len), at = road.fallenTree.at, y = heightAt(at[0], at[1]); f.position.set(at[0], y, at[1] + 0); W.group.add(f); W.fallenTree = f;
     addObb(at[0], at[1], road.fallenTree.len / 2 + 1, 1.5, 0); for (let i = 0; i < 8; i++) addCircle(at[0] - 8 + i * 2.3, at[1] + (i % 2 ? 0.6 : -0.5), 1.2);

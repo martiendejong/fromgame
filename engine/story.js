@@ -115,7 +115,7 @@ export class Story {
       case 'kill': { const n = this.npcOf(o.who, slots); if (n && n.alive) g.killNpc(n, false); break; }
       case 'knock': { const pl = this.placeOf(o.place, slots); if (pl) g.knockAt(pl.id, true, T(o.text || '')); break; }
       case 'crack': { const pl = this.placeOf(o.place, slots); if (pl) g.crackTalisman(pl.id, clampN(o.amount, 1, 40)); break; }
-      case 'blackout': g.blackout(clampN(o.seconds, 2, 12)); break; case 'apparition': g.apparition(o.kind === 'creature' ? 'creature' : 'girl', o.place ? (this.placeOf(o.place, slots) || {}).id : undefined); break;
+      case 'blackout': g.blackout(clampN(o.seconds, 2, 12)); break; case 'apparition': g.apparition(o.kind === 'creature' ? 'creature' : o.kind === 'yellow' ? 'yellow' : 'girl', o.place ? (this.placeOf(o.place, slots) || {}).id : undefined); break;
       case 'creature': { const n = clampN(o.count, 1, 4); const pl = o.near === 'place' ? this.placeOf(o.place, slots) : null; for (let i = 0; i < n; i++) { const a = this.r() * 6.283, d = 26 + this.r() * 14, bx = pl ? pl.doorOut[0] : P.x, bz = pl ? pl.doorOut[1] : P.z; g.spawnCreature(1, bx + Math.cos(a) * d, bz + Math.sin(a) * d); } break; }
       case 'openDoor': { const pl = this.placeOf(o.place, slots); if (pl && pl.door) { pl.door.target = 1; g.audio.creak(); } break; }
       case 'item': if (o.name && !g.items.includes(o.name)) { g.items.push(String(o.name).slice(0, 40)); g.say('system', '+ ' + o.name); } break;
@@ -167,6 +167,7 @@ export class Story {
         if (h === player || (player && h.id === player.id)) sc += (n.trust || 0) * 0.5; if (g.flags.colony_closed && h.id === 'colony' && n.id !== 'donna' && !g.flags['member_' + n.id]) sc -= 5; if (h.burning) sc -= 9; if (sc > bs) { bs = sc; best = h; } }
       if (best) { plan[n.id] = best; load.set(best, (load.get(best) || 0) + 1); n.wp = []; n.destKey = null; n.override = { place: best.id, until: this.nextSunriseAbs() }; n.hurry = true; }
     }
+    { const P = g.player; for (const n of order) { if ((n.trust || 0) >= 2 && plan[n.id] && Math.hypot(n.x - P.x, n.z - P.z) < 40 && this.r() < 0.6) { g.flags.invited_to = plan[n.id].id; g.npcSpeak(n, `It is getting dark. Come and stay at ${plan[n.id].name.en} with me.`); g.setObjective(`Be at ${plan[n.id].name.en} before dark (${n.name} invited you).`); break; } } }
     this.shelter[day] = Object.fromEntries(Object.entries(plan).map(([id, h]) => [id, h.id])); this.note('shelter', Object.entries(this.shelter[day]).map(([a, b]) => `${a}→${b}`).join(', '));
   }
 

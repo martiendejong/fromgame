@@ -34,7 +34,7 @@ export class Director {
   apply(res) {
     if (!res) return; const g = this.g;
     if (res.narration) g.say('narrator', res.narration);
-    for (const s of res.say || []) { const n = g.npcs.find(n => n.id === s.id) || (s.id === 'creature' ? g.talking : null); if (n && n.alive !== false) g.npcSpeak(n, s.text); else if (s.text) g.say('npc', s.text, s.id); }
+    for (const s of res.say || []) { const n = g.npcs.find(n => n.id === s.id) || g.extra.find(n => n.id === s.id) || (s.id === 'creature' ? g.talking : null); if (n && n.alive !== false) g.npcSpeak(n, s.text); else if (s.text) g.say('npc', s.text, s.id); }
     for (const e of (res.events || []).slice(0, 6)) this.run(e);
   }
   // execute one whitelisted event

@@ -1,0 +1,96 @@
+# 100 improvement points (status)
+
+Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
+
+## A. Creature behaviour
+1. DONE Perception: sight range, line of sight (walls and doors block), torch makes you easier to spot, sneaking (C) halves it
+2. DONE Hearing: footsteps (sprint), doors, shouts, gunshots, engines create noise creatures investigate; rain masks noise
+3. DONE Memory: they search where they last saw you
+4. DONE State machine (sleep, hunt, investigate, search, watch, retreat, flee, friend)
+5. DONE Pack surround: hunters take different approach angles
+6. DONE Watch spots at doors AND windows (side/back walls), biased to occupied houses
+7. DONE Mimic lures: they imitate a missing villager at a door; occupants who care may open it
+8. DONE Talismans wear down with creatures standing at the door (repair by hand)
+9. DONE Wounded creatures flee to the caves and heal
+10. DONE Dawn: they retreat into the nearest cave entrance and sleep in the nest instead of vanishing
+11. DONE Stuck handling: side-steps around obstacles
+12. DONE Sleeping creatures in the caves wake from noise, light and dusk
+13. DONE Creatures talk (greet, demand you leave the car, pleased lines) and can be talked to
+14. DONE Barricaded doors are broken down by creatures (unless the talisman holds)
+15. TODO Real pathfinding (nav grid / A*), creature crowd avoidance, climbing, scent tracking
+
+## B. NPC and town life
+16. DONE Nightly shelter plan with trust, crowding, talismans, randomness
+17. DONE Invitations at dusk from friends ("come stay with me") with consequences for accepting or refusing
+18. DONE Wanted level (heat) with decay
+19. DONE Arrest and jail instead of shooting at low heat (weapons confiscated, a night in a cell)
+20. DONE Witnesses remember; trust and fear per NPC; rumours via world-wide trust drops
+21. DONE Burial: bury the dead at the cemetery; graves with names; grief and trust effects
+22. DONE Day summary at dawn (who died, who arrived, what happened, weak talismans, trust)
+23. TODO Daily jobs (chop wood, cook, repair talismans) visible on the map
+24. TODO NPC-to-NPC conversations and gossip lines (GM-generated)
+25. TODO Barter and trading
+26. TODO Mourning scenes, funerals, sermons at the chapel
+27. TODO Boyd's rounds, checking talismans each dusk
+28. TODO Colony House membership rules (earn your bed)
+29. TODO Sitting, leaning, eating idle animations
+30. TODO Children playing, Victor's drawings pinned up
+
+## C. Series content
+31. TODO Canon pass: street names, house owners, real cast, per-season state
+32. DONE Abandoned cars with loot on the town edge; Matthews' RV; hunters' cabin, barn, ruined church, altars, mine, water tower
+33. DONE Man in Yellow (rare night apparition) that can be talked to
+34. DONE Girl in white, Boy in White (tunnel lake), crates, drawings, the melody, the nine-dial bunker door
+35. DONE The caves: nest, altar chamber with carved talismans, cache, lake, bones, gate, bunker, three exits
+36. TODO Lighthouse and radio tower interiors and broadcasts
+37. TODO Bottle tree messages
+38. TODO Clinic: healing, autopsy of a creature with Jade
+39. TODO Playable hidden puzzle (inverted tree hatch, control room)
+40. TODO Water supply, generator, power outages
+41. TODO Church interior events
+42. TODO Colony House rooms and roles
+43. TODO Fuel station and fuel scarcity
+44. DONE Weather: clear, fog, rain with thunder at night
+45. TODO Seasons
+
+## D. Interactivity and systems
+46. DONE Inventory (I) with eat, use, equip, drop, study, barricade, refuel
+47. DONE Items: food, bandages, batteries (torch boost), planks, fuel can, notes
+48. DONE Barricades (planks on a door)
+49. DONE Compass and town bearing in the HUD
+50. DONE Sneak (C)
+51. DONE Doors, windows with frames, talismans (take, place, strengthen), weapons, kick, shout, GTA-style consequences
+52. DONE Exploration map (M), cave map
+53. DONE Seeded story engine, event library, GM-added events, saves
+54. TODO Crafting (talismans from stone, torches), hunger and thirst (optional)
+55. TODO Handheld radio, phone camera
+56. TODO Fire and lanterns as light sources
+57. TODO Spatial audio, footsteps, voices (TTS option)
+58. TODO Interaction wheel with multiple actions per object
+59. TODO Journal clue board and relationship graph
+60. TODO Save slots, settings, difficulty presets, permadeath option
+61. TODO Touch controls, gamepad, accessibility (subtitles for sounds)
+62. TODO Jump and climb, ladders
+63. TODO Vehicles: other cars, horn, headlight signalling
+64. TODO Throwables (rocks, bottles) to lure creatures
+65. TODO Traps (tripwires, bells) and alarms
+
+## E. World
+66. DONE Endless streamed terrain, rivers, lakes, ridges, undergrowth, procedural points of interest
+67. TODO Trails and dirt roads to points of interest
+68. TODO Bridges and fords, boats
+69. TODO Wildlife (deer, birds), fireflies, crows behaviour
+70. TODO Wind sway, water ripples, clouds, moon phases
+71. TODO Better terrain textures and ground cover per biome
+72. TODO More caves and a lighthouse cellar
+73. TODO Performance: spread chunk building over frames, LOD
+
+## F. Narrative and the game master
+74. DONE OpenAI game master and NPC chat with story state, attitude, relations
+75. DONE Dawn planning: the GM adds events to the library
+76. TODO GM long-term memory (rolling summary)
+77. TODO Overheard NPC conversations, NPC memory of what they were told
+78. TODO Multiple endings, the control room, threads across days
+79. TODO World events (storm, outbreak, fire spread, power loss)
+80. TODO Replay seeds and shareable runs
+81-100. TODO (see JengoWork board): animation polish (gun, melee, death), better models, interiors, more music and ambience, stealth takedowns, creature variants (children, alphas), item durability, talisman crafting recipes, NPC skills, colony building, siege events, rescue missions, cave exploration events, dialogue topics learned, photo clues, evidence board, secret doors, achievements, tutorial and onboarding, mod hooks for new world packs.
