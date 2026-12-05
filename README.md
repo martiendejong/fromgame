@@ -1,16 +1,29 @@
 # FROM (3D)
 
-A 3D browser role-playing game in the world of the series FROM, in the visual style of Eindeloos Veen (Three.js, everything generated in code, no asset files, no build step).
-A **game master agent** (LLM) steers the story based on what you do. Built so that other worlds can be added later as **world packs** (`worlds/<id>/pack.js`).
+An unofficial, non-commercial fan project: a 3D browser role-playing game in the world of the TV series *FROM*. You arrive by car, find the fallen tree, turn back, reach the town, and survive the nights. A **game master agent** (LLM) steers the story from what you do, and a **seeded story engine** makes every run different.
+
+This project is not affiliated with, endorsed by or connected to the makers or distributors of the series. It contains no assets from the series: all models, textures, sounds and text are generated in code or written for this project. Names and places are used for fan purposes only.
+
+## Features
+- Endless forest world from fractal noise (rivers, lakes, ridges, undergrowth), authored town and landmarks from a world pack, exploration map (M).
+- Third person: walk, drive, open and close doors, take and place talismans, punch/kick/shoot, loot, shout, talk to anyone (including the creatures).
+- Creatures at night: they cannot pass a closed door with an intact talisman, open doors themselves without one, claw villagers, talk, and may even become pleased with you.
+- GTA-style consequences: hit or kill people and the town reacts; witnesses remember.
+- Story engine: seeded opening scenarios, generated strangers with secrets, a library of events that set flags and relations, nightly shelter plans, and game-master-added events.
+- Everything is generated in code (Three.js, no asset files, no build step, zero npm dependencies on the server).
 
 ## Run
 ```
-node server/server.js              # http://127.0.0.1:8820/   (GM offline: local rules)
-ANTHROPIC_API_KEY=... node server/server.js   # real game master (model: GM_MODEL, default claude-sonnet-5-5)
-GM_MOCK=1 node server/server.js    # fake GM for tests
-python tests/shot.py [title road town night creature top]   # screenshots to shots/
-python tests/logic.py                                      # headless story-spine test
+node server/server.js                          # http://127.0.0.1:8820/  (game master offline: local rules)
+OPENAI_API_KEY=... node server/server.js       # game master + NPC chat with OpenAI (models via GM_MODEL_TALK / GM_MODEL)
+ANTHROPIC_API_KEY=... node server/server.js    # or Anthropic
+GM_MOCK=1 node server/server.js                # fake game master for tests
 ```
-Controls: WASD walk/drive, mouse look (click the game), F use/talk, hold F at a talisman to strengthen it, Z sleep, L torch, Enter type what you do (free text goes to the GM), Tab journal, Q/E rotate camera, wheel zoom.
+Open the page, click "New game", click the game to capture the mouse. `?scenario=thomas_alone&seed=5` forces an opening for testing.
 
-See `DESIGN.md` for architecture, the GM contract and the roadmap.
+Controls: WASD move/drive, mouse look, F use/take/talk, hold R strengthen talisman, X put talisman down, click/V attack, K kick, 1/2/3 weapons, G shoot, B bandages, Y/H shout, Z sleep, L torch, Enter type what you do, M map, Tab journal, Esc back.
+
+## Tests (Playwright for Python, software WebGL)
+`python tests/story.py`, `logic.py`, `interact.py`, `rampage.py`, `night_rules.py`, `weapons.py`, `witness.py`, `world.py`, `access.py`, `shot.py` (screenshots).
+
+See `DESIGN.md` for architecture and roadmap. License: MIT (see `LICENSE`); `lib/` contains three.js (MIT).

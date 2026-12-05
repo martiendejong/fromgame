@@ -32,5 +32,8 @@ Clock (16:43 start, sunset 18:07, 3 s per game minute), day/night light, stars, 
 4. GM memory: summary of the whole run, NPC relationship state, persistent consequences across nights.
 5. Better creatures and NPC models, animations, interiors, sound design, more props and streets (fences, signs, wrecks).
 6. Touch controls (twin stick like Eindeloos Veen), map (M), settings.
-7. Deploy to a subdomain + register on games.martiendejong.nl (register_game.py) once deployed.
+7. Deploy to a public subdomain.
 8. Generic world generator: an instruction -> pack.js via a world-builder agent (canon research, map, cast, rules, beats, hidden truth), validated against a pack schema.
+
+## Story engine (added)
+`engine/story.js` + `worlds/from/events.js`. A run seed picks an opening scenario (who you meet on the road: a lone driver, a couple, a child, strangers in a car, a hitchhiker, a convoy, nobody) and generates characters (names, roles, traits, secrets). Each dusk it plans where everyone sleeps (trust, crowding, talisman state, randomness). Events (morning, day, dusk, night, roam, arrival) are declarative data with requirements, random slots and effects; they set flags and change relations, which later events require or boost. The game master can add validated events to the run library at dawn. Everything is deterministic from the seed and saved.
