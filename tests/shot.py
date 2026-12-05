@@ -25,6 +25,8 @@ try:
         if 'night' in which: run(page, 'night', 'index.html?auto=1&at=town&t=1130', js='window.__game.spawnCreature(8, 14, 20); window.__game.player.x=-20; window.__game.player.z=14;', wait=3500)
         if 'creature' in which: run(page, 'creature', 'index.html?auto=1&at=town&t=1130', js='const g=window.__game; g.camYaw=0; g.player.x=-5; g.player.z=15; g.spawnCreature(1,-5,6); g.spawnCreature(1,-2,0); g.spawnCreature(1,-9,2);', wait=3000)
         if 'top' in which: run(page, 'top', 'index.html?auto=1&at=town&t=1000', js='const g=window.__game; g.camPitch=1.2; g.camDist=95; g.camAuto=1e9;', wait=3500)
+        if 'house' in which:
+            run(page, 'house', 'index.html?auto=1&at=town&t=1090', js="const g=window.__game, sh=g.world.places[window.__pid||'sheriff']; g.inCar=false; g.camAuto=1e9; g.camYaw=sh.a; g.camPitch=0.18; g.camDist=7; g.player.x=sh.doorOut[0]+Math.sin(sh.a)*1.5; g.player.z=sh.doorOut[1]+Math.cos(sh.a)*1.5; g.player.a=sh.a+Math.PI; sh.door.target=1;", wait=3500)
         b.close()
 finally:
     srv.terminate()

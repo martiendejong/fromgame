@@ -6,7 +6,7 @@ import * as M from './models.js';
 
 const CELL = 16;
 export function createWorld(pack) {
-  const W = { pack, group: new THREE.Group(), places: {}, lights: [], windows: [], talismans: [], roofs: [], flickers: [] };
+  const W = { pack, group: new THREE.Group(), interactables: [], places: {}, lights: [], windows: [], talismans: [], roofs: [], flickers: [] };
   const road = pack.road, roadPath = smoothPath(road.points, 5), roadCoarse = roadPath.filter((_, i) => i % 3 === 0);
   const T = pack.town, ms = T.mainStreet, cs = T.crossStreet;
   const streets = [
@@ -36,14 +36,15 @@ export function createWorld(pack) {
     for (let cx = Math.floor((x - R) / CELL); cx <= Math.floor((x + R) / CELL); cx++) for (let cz = Math.floor((z - R) / CELL); cz <= Math.floor((z + R) / CELL); cz++) put(cx, cz, o);
     return o;
   };
+  W.addObb = addObb; W.addCircle = addCircle;
   // resolve a circle (x,z,r); creatures also collide with barriers (talisman lines). returns [x,z,hit]
-  W.collide = (x, z, r, creature = false) => {
+  W.collide = (x, z, r, creature = false, npc = false) => {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
       const a = grid.get(cx * 100003 + cz); if (!a) continue;
       for (const o of a) {
         if (o.t === 0) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r; if (d < m) { const k = d > 1e-4 ? m / d : 0; x = o.x + (d > 1e-4 ? dx * k : m); z = o.z + (d > 1e-4 ? dz * k : 0); hit = true; } }
-        else { if (o.off || (o.barrier && !creature)) continue;
+        else { if (o.off || (o.barrier && !creature) || (o.door && npc)) continue;
           const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c, qx = clamp(lx, -o.hx, o.hx), qz = clamp(lz, -o.hz, o.hz), ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez);
           if (d < r) { let nx, nz; if (d > 1e-5) { nx = ex / d; nz = ez / d; const push = r - d; nx *= push; nz *= push; } else { const px = o.hx - Math.abs(lx), pz = o.hz - Math.abs(lz); if (px < pz) { nx = (lx < 0 ? -1 : 1) * (px + r); nz = 0; } else { nx = 0; nz = (lz < 0 ? -1 : 1) * (pz + r); } }
             x += nx * o.c + nz * o.s; z += -nx * o.s + nz * o.c; hit = true; } }
@@ -90,7 +91,7 @@ export function createWorld(pack) {
   const streetSegs = streets.map(s => ({ pts: s.pts.filter((_, i) => i % 2 === 0 || i === s.pts.length - 1), w: s.w }));
   W.roadDist = (x, z) => { let d = polyDist(roadCoarse, x, z).d - road.width / 2; for (const s of streetSegs) d = Math.min(d, polyDist(s.pts, x, z).d - s.w / 2); return d; };
   // ---------- buildings ----------
-  const door = 1.9, th = 0.35;
+  const door = 1.25, th = 0.35, glassMat = new THREE.MeshLambertMaterial({ color: 0x9db3be, transparent: true, opacity: 0.2, depthWrite: false });
   function frontAngle(p) { const [x, z] = p.at, d = Math.hypot(x, z); const fx = d > 100 ? -x / d : 0, fz = d > 100 ? -z / d : (z < 0 ? 1 : -1); return Math.atan2(fx, fz) + (p.rot || 0); }
   function toWorld(p, lx, lz) { const a = p.a, c = Math.cos(a), s = Math.sin(a); return [p.at[0] + lx * c + lz * s, p.at[1] - lx * s + lz * c]; }
   const wallCol = { house: [0x8a7a62, 0x6b5a48, 0x7d6c58, 0x8b8f93], station: [0x7a7f86], diner: [0xa44a3c], clinic: [0xb9bdb7], church: [0xd7d1c2], mansion: [0x6e6256] };
@@ -101,30 +102,46 @@ export function createWorld(pack) {
     const cw = new THREE.Color((wallCol[p.kind] || wallCol.house)[Math.floor(hash2(p.at[0], p.at[1], 1) * (wallCol[p.kind] || wallCol.house).length)]).toArray();
     const b = new M.Builder(), roofC = M.col(p.kind === 'diner' ? 0x3a2a26 : p.kind === 'church' ? 0x4c4f56 : 0x3f3a36), floorC = M.col(0x4a3b2c), trim = M.col(0x24201c);
     b.box(w, 0.12, d, 0, 0.03, 0, floorC);                            // floor
-    const L = (w - door) / 2;
-    b.box(w, H, th, 0, H / 2, -hd, cw); b.box(th, H, d, -hw, H / 2, 0, cw); b.box(th, H, d, hw, H / 2, 0, cw);
-    b.box(L, H, th, -(door / 2 + L / 2), H / 2, hd, cw); b.box(L, H, th, door / 2 + L / 2, H / 2, hd, cw); b.box(door, H - 2.4, th, 0, 2.4 + (H - 2.4) / 2, hd, cw);
+    const L = (w - door) / 2, winH0 = 0.95, winH1 = 2.15, ww = 1.2, frameC = M.col(0xe6e0d0), win = new M.Builder(), glass = new M.Builder(), mid = (winH0 + winH1) / 2;
+    // wall run along `axis` ('x' = along local x at z=c, 'z' = along local z at x=c) from a0 to a1, with real window openings (sill, lintel, frame, glass, glow pane)
+    const wall = (axis, c, a0, a1, wins) => {
+      const flat = (B, len, h, m, y, t, color) => (axis === 'x' ? B.box(len, h, t, m, y, c, color) : B.box(t, h, len, c, y, m, color));
+      let cur = a0;
+      for (const wc of wins) { if (wc - ww / 2 - cur > 0.02) flat(b, wc - ww / 2 - cur, H, (cur + wc - ww / 2) / 2, H / 2, th, cw); cur = wc + ww / 2; }
+      if (a1 - cur > 0.02) flat(b, a1 - cur, H, (cur + a1) / 2, H / 2, th, cw);
+      for (const wc of wins) {
+        flat(b, ww, winH0, wc, winH0 / 2, th, cw); flat(b, ww, H - winH1, wc, winH1 + (H - winH1) / 2, th, cw);
+        flat(win, ww, winH1 - winH0, wc, mid, 0.05, [1, 1, 1]); flat(glass, ww, winH1 - winH0, wc, mid, 0.03, [1, 1, 1]);
+        flat(b, ww + 0.2, 0.09, wc, winH0 - 0.02, th + 0.14, frameC); flat(b, ww + 0.2, 0.09, wc, winH1 + 0.02, th + 0.1, frameC);
+        flat(b, 0.08, winH1 - winH0, wc - ww / 2 - 0.02, mid, th + 0.1, frameC); flat(b, 0.08, winH1 - winH0, wc + ww / 2 + 0.02, mid, th + 0.1, frameC);
+        flat(b, 0.05, winH1 - winH0, wc, mid, th + 0.04, frameC); flat(b, ww, 0.05, wc, mid, th + 0.04, frameC);
+      }
+    };
+    const spread = (len, step) => { const n = Math.max(0, Math.floor(len / step)); return Array.from({ length: n }, (_, i) => -len / 2 + (i + 0.5) * len / n); };
+    wall('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4)); wall('z', -hw, -hd, hd, spread(d - 1.2, 3.6)); wall('z', hw, -hd, hd, spread(d - 1.2, 3.6));
+    wall('x', hd, -hw - th / 2, -door / 2, L >= 2.4 ? [-(door / 2 + L / 2)] : []); wall('x', hd, door / 2, hw + th / 2, L >= 2.4 ? [door / 2 + L / 2] : []);
+    b.box(door, H - 2.4, th, 0, 2.4 + (H - 2.4) / 2, hd, cw);
     b.box(door + 0.3, 0.12, 0.5, 0, 2.42, hd + 0.1, trim);            // lintel
     b.box(door + 0.8, 0.1, 1.6, 0, 0.06, hd + 0.9, M.col(0x5b4a38));  // porch step
     const addWall = (lx, lz, hx, hz) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a); };
     addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2);
-    // talisman barrier across the doorway (creatures only) + a pad in front of walls
+    // talisman barrier across the doorway (creatures only)
     const [bx, bz] = toWorld(p, 0, hd + 0.2); p.barrier = addObb(bx, bz, door / 2 + 0.1, 0.25, p.a, true);
     g.add(b.mesh());
+    { const wm = win.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); wm.material = wm.material.clone(); g.add(wm); W.windows.push({ place: p, mat: wm.material }); if (glass.p.length) g.add(glass.mesh(glassMat)); }
+    // the door: a leaf on a hinge that the player (and NPCs) can open and close; closed = solid
+    { const lw = door - 0.05, dg = new THREE.Group(); dg.position.set(-door / 2, 0.08, hd);
+      dg.add(new M.Builder().box(lw, 2.28, 0.07, lw / 2, 1.14, 0, M.col(0x6b4a30)).box(lw - 0.3, 0.7, 0.085, lw / 2, 1.55, 0, M.col(0x7a573a)).box(0.08, 0.08, 0.16, lw - 0.12, 1.05, 0, M.col(0xb0a070)).mesh()); g.add(dg);
+      const [dx, dz] = toWorld(p, 0, hd); p.door = { g: dg, open: 0, target: 0, wx: dx, wz: dz, obb: addObb(dx, dz, door / 2, 0.12, p.a) }; p.door.obb.door = true; }
     // roof (prism) hidden when the player is inside
     const rw = w + 1.2, r = rw / Math.sqrt(3), roofGeo = new THREE.CylinderGeometry(r, r, d + 1.2, 3).rotateX(-Math.PI / 2);
     const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().fromArray(roofC) })); roof.scale.set(1, (p.kind === 'house' ? 0.62 : 0.5), 1);
     roof.position.set(0, H + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
     if (p.kind === 'church') { const t = new M.Builder().box(2.6, 7, 2.6, 0, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, 0, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(0, hd - 1.6, 1.4, 1.4); }
-    // windows (emissive)
-    const win = new M.Builder(), winCol = M.col(0xffcc66), nWin = Math.max(1, Math.floor(w / 4));
-    for (let i = 0; i < nWin; i++) { const x = -hw + (i + 0.5) * w / nWin; if (Math.abs(x) < door / 2 + 0.6) continue; win.box(1.1, 1.0, 0.06, x, 1.7, hd + th / 2 + 0.02, winCol); }
-    for (const s of [-1, 1]) win.box(0.06, 1.0, 1.1, s * (hw + th / 2 + 0.02), 1.7, 0, winCol);
-    const winMesh = win.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); winMesh.material = winMesh.material.clone(); g.add(winMesh); W.windows.push({ place: p, mat: winMesh.material });
     // talisman plaque next to the door
     const tal = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), new THREE.MeshBasicMaterial({ color: 0x66d6ff })); tal.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.06); g.add(tal);
     const stone = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.1), new THREE.MeshLambertMaterial({ color: 0x55534f })); stone.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.02); g.add(stone);
-    p.talisman = { mesh: tal, hp: p.protected ? 100 : 0, place: p.id, lx: door / 2 + 0.55, lz: hd + 1.3 }; [p.talisman.wx, p.talisman.wz] = toWorld(p, door / 2 + 0.55, hd + 0.9); W.talismans.push(p.talisman);
+    p.talisman = { mesh: tal, stone, hp: p.protected ? 100 : 0, place: p.id, lx: door / 2 + 0.55, lz: hd + 1.3 }; [p.talisman.wx, p.talisman.wz] = toWorld(p, door / 2 + 0.55, hd + 0.9); W.talismans.push(p.talisman);
     // interior
     const ib = new M.Builder(), wood = M.col(0x6a4f36), cloth = M.col(0x8c4a4a);
     const bedAt = [-hw + 1.4, -hd + 1.6];
@@ -136,6 +153,13 @@ export function createWorld(pack) {
     if (p.kind === 'house' || p.kind === 'station' || p.kind === 'mansion' || p.kind === 'clinic') { ib.box(1.0, 0.45, 2.0, bedAt[0], 0.3, bedAt[1], wood); ib.box(0.95, 0.12, 1.9, bedAt[0], 0.58, bedAt[1], cloth); p.bedLocal = bedAt; }
     if (p.kind === 'house') { ib.box(1.4, 0.8, 0.8, hw - 1.6, 0.4, -hd + 1.2, wood); ib.box(0.5, 0.5, 0.5, hw - 1, 1.0, -hd + 1.2, M.col(0x7d8a6a)); }
     g.add(ib.mesh());
+    { const T = (id, kind, label, lx, lz, r = 1.6) => { const [x, z] = toWorld(p, lx, lz); W.interactables.push({ id: p.id + ':' + id, kind, place: p.id, label, x, z, r }); };
+      if (p.kind === 'house') T('cupboard', 'search', 'Search the cupboard', hw - 1.6, -hd + 1.9);
+      if (p.kind === 'station') { T('radio', 'radio', 'Use the radio', -2, -hd + 2.9); T('notebook', 'read', "Read Boyd's notebook", -2.9, -hd + 2.9); }
+      if (p.kind === 'diner') T('counter', 'food', 'Take food from the counter', 0, -hd + 2.1);
+      if (p.kind === 'clinic') T('cabinet', 'search', 'Search the medicine cabinet', 0, -hd + 1.2);
+      if (p.kind === 'church') T('altar', 'altar', 'Pray at the altar', 0, -hd + 1.8);
+      if (p.kind === 'mansion') T('table', 'search', 'Search the long table', 0, 0, 2.6); }
     // porch light
     const pl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe0a0 })); pl.position.set(-door / 2 - 0.5, 2.5, hd + 0.5); g.add(pl); p.porch = pl;
     // world helpers for AI

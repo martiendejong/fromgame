@@ -2,10 +2,10 @@
 export const STR = {
   nl: {
     title: 'FROM', sub: 'Een 3D-rollenspel in de wereld van de serie. Een game master-agent stuurt het spel bij op basis van wat jij doet.',
-    start: 'Nieuw spel', cont: 'Doorgaan', controls: 'WASD lopen/rijden · muis kijken (klik op het spel) · F gebruiken/praten/bidden (vasthouden) · Z slapen/wachten · L zaklamp · Enter: schrijf wat je doet · Tab: dagboek · M: kaart',
+    start: 'Nieuw spel', cont: 'Doorgaan', controls: 'WASD lopen/rijden · muis kijken (klik op het spel) · klik of V slaan · G / rechtermuis schieten · B verband · F gebruiken/pakken/praten · R vasthouden: talisman versterken · X talisman neerzetten · Z slapen · L zaklamp · Enter: schrijf wat je doet · Esc terug · Tab: dagboek',
     day: 'Dag', sunsetIn: 'Zonsondergang over', night: 'NACHT', min: 'min', items: 'Spullen', fuel: 'Brandstof', hp: 'Gezondheid',
     talkTo: 'Praat met', enterCar: 'Stap in de auto', exitCar: 'Stap uit', pray: 'Houd vast: talisman versterken', sleep: 'Slapen (Z)', placeholder: 'Wat doe je? (Enter sturen, Esc terug)', talkPh: 'Zeg of vraag iets... (Esc = terug naar het spel)',
-    dead: 'Je bent dood.', deadWhy: 'De wezens hebben je gevonden. Buiten, in het donker, is niemand veilig.', retry: 'Opnieuw vanaf de laatste ochtend', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (lokale regels)',
+    dead: 'Je bent dood.', deadShot: 'Je bent neergeschoten.', deadBeat: 'Je bent doodgeslagen.', carry: 'Talisman', deadWhy: 'De wezens hebben je gevonden. Buiten, in het donker, is niemand veilig.', retry: 'Opnieuw vanaf de laatste ochtend', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (lokale regels)',
     journal: 'Dagboek', objective: 'Doel', close: 'Sluiten', creak: 'Ergens kraakt het hout. Iets beweegt buiten.', radio_static: 'De radio sist. Tussen de ruis door is bijna een stem te horen.', voice_name: 'Buiten fluistert iemand je naam.',
     knock: 'Er wordt op de deur geklopt.', crack: 'De talisman kraakt. Er loopt een barst door de steen.', crackBad: 'De talisman is gebroken!', looped: 'Je rijdt weg. Na zeven minuten rijd je het dorp opnieuw binnen, vanaf dezelfde kant.', loopedFoot: 'Je loopt tussen de bomen. Na een uur sta je weer op de weg naar het dorp.',
     sleepNo: 'Je kunt alleen slapen binnen, bij een talisman, in het donker.', sleepGo: 'Je sluit je ogen... (Z om wakker te worden)', dawn: 'De zon komt op. De wezens verdwijnen in het bos.', nightfall: 'De zon zakt weg. Tussen de bomen komen figuren tevoorschijn.',
@@ -13,10 +13,10 @@ export const STR = {
   },
   en: {
     title: 'FROM', sub: 'A 3D role-playing game in the world of the series. A game master agent steers the game based on what you do.',
-    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · F use/talk/pray (hold) · Z sleep/wait · L torch · Enter: type what you do · Tab: journal · M: map',
+    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · click or V punch · G / right mouse shoot (after you take a gun) · B bandages · F use/take/talk · hold R strengthen talisman · X put talisman down · Z sleep · L torch · Enter: type what you do · Esc back · Tab: journal',
     day: 'Day', sunsetIn: 'Sunset in', night: 'NIGHT', min: 'min', items: 'Items', fuel: 'Fuel', hp: 'Health',
     talkTo: 'Talk to', enterCar: 'Get in the car', exitCar: 'Get out', pray: 'Hold: strengthen talisman', sleep: 'Sleep (Z)', placeholder: 'What do you do? (Enter to send, Esc back)', talkPh: 'Say or ask something... (Esc = back to the game)',
-    dead: 'You are dead.', deadWhy: 'The creatures found you. Outside, in the dark, nobody is safe.', retry: 'Retry from the last morning', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (local rules)',
+    dead: 'You are dead.', deadShot: 'You were shot.', deadBeat: 'You were beaten to death.', carry: 'Talisman', deadWhy: 'The creatures found you. Outside, in the dark, nobody is safe.', retry: 'Retry from the last morning', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (local rules)',
     journal: 'Journal', objective: 'Goal', close: 'Close', creak: 'Somewhere wood creaks. Something moves outside.', radio_static: 'The radio hisses. Between the noise you almost hear a voice.', voice_name: 'Someone outside whispers your name.',
     knock: 'Someone knocks on the door.', crack: 'The talisman groans. A crack runs through the stone.', crackBad: 'The talisman has broken!', looped: 'You drive away. Seven minutes later you drive into the town again, from the same side.', loopedFoot: 'You walk between the trees. An hour later you are back on the road to the town.',
     sleepNo: 'You can only sleep indoors, by a talisman, in the dark.', sleepGo: 'You close your eyes... (Z to wake up)', dawn: 'The sun rises. The creatures vanish into the woods.', nightfall: 'The sun sinks. Figures step out between the trees.',
@@ -80,6 +80,8 @@ export function makeAudio() {
     voice() { if (!ctx) return; const o = ctx.createOscillator(), gn = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(190, ctx.currentTime); o.frequency.linearRampToValueAtTime(150, ctx.currentTime + 0.7); gn.gain.setValueAtTime(0.0, ctx.currentTime); gn.gain.linearRampToValueAtTime(0.09, ctx.currentTime + 0.2); gn.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.8); o.connect(gn); gn.connect(master); o.start(); o.stop(ctx.currentTime + 0.85); },
     bell() { if (!ctx) return; for (const f of [220, 330, 440]) { const o = ctx.createOscillator(), gn = ctx.createGain(); o.frequency.value = f; gn.gain.setValueAtTime(0.12, ctx.currentTime); gn.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 3); o.connect(gn); gn.connect(master); o.start(); o.stop(ctx.currentTime + 3.1); } },
     crash() { A.noiseBurst(0.3, 300, 0.35); },
+    creak() { A.noiseBurst(0.45, 420, 0.12); },
+    gun() { A.noiseBurst(0.22, 1400, 0.55); A.thump(0.9, 140); },
   };
   return A;
 }

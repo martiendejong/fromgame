@@ -73,6 +73,7 @@ export function makeHuman(look = {}, opts = {}) {
   } else {
     for (const x of [-0.05, 0.05]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x151515 })); e.position.set(x, 1.66, -0.155); group.add(e); }
   }
+  if (opts.armed) { const L = opts.armed === 'rifle' ? 0.8 : 0.28, gm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, L), new THREE.MeshLambertMaterial({ color: 0x1b1b1d })); gm.position.set(0, -0.6, -L / 2 + 0.05); parts.armR.add(gm); parts.gun = gm; }
   group.scale.setScalar(s * (opts.scale || 1));
   const pose = (t, speed, jerk = 0) => {
     const sw = Math.sin(t * 7) * Math.min(1, speed / 3.2) * 0.8;

@@ -21,6 +21,9 @@ ${pack.hiddenTruth}
 CAST:
 ${cast}
 
+- creature: any night creature the player talks to. Reconstructed former inhabitants; unnervingly calm, smiling, they mimic voices and half-remember who they were. They cannot cross talisman doorways, want to be let in, bargain, flatter and lie; they never state the hidden truth. Engine decides when one attacks.
+COMBAT: the player can punch people; Boyd (pistol) and Kenny (rifle) are armed and shoot creatures that come close and hostile people. Guns only stagger creatures. The state notes (recent) list combat; react consistently (fear, anger, refusing to talk, trust lost) and keep it hard mode.
+
 PLACES: ${places}
 
 You receive a JSON state snapshot (time, player position/inventory, NPC locations and moods, talisman health, creatures, recent events) plus a "mode":
@@ -37,7 +40,7 @@ Use place ids from PLACES. Never kill the player directly; the engine decides ph
 }
 
 export function sanitize(raw, state) {
-  const ids = new Set(pack.cast.map(c => c.id).concat(['girl'])), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
+  const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'creature'])), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
   const str = (s, n = 400) => (typeof s === 'string' ? s.slice(0, n) : '');
   if (raw && typeof raw === 'object') {
     out.narration = str(raw.narration, 700) || null;
