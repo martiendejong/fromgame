@@ -9,12 +9,12 @@ try:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         page = b.new_page(viewport={'width': 800, 'height': 500}); errs = []
         page.on('pageerror', lambda e: errs.append(str(e)))
-        page.goto('http://127.0.0.1:8822/index.html?auto=1'); page.wait_for_timeout(2500)
+        page.goto('http://127.0.0.1:8822/index.html?auto=1&scenario=thomas_alone&seed=5'); page.wait_for_timeout(2500)
         res = page.evaluate("""async () => {
           const g = window.__game, out = {}; const step = (n, dt = 1/30) => { for (let i = 0; i < n; i++) g.update(dt); };
           out.start = { day: g.clock.day, min: Math.round(g.clock.min), inCar: g.inCar };
           step(30); g.keys.KeyW = true; step(240); out.afterDrive = { x: Math.round(g.car.x), z: Math.round(g.car.z), v: Math.round(g.car.v) };
-          step(60); g.keys.KeyW = false; step(1100); out.vanAfterStop = !!g.van && g.van.state; out.thomas = !!g.npcs.find(n => n.id === 'thomas');
+          step(60); g.keys.KeyW = false; step(1100); out.vanAfterStop = !!g.van && g.van.state; out.thomas = !!g.npcs.find(n => n.id === 'thomas'); out.scenario = g.story.scenario.id;
           // turn around: set car heading south and drive
           g.car.a = Math.PI; g.car.v = 10; g.keys.KeyW = true; step(120); out.turned = !!g.flags.turned;
           // teleport near town, check arrival + Boyd override

@@ -5,7 +5,7 @@
 // The hidden truth of the world lives only on the server side (pack.hiddenTruth), never in the client UI.
 import { fmtTime } from './util.js';
 
-export const EVENT_TYPES = ['narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
+export const EVENT_TYPES = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
 
 export class Director {
   constructor(game) { this.g = game; this.log = []; this.pending = false; this.lastCall = -1e9; this.nightFired = new Set(); this.online = null; this.queue = []; }
@@ -16,7 +16,8 @@ export class Director {
       time: { day: g.clock.day, min: Math.round(g.clock.min), text: fmtTime(g.clock.min), sunset: g.pack.clock.sunset, sunrise: g.pack.clock.sunrise, night: g.isNight() },
       player: { where: pl ? pl.id : g.world.roadDist(p.x, p.z) < 3 ? 'road' : 'outside', pos: [Math.round(p.x), Math.round(p.z)], inCar: g.inCar, hp: Math.round(p.hp), inside_protected: !!(pl && pl.protected), items: g.items.slice(0, 20) },
       tension: Math.round(g.tension * 100) / 100, creatureFavor: Math.round(g.favor * 10) / 10, creatures: g.creatures.length, nearNpcs: near, flags: g.flags,
-      npcs: g.npcs.map(n => ({ id: n.id, alive: n.alive, at: (g.world.placeAt(n.x, n.z) || {}).id || 'outside', mood: n.hostile ? (n.afraid ? 'afraid' : 'hostile') : n.mood, saw: (n.saw || []).slice(-4) })),
+      story: g.story.summary(), cast_extra: g.story.castExtra(),
+      npcs: g.npcs.map(n => ({ trust: Math.round((n.trust || 0) * 10) / 10, name: n.name, id: n.id, alive: n.alive, at: (g.world.placeAt(n.x, n.z) || {}).id || 'outside', mood: n.hostile ? (n.afraid ? 'afraid' : 'hostile') : n.mood, saw: (n.saw || []).slice(-4) })),
       talismans: g.world.talismans.map(t => ({ place: t.place, hp: Math.round(t.hp) })).filter(t => t.hp > 0),
       recent: this.log.slice(-14),
     };
@@ -40,6 +41,7 @@ export class Director {
   run(e) {
     const g = this.g; if (!e || !EVENT_TYPES.includes(e.type)) return;
     switch (e.type) {
+      case 'rel': { const n = g.npcs.find(n => n.id === e.id); if (n) { n.trust = Math.max(-6, Math.min(6, (n.trust || 0) + Math.max(-3, Math.min(3, +e.trust || 0)))); n.fear = Math.max(-6, Math.min(6, (n.fear || 0) + Math.max(-3, Math.min(3, +e.fear || 0)))); } break; }
       case 'narrate': g.say('narrator', e.text); break;
       case 'say': { const n = g.npcs.find(n => n.id === e.id); if (n) g.npcSpeak(n, e.text); break; }
       case 'knock': g.knockAt(e.place || (g.world.placeAt(g.player.x, g.player.z) || {}).id, e.who, e.text); break;

@@ -160,7 +160,7 @@ export function createWorld(pack) {
     const rw = w + 1.2, r = rw / Math.sqrt(3), roofGeo = new THREE.CylinderGeometry(r, r, d + 1.2, 3).rotateX(-Math.PI / 2);
     const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().fromArray(roofC) })); roof.scale.set(1, (p.kind === 'house' ? 0.62 : 0.5), 1);
     roof.position.set(0, H + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
-    if (p.kind === 'church') { const t = new M.Builder().box(2.6, 7, 2.6, 0, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, 0, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(0, hd - 1.6, 1.4, 1.4); }
+    if (p.kind === 'church') { const tx = hw + 1.6, t = new M.Builder().box(2.6, 7, 2.6, tx, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, tx, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(tx, hd - 1.6, 1.4, 1.4); }
     // talisman plaque next to the door
     const tal = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), new THREE.MeshBasicMaterial({ color: 0x66d6ff })); tal.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.06); g.add(tal);
     const stone = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.1), new THREE.MeshLambertMaterial({ color: 0x55534f })); stone.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.02); g.add(stone);

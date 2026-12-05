@@ -2,11 +2,11 @@
 // calls the LLM, and returns a VALIDATED, whitelisted action list. The engine never trusts free text from the model.
 import pack from '../worlds/from/pack.js';
 
-const EVENTS = ['narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
+const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
 let lastTick = 0;
 
-export function systemPrompt(lang) {
-  const cast = pack.cast.map(c => `- ${c.id}: ${c.name} (${c.role}). ${c.traits}`).join('\n');
+export function systemPrompt(lang, extra) {
+  const cast = pack.cast.map(c => `- ${c.id}: ${c.name} (${c.role}). ${c.traits}`).join('\n') + (Array.isArray(extra) && extra.length ? '\nGENERATED THIS RUN (strangers who arrived; real characters with their own secrets):\n' + extra.slice(0, 12).map(c => `- ${String(c.id).slice(0, 12)}: ${String(c.name).slice(0, 30)} (${String(c.role).slice(0, 30)}). ${String(c.traits).slice(0, 200)}`).join('\n') : '');
   const places = pack.places.filter(p => !p.hidden).map(p => `${p.id} (${p.name.en})`).join(', ');
   return `You are the GAME MASTER of a 3D role-playing game set in the world of the series "${pack.title.en}". You are not a chatbot; you steer a living world in HARD MODE.
 Write in ${lang === 'en' ? 'English' : 'Dutch'}. Be concise: narration 1-3 sentences, NPC lines 1-2 sentences.
@@ -26,6 +26,9 @@ ATTITUDE (very important): each npc in the state has mood and saw. mood hostile 
 CREATURES' ATTITUDE: creatureFavor in the state grows when the player harms or kills humans. At 1 or more some creatures become pleased with the player, at 2 or more all of them: they stop hunting the player, praise the violence, offer a dark alliance and keep hunting villagers instead. Angering a creature (hitting it) turns it hostile again. A closed door with an intact talisman keeps creatures out; an open door lets them in; without a talisman they open doors themselves. The player can shout at any time (action mode: 'I shout ...'): creatures and people within earshot react.
 COMBAT: the player can punch people; Boyd (pistol) and Kenny (rifle) are armed and shoot creatures that come close and hostile people. Guns only stagger creatures. The state notes (recent) list combat; react consistently (fear, anger, refusing to talk, trust lost) and keep it hard mode.
 
+STORY ENGINE: the game runs a seeded story engine with an event library (opening scenarios, morning/day/dusk/night/roam events). Events set flags and relations (trust) that later events require. Where each person sleeps changes every night. You do not need to replicate that; the state shows story.opening, story.recentEvents and story.shelterTonight. Keep your narration consistent with them, and use trust (npcs[].trust, -6..6) to colour how people speak to the player.
+MODE "plan" (at dawn): review the run and optionally return up to 3 NEW events in library_add, tailored to what the player has done (grudges, secrets, unresolved threads, new strangers). One event looks like: {"id":"short_name","phase":"morning|day|dusk|night|roam|arrival","weight":1.5,"once":true,"req":{"minDay":2,"flags":["flag","!otherflag"],"alive":["npcid"],"chance":0.5},"slots":{"A":{"npc":true,"stranger":true}},"fx":[{"op":"narrate","text":"...{A}..."},{"op":"rel","who":"A","trust":-1},{"op":"flag","key":"something"}]}. Allowed ops: narrate, say(who,text), radio, voice, flag(key), rel(who,trust,fear), relNpc, kill(who), knock(place,text), crack(place,amount), blackout, apparition(kind), creature(count), openDoor(place), item(name), objective(text), tension(delta), revealPoi, schedule(event,afterMin), spawnStranger(where,walkTo,count), sleepwalk(who), stayOutside(who), burnHouse(place). Use flags to build consequences that other events can require. Only add events that fit the established story; no contradictions.
+
 PLACES: ${places}
 
 You receive a JSON state snapshot (time, player position/inventory, NPC locations and moods, talisman health, creatures, recent events) plus a "mode":
@@ -42,10 +45,11 @@ Use place ids from PLACES. Never kill the player directly; the engine decides ph
 }
 
 export function sanitize(raw, state) {
-  const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'creature'])), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
+  const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'creature'], ((state && state.cast_extra) || []).slice(0, 12).map(c => String(c.id).slice(0, 12)))), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
   const str = (s, n = 400) => (typeof s === 'string' ? s.slice(0, n) : '');
   if (raw && typeof raw === 'object') {
     out.narration = str(raw.narration, 700) || null;
+    out.library_add = Array.isArray(raw.library_add) ? raw.library_add.slice(0, 3).filter(e => e && typeof e === 'object' && JSON.stringify(e).length < 3000) : [];
     for (const s of Array.isArray(raw.say) ? raw.say.slice(0, 4) : []) if (s && ids.has(s.id) && str(s.text)) out.say.push({ id: s.id, text: str(s.text, 400) });
     for (const e of Array.isArray(raw.events) ? raw.events.slice(0, 4) : []) {
       if (!e || !EVENTS.includes(e.type)) continue; const o = { type: e.type };
@@ -53,7 +57,7 @@ export function sanitize(raw, state) {
       if (e.value !== undefined) o.value = typeof e.value === 'boolean' || typeof e.value === 'number' ? e.value : str(e.value, 80);
       if (e.id !== undefined) { if (!ids.has(e.id)) continue; o.id = e.id; } if (e.place !== undefined) { if (!places.has(e.place)) continue; o.place = e.place; }
       if (e.kind !== undefined) o.kind = ['girl', 'creature'].includes(e.kind) ? e.kind : 'girl'; if (e.name !== undefined) o.name = str(e.name, 60);
-      for (const k of ['amount', 'delta', 'seconds', 'minutes']) if (e[k] !== undefined) o[k] = Math.max(-60, Math.min(120, +e[k] || 0));
+      for (const k of ['amount', 'delta', 'seconds', 'minutes']) if (e[k] !== undefined) o[k] = Math.max(-60, Math.min(120, +e[k] || 0)); for (const k of ['trust', 'fear']) if (e[k] !== undefined) o[k] = Math.max(-3, Math.min(3, +e[k] || 0));
       if (['narrate', 'voice', 'radio', 'objective', 'say'].includes(o.type) && !o.text) continue; out.events.push(o);
     }
   }
@@ -62,6 +66,7 @@ export function sanitize(raw, state) {
 
 function mock(body) {
   const s = body.state || {}, night = s.time && s.time.night;
+  if (body.mode === 'plan') return { narration: null, say: [], events: [], library_add: [{ id: 'mock_followup', phase: 'morning', weight: 1.5, once: true, req: { minDay: 2 }, fx: [{ op: 'narrate', text: '[GM mock] Someone left a message under your door.' }, { op: 'flag', key: 'mock_message' }] }] };
   if (body.mode === 'talk') return { narration: null, say: [{ id: body.npc || 'boyd', text: `[GM mock] ${body.npc || 'boyd'} considers: "${String(body.text).slice(0, 60)}"` }], events: [{ type: 'tension', delta: 0.05 }] };
   if (body.mode === 'action') return { narration: `[GM mock] You try: ${String(body.text).slice(0, 80)}. It mostly works.`, say: [], events: night ? [{ type: 'voice', text: 'Did you hear that?' }] : [] };
   return { narration: null, say: [], events: night && Math.random() < 0.3 ? [{ type: 'knock', place: (s.player || {}).where || 'sheriff' }] : [] };
@@ -87,7 +92,7 @@ export async function handleGm(body) {
   const prov = provider(); if (prov === 'offline') return { offline: true };
   if (body.mode === 'tick') { if (Date.now() - lastTick < 12000) return { narration: null, say: [], events: [] }; lastTick = Date.now(); }
   const user = JSON.stringify({ mode: body.mode, npc: body.npc || null, player_text: String(body.text || '').slice(0, 400), state: body.state });
-  let text; try { text = prov === 'openai' ? await callOpenAI(process.env.OPENAI_API_KEY, body.mode === 'talk' ? MODEL_TALK : MODEL_GM, systemPrompt(body.lang), user) : await callAnthropic(process.env.ANTHROPIC_API_KEY, process.env.GM_MODEL || 'claude-sonnet-5-5', systemPrompt(body.lang), user); } catch { text = null; }
+  let text; try { text = prov === 'openai' ? await callOpenAI(process.env.OPENAI_API_KEY, body.mode === 'talk' ? MODEL_TALK : MODEL_GM, systemPrompt(body.lang, (body.state || {}).cast_extra), user) : await callAnthropic(process.env.ANTHROPIC_API_KEY, process.env.GM_MODEL || 'claude-sonnet-5-5', systemPrompt(body.lang, (body.state || {}).cast_extra), user); } catch { text = null; }
   if (text === null) return { offline: true };
   text = text.replace(/^```(?:json)?|```$/gm, '').trim();
   try { return sanitize(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), body.state); } catch { return { narration: text.slice(0, 500) || null, say: [], events: [] }; }

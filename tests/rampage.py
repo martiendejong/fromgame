@@ -6,11 +6,11 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader']); pg = b.new_page(viewport={'width': 900, 'height': 560}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto('http://127.0.0.1:8828/index.html?auto=1&at=town&t=1000'); pg.wait_for_timeout(2500)
+        pg.goto('http://127.0.0.1:8828/index.html?auto=1&at=town&t=1000&scenario=thomas_alone&seed=5'); pg.wait_for_timeout(2500)
         print(pg.evaluate("""async () => { const g = window.__game, W = g.world, out = {}; const step = n => { for (let i = 0; i < n; i++) g.update(1/30); };
           const freeze = () => g.npcs.forEach(n => { n.override = { pos: [n.x, n.z], until: 1e9 }; });
           // A. van is solid
-          g.vanT = 100; step(2); g.van.state = 'parked'; g.van.x = g.van.g.position.x; g.van.z = g.van.g.position.z; g.spawnThomas(g.van); g.vanToTown(); const v = g.van; out.vanBlocks = (() => { g.inCar = true; g.car.x = v.g.position.x + 9; g.car.z = v.g.position.z; g.car.a = Math.PI/2 * 1; g.car.v = 0; g.car.a = Math.PI / 2 * 1; g.car.a = 1.5708; g.car.a = Math.PI/2; /* facing -x */ g.keys.KeyW = true; step(150); g.keys.KeyW = false; return Math.round(g.car.x - v.g.position.x); })();
+          g.arr.t = 1000; step(2); g.van.state = 'parked'; g.van.x = g.van.g.position.x; g.van.z = g.van.g.position.z; g.spawnScenarioPeople(g.van); g.story.follow = true; g.resolveArrival(); const v = g.van; out.vanBlocks = (() => { g.inCar = true; g.car.x = v.g.position.x + 9; g.car.z = v.g.position.z; g.car.a = Math.PI/2 * 1; g.car.v = 0; g.car.a = Math.PI / 2 * 1; g.car.a = 1.5708; g.car.a = Math.PI/2; /* facing -x */ g.keys.KeyW = true; step(150); g.keys.KeyW = false; return Math.round(g.car.x - v.g.position.x); })();
           // B. ram Thomas with the car: damage + hostile
           g.keys.KeyW = false; g.inCar = true; const th = g.npcs.find(n => n.id === 'thomas'); th.override = { pos: [th.x, th.z], until: 1e9 }; th.x = -60; th.z = 0; g.car.x = -40; g.car.z = 0; g.car.a = Math.PI / 2; g.car.v = 14; g.keys.KeyW = true; const hp0 = th.hp; step(60); out.thomas = { hp: [hp0, Math.round(th.hp)], alive: th.alive, hostile: !!th.hostile, anger: th.anger }; g.keys.KeyW = false; g.car.v = 0;
           // C. on foot: punch Jade until she fights back; she hits me

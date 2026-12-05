@@ -84,7 +84,7 @@ export const pack = {
       traits: 'Grieving, impulsive; has lost her husband to the woods.', day: [['house_g', 480], ['diner', 720], ['house_g', 800]] },
     { id: 'jim', name: 'Jim Matthews', role: 'father', home: 'matthews', canon: 'high', look: { skin: 0.5, shirt: [0.3, 0.35, 0.45], pants: [0.25, 0.25, 0.3], hat: null, hair: [0.25, 0.18, 0.1] },
       traits: 'Husband of Tabitha; will do anything for his family. (Start of campaign: you decide what has happened yet.)', day: [['matthews', 480], ['sheriff', 600], ['patrol', 700], ['matthews', 840]], optional: true },
-    { id: 'thomas', timid: true, name: 'Thomas', role: 'delivery driver', home: 'diner', spawn: 'van', canon: 'low', look: { skin: 0.35, shirt: [0.5, 0.52, 0.55], pants: [0.2, 0.22, 0.3], hat: null, hair: [0.3, 0.25, 0.2] },
+    { id: 'thomas', timid: true, intro: 'I am Thomas. I deliver medical equipment. I thought I was headed to Millbrook, but my navigation died. I would turn back. About five kilometres back I saw a turn-off.', name: 'Thomas', role: 'delivery driver', home: 'diner', spawn: 'van', canon: 'low', look: { skin: 0.35, shirt: [0.5, 0.52, 0.55], pants: [0.2, 0.22, 0.3], hat: null, hair: [0.3, 0.25, 0.2] },
       traits: 'Middle-aged American delivery driver; says he carries medical equipment (a lie: he was paid $5000 to deliver a sealed wooden crate he may not open). Wedding ring, dried blood on his right sleeve. Scared, evasive.', day: [['diner', 480]] },
   ],
   // ---- hidden truth (GM only; never shown to the player directly) ----

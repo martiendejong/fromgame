@@ -33,7 +33,7 @@ export function npcReply(game, npc, text) {
   const l = L[game.lang] || L.nl, s = text || '';
   if (npc.hostile && npc.id !== 'creature') { const a = npc.afraid ? l.afraidLines : l.hostileLines; return a[Math.floor(Math.random() * a.length)]; }
   if (npc.saw && npc.saw.length && npc.id !== 'creature') return l.wary[Math.floor(Math.random() * l.wary.length)];
-  if (npc.id === 'thomas' && !npc.met) { npc.met = true; return l.thomas_intro; }
+  if (!npc.met && npc.cast && (npc.cast.intro || npc.id === 'thomas')) { npc.met = true; return npc.cast.intro || l.thomas_intro; }
   if (npc.id === 'girl') return l.girl;
   if (npc.id === 'creature') return l.creature[Math.floor(Math.random() * l.creature.length)];
   if (has(s, /wie ben|who are|naam|name/)) return l.who(npc);

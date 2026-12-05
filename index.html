@@ -41,6 +41,7 @@ import { Game } from './engine/game.js';
 const g = new Game(document.getElementById('c'), pack);
 window.__game = g;
 const q = new URLSearchParams(location.search);
+if (q.get('scenario')) g.forceScenario = q.get('scenario'); if (q.get('seed')) g.forceSeed = +q.get('seed');
 if (q.has('auto')) { g.newGame(); if (q.get('t')) { const m = +q.get('t'); g.clock.min = m; g.lastMinute = Math.floor(m); } if (q.get('at') === 'town') { g.inCar = false; g.player.x = 0; g.player.z = 12; g.car.x = 6; g.car.z = 8; g.car.a = 1.57; g.flags.arrivedTown = true; } }
 </script>
 </body>
