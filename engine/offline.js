@@ -50,7 +50,7 @@ export function npcReply(game, npc, text) {
 export function offlineAct(game, text) {
   const l = L[game.lang] || L.nl, s = text || '';
   if (has(s, /radio/)) return l.radio_use; if (has(s, /notebook|notitieboek/)) return l.notebook;
-  { const m = s.toLowerCase().match(/examine the (.+?)\.?$/); if (m) { const pl = Object.values(game.world.places).find(p => p.name && p.name.en.toLowerCase() === m[1].trim()); return pl && !pl.hidden && pl.desc ? pl.desc : l.look; } }
+  { const m = s.toLowerCase().match(/examine the (.+?)\.?$/); if (m) { const pl = (game.lastExamine && game.lastExamine.name.en.toLowerCase() === m[1].trim() ? game.lastExamine : null) || Object.values(game.world.places).find(p => p.name && p.name.en.toLowerCase() === m[1].trim()); return pl && !pl.hidden && pl.desc ? pl.desc : l.look; } }
   if (has(s, /altar/)) return l.pray;
   if (has(s, /slaap|sleep|wacht|wait|rust|rest/)) { game.trySleep(); return null; }
   if (has(s, /bid|pray|talisman|hand/)) { const ok = game.nearTalisman(); if (ok) { game.prayAt = 1.2; return l.pray; } return l.nothing; }
