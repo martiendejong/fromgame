@@ -15,7 +15,7 @@ export class Director {
     return {
       time: { day: g.clock.day, min: Math.round(g.clock.min), text: fmtTime(g.clock.min), sunset: g.pack.clock.sunset, sunrise: g.pack.clock.sunrise, night: g.isNight() },
       player: { where: pl ? pl.id : g.world.roadDist(p.x, p.z) < 3 ? 'road' : 'outside', pos: [Math.round(p.x), Math.round(p.z)], inCar: g.inCar, hp: Math.round(p.hp), inside_protected: !!(pl && pl.protected), items: g.items.slice(0, 20) },
-      tension: Math.round(g.tension * 100) / 100, creatures: g.creatures.length, nearNpcs: near, flags: g.flags,
+      tension: Math.round(g.tension * 100) / 100, creatureFavor: Math.round(g.favor * 10) / 10, creatures: g.creatures.length, nearNpcs: near, flags: g.flags,
       npcs: g.npcs.map(n => ({ id: n.id, alive: n.alive, at: (g.world.placeAt(n.x, n.z) || {}).id || 'outside', mood: n.hostile ? (n.afraid ? 'afraid' : 'hostile') : n.mood, saw: (n.saw || []).slice(-4) })),
       talismans: g.world.talismans.map(t => ({ place: t.place, hp: Math.round(t.hp) })).filter(t => t.hp > 0),
       recent: this.log.slice(-14),
