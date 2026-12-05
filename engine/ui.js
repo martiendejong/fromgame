@@ -2,7 +2,7 @@
 export const STR = {
   nl: {
     title: 'FROM', sub: 'Een 3D-rollenspel in de wereld van de serie. Een game master-agent stuurt het spel bij op basis van wat jij doet.',
-    start: 'Nieuw spel', cont: 'Doorgaan', controls: 'WASD lopen/rijden · muis kijken (klik op het spel) · klik of V slaan · G / rechtermuis schieten · B verband · F gebruiken/pakken/praten · R vasthouden: talisman versterken · X talisman neerzetten · Z slapen · L zaklamp · Enter: schrijf wat je doet · Esc terug · Tab: dagboek',
+    start: 'Nieuw spel', cont: 'Doorgaan', controls: 'WASD lopen/rijden · muis kijken (klik op het spel) · klik of V aanvallen · K schoppen · 1/2/3 vuist/pistool/geweer · G / rechtermuis schieten · B verband · F gebruiken/pakken/praten · R vasthouden: talisman versterken · X talisman neerzetten · Z slapen · L zaklamp · Enter: schrijf wat je doet · Esc terug · Tab: dagboek',
     day: 'Dag', sunsetIn: 'Zonsondergang over', night: 'NACHT', min: 'min', items: 'Spullen', fuel: 'Brandstof', hp: 'Gezondheid',
     talkTo: 'Praat met', enterCar: 'Stap in de auto', exitCar: 'Stap uit', pray: 'Houd vast: talisman versterken', sleep: 'Slapen (Z)', placeholder: 'Wat doe je? (Enter sturen, Esc terug)', talkPh: 'Zeg of vraag iets... (Esc = terug naar het spel)',
     dead: 'Je bent dood.', deadShot: 'Je bent neergeschoten.', deadBeat: 'Je bent doodgeslagen.', carry: 'Talisman', deadWhy: 'De wezens hebben je gevonden. Buiten, in het donker, is niemand veilig.', retry: 'Opnieuw vanaf de laatste ochtend', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (lokale regels)',
@@ -13,7 +13,7 @@ export const STR = {
   },
   en: {
     title: 'FROM', sub: 'A 3D role-playing game in the world of the series. A game master agent steers the game based on what you do.',
-    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · click or V punch · G / right mouse shoot (after you take a gun) · B bandages · F use/take/talk · hold R strengthen talisman · X put talisman down · Z sleep · L torch · Enter: type what you do · Esc back · Tab: journal',
+    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · click or V attack · K kick · 1/2/3 fists/pistol/rifle · G / right mouse shoot · B bandages · F use/take/talk · hold R strengthen talisman · X put talisman down · Z sleep · L torch · Enter: type what you do · Esc back · Tab: journal',
     day: 'Day', sunsetIn: 'Sunset in', night: 'NIGHT', min: 'min', items: 'Items', fuel: 'Fuel', hp: 'Health',
     talkTo: 'Talk to', enterCar: 'Get in the car', exitCar: 'Get out', pray: 'Hold: strengthen talisman', sleep: 'Sleep (Z)', placeholder: 'What do you do? (Enter to send, Esc back)', talkPh: 'Say or ask something... (Esc = back to the game)',
     dead: 'You are dead.', deadShot: 'You were shot.', deadBeat: 'You were beaten to death.', carry: 'Talisman', deadWhy: 'The creatures found you. Outside, in the dark, nobody is safe.', retry: 'Retry from the last morning', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (local rules)',

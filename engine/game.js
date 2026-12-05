@@ -49,7 +49,7 @@ export class Game {
   }
   initEntities(startMin, day) {
     for (const o of [...this.npcs, ...this.creatures, ...this.extra]) this.scene.remove(o.h ? o.h.group : o.group); this.npcs = []; this.creatures = []; this.extra = [];
-    this.ammo = 0; this.hurtAt = -99; this.carried = null; for (const w of this.wards) this.scene.remove(w.g); this.wards = []; for (const t of this.world.talismans) { t.taken = false; t.hp = 100; t.mesh.visible = true; t.stone.visible = true; } for (const id in this.world.places) { const pl = this.world.places[id]; if (pl.barrier) pl.barrier.off = false; if (pl.door) { pl.door.target = 0; pl.door.open = 0; } }
+    this.ammos = { pistol: 0, rifle: 0 }; this.weapon = 'fists'; if (this.heldGun) { this.player.h.parts.armR.remove(this.heldGun); this.heldGun = null; } this.hurtAt = -99; this.carried = null; for (const w of this.wards) this.scene.remove(w.g); this.wards = []; for (const t of this.world.talismans) { t.taken = false; t.hp = 100; t.mesh.visible = true; t.stone.visible = true; } for (const id in this.world.places) { const pl = this.world.places[id]; if (pl.barrier) pl.barrier.off = false; if (pl.door) { pl.door.target = 0; pl.door.open = 0; } }
     const c = this.pack.clock; this.clock.day = day; this.clock.min = startMin; this.clock.abs = (day - 1) * 1440 + startMin; this.lastMinute = Math.floor(startMin);
     const P = this.world.places, r = rng(42);
     for (const cs of this.pack.cast) {
@@ -89,13 +89,13 @@ export class Game {
       if (e.code === 'Escape') { e.preventDefault(); this.escape(); return; }
       if (tag === 'input') return;
       k[e.code] = true;
-      if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn; else if (e.code === 'KeyX') this.placeTalisman(); else if (e.code === 'KeyV') this.punch(); else if (e.code === 'KeyG') this.shootGun(); else if (e.code === 'KeyB') this.useBandage();
+      if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn; else if (e.code === 'KeyX') this.placeTalisman(); else if (e.code === 'KeyV') this.attack(); else if (e.code === 'KeyG') this.shootGun(); else if (e.code === 'KeyK') this.kick(); else if (e.code === 'Digit1') this.equip('fists'); else if (e.code === 'Digit2') this.equip('pistol'); else if (e.code === 'Digit3') this.equip('rifle'); else if (e.code === 'KeyB') this.useBandage();
       else if (e.code === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.ui.act.querySelector('input').focus(); }
       else if (e.code === 'Tab') { e.preventDefault(); this.toggleJournal(); }
       if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', e => { k[e.code] = false; });
-    this.canvas.addEventListener('mousedown', () => { if (this.state === 'play' && !this.talking) { if (this.mouse.lock) this.punch(); else this.canvas.requestPointerLock?.(); } });
+    this.canvas.addEventListener('mousedown', () => { if (this.state === 'play' && !this.talking) { if (this.mouse.lock) this.attack(); else this.canvas.requestPointerLock?.(); } });
     this.canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (this.state === 'play') this.shootGun(); });
     document.addEventListener('pointerlockchange', () => { this.mouse.lock = document.pointerLockElement === this.canvas; });
     addEventListener('mousemove', e => { if (this.mouse.lock) { this.camYaw -= e.movementX * 0.0024; this.camPitch = clamp(this.camPitch + e.movementY * 0.0021, -0.25, 1.1); this.camAuto = 2; } });
@@ -133,7 +133,7 @@ export class Game {
     if (this.inCar) { for (const c of this.creatures) { const d = Math.hypot(c.x - cx, c.z - cz); if (d < 5 && !(c.down > 0) && Math.abs(this.car.v) < 4) cand(d, { kind: 'talkc', target: c, label: this.t('talkTo') + ' the creature (F)' }); }
       if (Math.abs(this.car.v) < 4) cand(9, { kind: 'exitcar', label: this.t('exitCar') + ' (F)' }); this.interact = best; return; }
     for (const n of this.npcs) if (!n.alive && n.cast.armed && !n.looted && Math.hypot(n.x - cx, n.z - cz) < 2.3) cand(0.5, { kind: 'loot', target: n, label: `Take ${n.name}'s ${n.cast.armed} (F)` });
-    for (const n of this.npcs) if (n.alive) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.2) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F) · click: punch` }); }
+    for (const n of this.npcs) if (n.alive) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.2) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name}${n.hostile ? (n.afraid ? ' (afraid)' : ' (hostile)') : ''} (F) · click: attack` }); }
     for (const n of this.extra) if (n.talk) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.6) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F)` }); }
     for (const c of this.creatures) { const d = Math.hypot(c.x - cx, c.z - cz); if (d < 5 && !(c.down > 0)) cand(d + 0.4, { kind: 'talkc', target: c, label: this.t('talkTo') + ' the creature (F) · click: punch' }); }
     const dc = Math.hypot(this.car.x - cx, this.car.z - cz); if (dc < 5) cand(dc + 1, { kind: 'entercar', label: this.t('enterCar') + ' (F)' });
@@ -174,6 +174,11 @@ export class Game {
     const h = Math.abs(Math.sin(it.x * 12.9898 + it.z * 78.233 + this.clock.day * 3.1)), item = pool[Math.floor(h * pool.length) % pool.length]; this.items.push(item); this.say('narrator', `You find: ${item}.`); this.dir.note('item', item);
   }
   examine(pl) { return this.act('I examine the ' + pl.name.en + '.'); }
+  pushOutOfCar(x, z, r) {
+    const c = this.car, ca = Math.cos(c.a), sa = Math.sin(c.a), dx = x - c.x, dz = z - c.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca, hx = 1.0 + r, hz = 2.15 + r;
+    if (Math.abs(lx) >= hx || Math.abs(lz) >= hz) return [x, z]; const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); let nx = lx, nz = lz; if (px < pz) nx = (lx < 0 ? -1 : 1) * hx; else nz = (lz < 0 ? -1 : 1) * hz;
+    return [c.x + nx * ca + nz * sa, c.z - nx * sa + nz * ca];
+  }
   // ---- combat: punch people, Boyd and Kenny shoot
   punch() {
     if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.punchCd = 0.5; this.punchT = 0.28; this.audio.noiseBurst(0.1, 700, 0.1);
@@ -196,22 +201,41 @@ export class Game {
     for (const o of this.npcs) if (o !== n && o.alive && !o.hostile && Math.hypot(o.x - n.x, o.z - n.z) < 60) { this.turnHostile(o, true); if (o.say <= 0) this.npcSpeak(o, o.cast.armed ? L.witness : (o.cast.timid ? L.scared : L.stop)); }
     this.dirAsk('violence');
   }
+  // attitude after violence: timid or wounded people are afraid (they keep away), the rest are hostile
+  fear(n) { n.afraid = !!(n.cast.timid || n.hp < 30); n.mood = n.afraid ? 'afraid' : 'hostile'; }
   turnHostile(n, witness = false) {
     if (!n.alive || n.hostile && !witness) return; if (!witness && !(n.anger >= 2 || n.hp < 55)) return;
-    n.hostile = true; n.mood = 'hostile'; n.hostileUntil = this.clock.abs + 240; if (n.cast.timid || n.hp < 30) { n.fleeUntil = this.clock.abs + 90; n.override = { place: n.cast.home, until: this.clock.abs + 90 }; }
+    n.hostile = true; n.mood = 'hostile'; n.hostileUntil = this.clock.abs + 240; this.fear(n); if (n.cast.timid || n.hp < 30) { n.fleeUntil = this.clock.abs + 90; n.override = { place: n.cast.home, until: this.clock.abs + 90 }; }
   }
   killNpc(n, byPlayer) {
     n.alive = false; n.h.group.rotation.x = -1.5; n.h.group.position.y += 0.15; this.tension = 1; this.dir.note('death', n.id + (byPlayer ? ' (killed by the player)' : '')); this.say('narrator', byPlayer ? `${n.name} is dead. You did that.` : `${n.name} is dead.`);
-    if (byPlayer) { this.flags['killed_' + n.id] = true; this.flags.rampage = true; for (const o of this.npcs) if (o.alive) { if (o.cast.armed) o.permHostile = true; this.turnHostile(o, true); } this.dirAsk('murder'); }
+    if (byPlayer) { this.flags['killed_' + n.id] = true; this.flags.rampage = true; for (const o of this.npcs) if (o.alive) { (o.saw = o.saw || []).push(Math.hypot(o.x - n.x, o.z - n.z) < 80 ? `saw the player kill ${n.name}` : `heard the player killed ${n.name}`); this.fear(o); if (o.cast.armed) o.permHostile = true; this.turnHostile(o, true); } this.dirAsk('murder'); }
   }
-  // loot a dead armed NPC, shoot with a taken gun (G or right mouse)
-  lootNpc(n) { n.looted = true; const rifle = n.cast.armed === 'rifle'; this.items.push(rifle ? 'Rifle' : 'Pistol'); this.ammo = (this.ammo || 0) + (rifle ? 8 : 12); this.say('narrator', `You take ${n.name}'s ${rifle ? 'rifle' : 'pistol'}. ${this.ammo} rounds.`); this.gunKind = rifle ? 'rifle' : 'pistol'; }
+  // weapons: 1 fists, 2 pistol, 3 rifle. Click / V uses the equipped weapon, G or right mouse always fires a gun, K kicks.
+  lootNpc(n) {
+    n.looted = true; const kind = n.cast.armed; this.ammos[kind] += kind === 'rifle' ? 8 : 12; const name = kind === 'rifle' ? 'Rifle' : 'Pistol'; if (!this.items.includes(name)) this.items.push(name);
+    this.say('narrator', `You take ${n.name}'s ${kind}. ${this.ammos[kind]} rounds. It is equipped (1 fists, 2 pistol, 3 rifle).`); this.equip(kind, true);
+  }
+  equip(w, quiet) {
+    if (w !== 'fists' && !this.items.includes(w === 'rifle' ? 'Rifle' : 'Pistol')) { if (!quiet) this.say('system', `You have no ${w}.`); return; }
+    this.weapon = w; const arm = this.player.h.parts.armR; if (this.heldGun) { arm.remove(this.heldGun); this.heldGun = null; }
+    if (w !== 'fists') { const L = w === 'rifle' ? 0.8 : 0.28, gm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, L), new THREE.MeshLambertMaterial({ color: 0x1b1b1d })); gm.position.set(0, -0.6, -L / 2 + 0.05); arm.add(gm); this.heldGun = gm; }
+    if (!quiet) this.say('system', w === 'fists' ? 'Fists.' : `${w === 'rifle' ? 'Rifle' : 'Pistol'} equipped (${this.ammos[w]} rounds).`);
+  }
+  attack() { if (this.weapon && this.weapon !== 'fists') this.shootGun(); else this.punch(); }
+  kick() {
+    if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.punchCd = 0.85; this.kickT = 0.35; this.audio.noiseBurst(0.12, 500, 0.14);
+    const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), inReach = o => { const dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz); return d < 2.3 && d > 1e-3 && (dx * fx + dz * fz) / d > 0.3; };
+    for (const c of this.creatures) if (!(c.down > 0) && inReach(c)) { this.hitCreature(c, 14, 2.0, false); c.x += fx * 1.2; c.z += fz * 1.2; return; }
+    for (const n of this.npcs) if (n.alive && inReach(n)) { this.hitNpc(n, 20); n.x += fx * 1.2; n.z += fz * 1.2; return; }
+  }
   shootGun() {
-    if (this.state !== 'play' || this.inCar || this.talking || this.punchCd > 0) return; if (!(this.items.includes('Pistol') || this.items.includes('Rifle'))) { this.say('system', 'You have no gun.'); return; } if (!(this.ammo > 0)) { this.say('system', 'Click. Empty.'); this.punchCd = 0.4; return; }
-    this.ammo--; this.punchCd = this.gunKind === 'rifle' ? 0.9 : 0.45; this.audio.gun(); const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), dmg = this.gunKind === 'rifle' ? 55 : 35; let best = null, bd = 45;
+    if (this.state !== 'play' || this.inCar || this.talking || this.punchCd > 0) return; const kind = this.weapon && this.weapon !== 'fists' ? this.weapon : (this.items.includes('Rifle') ? 'rifle' : this.items.includes('Pistol') ? 'pistol' : null);
+    if (!kind) { this.say('system', 'You have no gun.'); return; } if (this.weapon !== kind) this.equip(kind, true); if (!(this.ammos[kind] > 0)) { this.say('system', 'Click. Empty.'); this.punchCd = 0.4; return; }
+    this.ammos[kind]--; this.punchCd = kind === 'rifle' ? 0.9 : 0.45; this.recoil = 0.25; this.audio.gun(); const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), dmg = kind === 'rifle' ? 55 : 35; let best = null, bd = 45;
     for (const o of [...this.npcs.filter(n => n.alive), ...this.creatures.filter(c => !(c.down > 0))]) { const dx = o.x - P.x, dz = o.z - P.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (along > 0.5 && along < bd && side < 0.8 && this.clearShot(P.x, P.z, o.x, o.z)) { bd = along; best = o; } }
     const ex = P.x + fx * (best ? bd : 40), ez = P.z + fz * (best ? bd : 40); this.tracer(P.x + fx * 0.6, (P.y || 0) + 1.3, P.z + fz * 0.6, ex, 1.3, ez);
-    if (best) { if (best.id === 'creature') this.hitCreature(best, 14, 1.6, true); else this.hitNpc(best, dmg, 'gun'); } else { for (const o of this.npcs) if (o.alive && Math.hypot(o.x - P.x, o.z - P.z) < 70) { o.anger = (o.anger || 0) + 0; } this.flags.gunfire = true; }
+    if (best) { if (best.id === 'creature') this.hitCreature(best, 14, 1.6, true); else this.hitNpc(best, dmg, 'gun'); } else this.flags.gunfire = true;
   }
   clearShot(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az); for (let t = 1.2; t < d - 0.8; t += 1.2) { const x = ax + (bx - ax) * t / d, z = az + (bz - az) * t / d; if (this.world.collide(x, z, 0.08)[2]) return false; } return true; }
   tracer(ax, ay, az, bx, by, bz) {
@@ -230,7 +254,7 @@ export class Game {
     const q = d.querySelector('#dlgq'); q.innerHTML = ''; const qs = this.lang === 'nl' ? ['Wie ben je?', 'Waar zijn we?', 'Wat moet ik doen?', 'Vertel over de nacht'] : ['Who are you?', 'Where are we?', 'What should I do?', 'Tell me about the night'];
     for (const s of qs) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => this.talk(s); q.appendChild(b); }
     d.querySelector('#dlgin').focus(); if (npc.id === 'thomas' && !npc.met) this.talk(this.lang === 'nl' ? 'Wie ben je, waar zijn we?' : 'Who are you, where are we?', true);
-    npc.facePlayer = true; this.flags['met_' + npc.id] = true;
+    npc.facePlayer = true; this.flags['met_' + npc.id] = true; if (npc.hostile && npc.id !== 'creature') this.npcSpeak(npc, npcReply(this, npc, ''));
   }
   // Esc: leave whatever menu/chat is open and go back to the game (one step at a time)
   escape() {
@@ -319,6 +343,9 @@ export class Game {
       if (dP > 1.4) { sp = 3.2; const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; }
       else if (!(n.cd > 0) && (!this.inCar || Math.abs(this.car.v) < 3)) { n.cd = 1.0; n.swing = 0.3; this.hurtPlayer(this.inCar ? 4 : 8, n, 'beaten'); }
     }
+    if (n.hostile && n.afraid && dP < 16 && !W.placeAt(n.x, n.z) && !this.talking) { // afraid people run from you
+      fighting = true; n.a += angDiff(n.a, Math.atan2(pcx - n.x, pcz - n.z)) * Math.min(1, dt * 8); sp = 3.6; const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1];
+    }
     if (n.swing > 0) n.swing -= dt;
     if (!aiming && !fighting) {
       const tg = this.npcTarget(n), key = tg.pos ? 'pos:' + tg.pos : tg.place;
@@ -330,7 +357,7 @@ export class Game {
         else { sp = hurry ? 3.4 : 1.5; n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 7); const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; }
       } else if (dP < 6) n.a += angDiff(n.a, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * Math.min(1, dt * 3);
     }
-    n.speed = sp; n.h.pose(n.t, sp); if (aiming) n.h.parts.armR.rotation.x = -1.5; if (n.swing > 0) n.h.parts.armR.rotation.x = -Math.sin((1 - n.swing / 0.3) * Math.PI) * 1.8; this.placeNpc(n);
+    { const q = this.pushOutOfCar(n.x, n.z, 0.35); n.x = q[0]; n.z = q[1]; } n.speed = sp; n.h.pose(n.t, sp); if (aiming) n.h.parts.armR.rotation.x = -1.5; if (n.swing > 0) n.h.parts.armR.rotation.x = -Math.sin((1 - n.swing / 0.3) * Math.PI) * 1.8; this.placeNpc(n);
   }
   // ---------------------------------------------------------------- creatures
   spawnCreature(count, ax, az) {
@@ -362,6 +389,7 @@ export class Game {
     else { const fx = (this.inCar ? this.car.x : P.x) - c.x, fz = (this.inCar ? this.car.z : P.z) - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
     c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a;
     for (const w of this.wardList()) { const wx = c.x - w.x, wz = c.z - w.z, wd = Math.hypot(wx, wz); if (wd < 1.9) { const k2 = 1.9 / (wd || 0.01); c.x = w.x + wx * k2; c.z = w.z + wz * k2; } if (wd < 3) w.drain = (w.drain || 0) + 1.1 * dt; }
+    { const q = this.pushOutOfCar(c.x, c.z, 0.45); c.x = q[0]; c.z = q[1]; }
     // contact: claws (no instant death: you can fight back, run, or drive off); in a car they first ask you to get out
     if (night) {
       const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, dd = Math.hypot(px - c.x, pz - c.z), L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en;
@@ -445,8 +473,9 @@ export class Game {
     const fw = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), rt = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     if (this.talking || this.sleeping || this.dead) { p.speed = 0; return; }
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
-    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } p.x = r[0]; p.z = r[1]; }
-    p.speed = sp; p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; } p.y = W.heightAt(p.x, p.z); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
+    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } p.x = r[0]; p.z = r[1]; }
+    p.speed = sp; p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.weapon && this.weapon !== 'fists') { p.h.parts.armR.rotation.x = -1.45 + (this.recoil > 0 ? this.recoil * 1.2 : 0); if (this.recoil > 0) this.recoil -= dt; } else if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; }
+    if (this.kickT > 0) { this.kickT -= dt; p.h.parts.legR.rotation.x = -Math.sin((1 - this.kickT / 0.35) * Math.PI) * 1.5; } p.y = W.heightAt(p.x, p.z); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
     if (this.prayAt > 0 || k.KeyR) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } else if (this.carried) this.carried.hp = Math.min(100, this.carried.hp + 5 * dt); this.prayAt = Math.max(0, this.prayAt - dt); }
   }
   loopCheck() {
@@ -531,7 +560,7 @@ export class Game {
     this._h = (this._h || 0) - dt; if (this._h > 0) return; this._h = 0.15; const t = this.S(), c = this.clock, ss = this.pack.clock.sunset; const night = this.isNight(); const left = ss - c.min;
     const pl = this.world.placeAt(this.player.x, this.player.z), nm = pl && pl.name ? pl.name[this.lang] : '';
     this.ui.hud.querySelector('#clock').innerHTML = `${t.day} ${c.day} · <b>${fmtTime(c.min)}</b>${night ? ` · <span class="night">${t.night}</span>` : left > 0 && left < 180 ? ` · ${t.sunsetIn} <b>${Math.round(left)}</b> ${t.min}` : ''}${nm ? ` · ${nm}` : ''}${pl && pl.protected ? ` · <span class="safe">${t.safe}</span>` : night ? ` · <span class="night">${t.outside}</span>` : ''}`;
-    this.ui.hud.querySelector('#stats').innerHTML = `${t.hp} ${Math.round(this.player.hp)}% · ${t.fuel} ${Math.round(this.car.fuel * 100)}%${this.ammo > 0 && (this.items.includes('Pistol') || this.items.includes('Rifle')) ? ' · Ammo ' + this.ammo : ''}<br>${this.items.map(i => (i === 'Talisman' && this.carried ? 'Talisman ' + Math.round(this.carried.hp) + '%' : i)).join(' · ')}`;
+    this.ui.hud.querySelector('#stats').innerHTML = `${t.hp} ${Math.round(this.player.hp)}% · ${t.fuel} ${Math.round(this.car.fuel * 100)}%${this.weapon && this.weapon !== 'fists' ? ' · ' + this.weapon + ' ' + this.ammos[this.weapon] : ''}<br>${this.items.map(i => (i === 'Talisman' && this.carried ? 'Talisman ' + Math.round(this.carried.hp) + '%' : i)).join(' · ')}`;
     this.ui.prompt.textContent = this.talking || this.dead ? '' : this.interact ? this.interact.label : ''; this.ui.gm.textContent = this.dir.online === null ? '' : this.dir.online ? t.gmOnline : t.gmOffline;
     // plates
     const items = []; for (const n of this.npcs) if (n.alive && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 22) items.push({ key: n.id, name: n.name, pos: new THREE.Vector3(n.x, n.h.group.position.y + 2.0 * (n.cast.look.small ? 0.72 : 1) + 0.15, n.z) });

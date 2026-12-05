@@ -9,6 +9,7 @@ const L = {
     help: 'Blijf bij de anderen en wees voor zonsondergang binnen. Morgen praten we verder.', default: ['Hmm.', 'Dat weet ik niet.', 'Daar wil ik nu niet over praten.', 'Vraag het me morgen, bij daglicht.'],
     boyd_warn: 'Jullie moeten naar binnen. Nu. We hebben niet veel tijd meer.', boyd_night: 'Hou de deuren dicht en het licht laag. Wat je ook hoort.',
     victor: 'Praat niet met haar. Beloof haar nooit iets.', jade: 'Ik wil eerst weten wat regel is en wat bedoeling.', girl: 'Hallo. Je mag één vraag stellen.', girl2: 'Tot vanavond.',
+    afraidLines: ['Blijf uit mijn buurt! Je hebt ze vermoord!', 'Alsjeblieft... doe me niets. Ik zeg niets.', 'Ga weg! Ga weg van me!'], hostileLines: ['Jij bent er geweest. Jullie allemaal.', 'Ga weg, moordenaar.', 'Boyd had gelijk over vreemden.'], wary: ['Ik weet niet wat je bent. Blijf uit mijn buurt.', 'Na wat ik gehoord heb... nee. Nu niet.'],
     stop: 'Hou op! Help!', scared: 'Alsjeblieft, nee! Doe niemand iets aan!', greet: ['Het wezen glimlacht. "Daar ben je."', '"We hebben op je gewacht."', '"Ren niet. We willen alleen praten."'], demand: ['"Stap uit de auto."', '"Kom naar buiten. We willen alleen praten."', '"Stap uit... of we komen naar binnen."'],
     hit1: 'Hé! Blijf van me af!', hit2: 'Zo is het genoeg. Jij bent erbij!', witness: 'Handen waar ik ze kan zien!', creature: ['Het wezen glimlacht. "Laat ons binnen. Het is koud buiten."', '"Je klinkt als iemand die ik kende."', '"Doe open. Een stukje maar."', 'Het wezen kantelt zijn hoofd. "Waarom ren je?"'], notebook: 'Het notitieboek van Boyd: data, namen, een lijst van nachten. Tabitha van de vuurtoren geduwd. Jims dood. Een regel drie keer onderstreept: ze kunnen de talismans niet over.', radio_use: 'De radio sist. Tussen de ruis door zegt een kalme stem bijna je naam.',
     noGM: '(De game master is offline. Het dorp reageert alleen met vaste regels.)', nothing: 'Er gebeurt niets bijzonders.', pray: 'Je legt je handen op de steen en concentreert je.', listen: 'Je luistert. Wind in de bomen. Verder niets.', look: 'Je kijkt rond.',
@@ -20,6 +21,7 @@ const L = {
     help: 'Stay with the others and be inside before sunset. Tomorrow we talk more.', default: ['Hmm.', 'I do not know.', 'I do not want to talk about that now.', 'Ask me tomorrow, in daylight.'],
     boyd_warn: 'You need to get inside. Now. We do not have much time left.', boyd_night: 'Keep the doors shut and the lights low. Whatever you hear.',
     victor: 'Do not talk to her. Never promise her anything.', jade: 'First I want to know what is rule and what is intention.', girl: 'Hello. You may ask one question.', girl2: 'See you tonight.',
+    afraidLines: ['Stay away from me! You killed them!', 'Please... do not hurt me. I will not tell anyone.', 'Get away! Get away from me!'], hostileLines: ['You are done. All of you are done.', 'Get away from me, murderer.', 'Boyd was right about strangers.'], wary: ['I do not know what you are. Keep your distance.', 'After what I heard... no. Not now.'],
     stop: 'Stop that! Somebody help!', scared: 'Please, no! Do not hurt anyone!', greet: ['It smiles. "There you are."', '"We have been waiting for you."', '"Do not run. We only want to talk."'], demand: ['"Get out of the car."', '"Come out. We just want to talk."', '"Get out... or we will come in."'],
     hit1: 'Hey! Back off!', hit2: 'That is it. You are done!', witness: 'Hands where I can see them!', creature: ['It smiles. "Let us in. It is cold out here."', '"You sound like someone I used to know."', '"Open the door. Just a little."', 'The creature tilts its head. "Why do you run?"'], notebook: "Boyd's notebook: dates, names, a list of nights. Tabitha pushed from the lighthouse. Jim's death. One line underlined three times: they cannot cross the talismans.", radio_use: 'The radio hisses. Between the static a calm voice almost says your name.',
     noGM: '(The game master is offline. The town only responds with fixed rules.)', nothing: 'Nothing in particular happens.', pray: 'You put your hands on the stone and concentrate.', listen: 'You listen. Wind in the trees. Nothing else.', look: 'You look around.',
@@ -27,6 +29,8 @@ const L = {
 };
 export function npcReply(game, npc, text) {
   const l = L[game.lang] || L.nl, s = text || '';
+  if (npc.hostile && npc.id !== 'creature') { const a = npc.afraid ? l.afraidLines : l.hostileLines; return a[Math.floor(Math.random() * a.length)]; }
+  if (npc.saw && npc.saw.length && npc.id !== 'creature') return l.wary[Math.floor(Math.random() * l.wary.length)];
   if (npc.id === 'thomas' && !npc.met) { npc.met = true; return l.thomas_intro; }
   if (npc.id === 'girl') return l.girl;
   if (npc.id === 'creature') return l.creature[Math.floor(Math.random() * l.creature.length)];

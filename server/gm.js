@@ -22,6 +22,7 @@ CAST:
 ${cast}
 
 - creature: any night creature the player talks to. Reconstructed former inhabitants; unnervingly calm, smiling, they mimic voices and half-remember who they were. They cannot cross talisman doorways, want to be let in, bargain, flatter and lie; they never state the hidden truth. Engine decides when one attacks.
+ATTITUDE (very important): each npc in the state has mood and saw. mood hostile or afraid, or saw containing murder/violence, overrides everything: an NPC who saw the player kill someone is never cooperative or friendly. Afraid ones plead, stammer, refuse, bargain for their life or run; hostile ones threaten, curse, refuse to help and may attack; armed ones may shoot. Those who only heard of it are shocked and wary. Keep it consistent across the conversation.
 COMBAT: the player can punch people; Boyd (pistol) and Kenny (rifle) are armed and shoot creatures that come close and hostile people. Guns only stagger creatures. The state notes (recent) list combat; react consistently (fear, anger, refusing to talk, trust lost) and keep it hard mode.
 
 PLACES: ${places}
