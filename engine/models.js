@@ -68,10 +68,10 @@ export function makeHuman(look = {}, opts = {}) {
   mk('legL', limb(0.18, 0.86, pants), -0.13, hipY, 0); mk('legR', limb(0.18, 0.86, pants), 0.13, hipY, 0);
   if (opts.pale) { // creature: long arms, hunched, a wide painted smile
     parts.armL.scale.set(1, 1.35, 1); parts.armR.scale.set(1, 1.35, 1); parts.torso.rotation.x = 0.18; parts.head.position.z = -0.08;
-    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.02), new THREE.MeshBasicMaterial({ color: 0x120505 })); smile.position.set(0, 1.45, -0.16); group.add(smile); parts.smile = smile;
-    for (const x of [-0.06, 0.06]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x050505 })); e.position.set(x, 1.55, -0.155); group.add(e); }
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0x120505 })); smile.position.set(0, 1.55, -0.245); group.add(smile); parts.smile = smile;
+    for (const x of [-0.06, 0.06]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0x050505 })); e.position.set(x * 1.1, 1.68, -0.24); group.add(e); }
   } else {
-    for (const x of [-0.05, 0.05]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x151515 })); e.position.set(x, 1.55, -0.155); group.add(e); }
+    for (const x of [-0.05, 0.05]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x151515 })); e.position.set(x, 1.66, -0.155); group.add(e); }
   }
   group.scale.setScalar(s * (opts.scale || 1));
   const pose = (t, speed, jerk = 0) => {
