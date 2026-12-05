@@ -152,7 +152,7 @@ export class Game {
   }
   nearTalisman() { const p = this.player; for (const t of this.world.talismans) if (t.hp > 0 && !t.taken && Math.hypot(t.wx - p.x, t.wz - p.z) < 2.6) return t; return null; }
   // ---- doors, talismans, things
-  toggleDoor(pl) { pl.door.target = pl.door.target ? 0 : 1; this.audio.creak(); this.dir.note('act', (pl.door.target ? 'opened' : 'closed') + ' the door of ' + pl.id); }
+  toggleDoor(pl) { pl.door.target = pl.door.target ? 0 : 1; this.audio.creak(); this.makeNoise(pl.door.wx, pl.door.wz, 14); this.dir.note('act', (pl.door.target ? 'opened' : 'closed') + ' the door of ' + pl.id); }
   takeTalisman(t) {
     if (this.carried) { this.say('narrator', 'You already carry a talisman.'); return; } const pl = this.world.places[t.place];
     this.carried = { hp: t.hp, from: t.place }; t.hp = 0; t.taken = true; if (pl.barrier) pl.barrier.off = true; t.mesh.visible = false; t.stone.visible = false; this.items.push('Talisman');
@@ -380,47 +380,79 @@ export class Game {
     for (let i = 0; i < count; i++) {
       let x, z; if (ax !== undefined) { x = ax; z = az; } else if (i < 6) { x = cave.at[0] + 6 + r() * 5; z = cave.at[1] + 7 + r() * 5; } else { const a = r() * 6.283, d = 170 + r() * 80; x = Math.cos(a) * d; z = Math.sin(a) * d; }
       const h = M.makeHuman({ skin: 0.1, shirt: [0.2 + r() * 0.08, 0.19 + r() * 0.06, 0.17], pants: [0.12, 0.11, 0.1], hair: [0.05, 0.05, 0.05] }, { pale: true }); this.scene.add(h.group);
-      const c = { bk: 'c' + (this.cid = (this.cid || 0) + 1), x, z, a: r() * 6.28, h, speed: this.pack.rules.creature.speed * (0.85 + r() * 0.3), t: r() * 10, spot: null, tgt: null, think: 0, mode: 'watch', id: 'creature', name: 'Creature', rnd: Math.random(), hp: 40, down: 0, stun: 0, calm: 0 }; this.creatures.push(c); out.push(c); h.group.position.set(x, W.heightAt(x, z), z);
+      const c = { bk: 'c' + (this.cid = (this.cid || 0) + 1), x, z, a: r() * 6.28, h, speed: this.pack.rules.creature.speed * (0.85 + r() * 0.3), t: r() * 10, spot: null, tgt: null, think: 0, mode: 'watch', id: 'creature', name: 'Creature', angleOff: Math.random() * 6.283, rnd: Math.random(), hp: 40, down: 0, stun: 0, calm: 0 }; this.creatures.push(c); out.push(c); h.group.position.set(x, W.heightAt(x, z), z);
     }
     return out;
   }
   npcExposed(n) { const pl = this.world.placeAt(n.x, n.z); return !pl || !pl.barrier || pl.barrier.off; }
   nearestCreature(x, z, maxD = 1e9) { let b = null, bd = maxD; for (const c of this.creatures) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; b = c; } } return b; }
+  // ---- creature AI: they see (cone of sight, line of sight, light, sneaking), hear (noise), remember, investigate, surround, lure, test talismans,
+  // retreat at dawn into the caves and sleep there. States: sleep, hunt, investigate, search, watch, retreat, flee.
+  creatureExit(c) { const T = this.world.tunnels; let best = null, bd = 1e9; for (const id in T.entrances) { const e = T.entrances[id], d = Math.hypot(e.surface[0] - c.x, e.surface[1] - c.z); if (d < bd) { bd = d; best = id; } } return best; }
+  enterNest(c) { const T = this.world.tunnels; if (this.creatures.filter(o => o.sleeping).length >= 16) { c.dead = true; return; } const bed = T.nestBeds[Math.floor(Math.random() * T.nestBeds.length)]; c.ug = true; c.sleeping = true; c.x = bed[0] + (Math.random() - 0.5) * 2; c.z = bed[1] + (Math.random() - 0.5) * 2; c.a = bed[2]; c.route = null; c.tgt = null; c.spot = null; c.leaveExit = null; c.fleeing = false; c.hp = Math.max(c.hp, 25); c.state = 'sleep'; }
+  pickWatchSpot(c, P) {
+    const W = this.world, list = Object.values(W.places).filter(p => p.size && p.protected), weak = p => !p.talisman || p.talisman.hp <= 0 || p.talisman.taken; if (!list.length) return null;
+    const occupied = list.filter(p => this.story.occupants(p).length > 0), pl = W.placeAt(P.x, P.z); let pick;
+    const r = Math.random(); if (r < 0.35 && pl && pl.protected) pick = pl; else if (r < 0.7 && occupied.length) pick = occupied[Math.floor(Math.random() * occupied.length)]; else pick = list[Math.floor(Math.random() * list.length)];
+    const wk = list.filter(weak); if (wk.length && Math.random() < 0.5) pick = wk[Math.floor(Math.random() * wk.length)];
+    const fp = pick.fp, rnd = (a, b) => a + Math.random() * (b - a), toW = (lx, lz) => [fp.cz && 0, 0]; const w2 = (lx, lz) => [fp.cx + lx * fp.c + lz * fp.s, fp.cz - lx * fp.s + lz * fp.c];
+    if (weak(pick)) { const q = w2(rnd(-0.4, 0.4), fp.hz + 0.9); return { spot: q, place: pick }; }
+    const roll = Math.random(); // in front of the door, or at a window (side or back wall)
+    if (roll < 0.45) return { spot: w2(rnd(-3, 3), fp.hz + rnd(1.8, 3.4)), place: pick };
+    if (roll < 0.7) return { spot: w2(fp.hx + 1.6, rnd(-fp.hz, fp.hz)), place: pick }; if (roll < 0.85) return { spot: w2(-fp.hx - 1.6, rnd(-fp.hz, fp.hz)), place: pick }; return { spot: w2(rnd(-fp.hx, fp.hx), -fp.hz - 1.6), place: pick };
+  }
+  // a creature at a door imitates the voice of someone who is not there. Occupants who care about that person may open the door.
+  lure(c, pl) {
+    const away = this.npcs.filter(n => n.alive && !pl.inside(n.x, n.z)); if (!away.length) return; const V = away[Math.floor(Math.random() * away.length)], L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en;
+    const lines = [`${V.name}? It's me. Let me in, please.`, `Open up, it's ${V.name}. I'm hurt.`, `${V.name} here. They're right behind me!`]; this.knockAt(pl.id, true, lines[Math.floor(Math.random() * lines.length)]); this.dir.note('story', `a creature mimicked ${V.name} at ${pl.id}`);
+    for (const o of this.story.occupants(pl)) { const bond = Math.max(0, this.story.relOf(o.id, V.id)) + 0.2 * Math.max(0, o.trust || 0), p = 0.1 + 0.12 * bond + (o.cast.timid ? 0.1 : 0) - (o.cast.armed ? 0.08 : 0); if (pl.door && !pl.door.target && Math.random() < p) { pl.door.target = 1; this.audio.creak(); this.npcSpeak(o, `That's ${V.name}! Open the door!`); this.dir.note('story', `${o.id} opened the door of ${pl.id} for a mimicked ${V.id}`); this.flags.lured_open = true; break; } else if (!(o.say > 0) && Math.random() < 0.3) this.npcSpeak(o, Math.random() < 0.5 ? 'Do not open it. That is not ' + V.name + '.' : 'Nobody move. Nobody answer.'); }
+  }
   stepCreature(c, dt) {
-    const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt;
-    if (c.down > 0) { c.down -= dt; c.h.group.rotation.x = -1.5 * (c.down > 0.5 ? 1 : Math.max(0, c.down) / 0.5); c.h.group.position.y = W.heightAt(c.x, c.z) + 0.2; if (c.down <= 0) { c.hp = 40; c.h.group.rotation.x = 0; } return; }
-    if (c.sleeping) { const d0 = Math.hypot(P.x - c.x, P.z - c.z), loud = this.underground && d0 < 5 && (P.speed > 3.4 || (this.torchOn && d0 < 2.6)); if (c.alertT > 0 || c.stun > 0 || c.angered || loud) this.wakeCreature(c); else { c.h.group.rotation.x = -1.5; c.h.group.rotation.y = c.a; c.h.group.position.set(c.x, 0.15, c.z); c.h.pose(c.t, 0, 0); return; } }
+    const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt; if (c.sideT > 0) c.sideT -= dt;
+    if (c.down > 0) { c.down -= dt; c.h.group.rotation.x = -1.5 * (c.down > 0.5 ? 1 : Math.max(0, c.down) / 0.5); c.h.group.position.y = W.heightAt(c.x, c.z) + 0.2; if (c.down <= 0) { c.hp = 25; c.h.group.rotation.x = 0; c.angered = c.angered; } return; }
+    if (c.sleeping) { const d0 = Math.hypot(P.x - c.x, P.z - c.z), loud = this.underground && d0 < 5 && (P.speed > 3.4 || (this.torchOn && d0 < 2.6)); c.hp = Math.min(40, c.hp + 1.5 * dt); if (c.alertT > 0 || c.stun > 0 || c.angered || loud) this.wakeCreature(c); else { c.state = 'sleep'; c.h.group.rotation.x = -1.5; c.h.group.rotation.y = c.a; c.h.group.position.set(c.x, 0.15, c.z); c.h.pose(c.t, 0, 0); return; } }
     if (c === this.talking || c.calm > 0 || c.stun > 0) { if (c !== this.talking) { if (c.calm > 0) c.calm -= dt; if (c.stun > 0) c.stun -= dt; } c.a += angDiff(c.a, Math.atan2(-(P.x - c.x), -(P.z - c.z))) * Math.min(1, dt * 5); c.h.pose(c.t, 0, c.stun > 0 ? Math.sin(c.t * 30) : Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a; return; }
-    const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected && pIn.barrier && !pIn.barrier.off, pExposed = !pSafe && P.hp > 0;
-    // creatures that approve of your violence do not hunt you (each one decides; angering one turns it back)
-    const pleased = !c.angered && (this.favor >= 2 || (this.favor >= 1 && c.rnd < 0.6));
-    if (!night) c.mode = 'retreat';
+    const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected && pIn.barrier && !pIn.barrier.off, pExposed = !pSafe && P.hp > 0, pleased = !c.angered && (this.favor >= 2 || (this.favor >= 1 && c.rnd < 0.6));
+    const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, dP = Math.hypot(px - c.x, pz - c.z);
+    // ---- decide (a few times per second)
     if (c.think <= 0) {
-      c.think = 0.4 + Math.random() * 0.4; c.tgt = null; const R = c.ug ? 32 : this.pack.rules.creature.sightRange;
-      if (night && pExposed && !pleased) { const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z; if (Math.hypot(px - c.x, pz - c.z) < R) c.tgt = [px, pz, 'player']; }
-      if (night && !c.tgt) for (const n of this.npcs) if (n.alive && this.npcExposed(n) && Math.hypot(n.x - c.x, n.z - c.z) < R) { c.tgt = [n.x, n.z, n]; break; }
-      if (night && !c.tgt && c.alertT > 0) c.tgt = [c.alertPos[0], c.alertPos[1], 'alert'];
-      if (night && !c.tgt && pleased && pExposed) c.tgt = [this.inCar ? this.car.x : P.x, this.inCar ? this.car.z : P.z, 'friend'];
-      if (c.ug && c.tgt && c.tgt[2] === 'player' && this.underground) { const T = W.tunnels, a = T.roomAt(c.x, c.z), b = T.roomAt(this.player.x, this.player.z); if (a && b && a.id !== 'tunnel' && b.id !== 'tunnel' && a.id !== b.id) c.route = T.route(a.id, b.id).slice(); else if (a && b && a.id === b.id) c.route = null; }
-      if (c.ug && !c.tgt && !(c.route && c.route.length) && (!c.spot || Math.hypot(c.spot[0] - c.x, c.spot[1] - c.z) < 1.5)) { const ks = Object.keys(W.tunnels.nodes); c.spot = W.tunnels.nodes[ks[Math.floor(Math.random() * ks.length)]]; }
-      if (!c.ug && night && !c.tgt && (!c.spot || Math.hypot(c.spot[0] - c.x, c.spot[1] - c.z) < 1.5)) { // pick a doorway to stand in front of, biased towards the player
-        const list = Object.values(W.places).filter(p => p.size && p.protected); const pick = Math.random() < 0.5 ? list.reduce((b, p) => (!b || Math.hypot(p.at[0] - P.x, p.at[1] - P.z) < Math.hypot(b.at[0] - P.x, b.at[1] - P.z)) ? p : b, null) : list[Math.floor(Math.random() * list.length)];
-        const weak = p => !p.talisman || p.talisman.hp <= 0 || p.talisman.taken, weakList = list.filter(weak), pk = weakList.length && Math.random() < 0.6 ? weakList[Math.floor(Math.random() * weakList.length)] : pick;
-        if (weak(pk)) { const wx = Math.sin(pk.a), wz = Math.cos(pk.a); c.spot = [pk.doorOut[0] - wx * 1.7 + wz * (Math.random() - 0.5) * 0.6, pk.doorOut[1] - wz * 1.7 - wx * (Math.random() - 0.5) * 0.6]; } else {
-        const sx = Math.sin(pick.a), sz = Math.cos(pick.a); c.spot = [pick.doorOut[0] + sx * (0.6 + Math.random() * 2.5) + sz * (Math.random() - 0.5) * 4, pick.doorOut[1] + sz * (0.6 + Math.random() * 2.5) - sx * (Math.random() - 0.5) * 4]; } }
+      c.think = 0.35 + Math.random() * 0.3; c.tgt = null; const R = c.ug ? 32 : this.pack.rules.creature.sightRange, sneak = this.keys.KeyC && !this.inCar ? 0.45 : 1, light = this.torchOn && !this.inCar && night && !c.ug ? 1.2 : 1, rEff = R * sneak * light;
+      if (c.hp < 14 && !c.fleeing) { c.fleeing = true; this.say('narrator', 'A badly hurt creature limps away into the dark, still smiling.'); }
+      if (!night || c.fleeing) { c.state = c.fleeing ? 'flee' : 'retreat'; if (!c.exitId) c.exitId = this.creatureExit(c); }
+      else {
+        c.exitId = null; let seen = false;
+        if (pExposed && !pleased && dP < rEff && (dP < 7 || this.clearShot(c.x, c.z, px, pz))) { c.tgt = [px, pz, 'player']; c.last = [px, pz, this.time]; seen = true; c.state = 'hunt'; }
+        if (!seen) for (const n of this.npcs) if (n.alive && this.npcExposed(n) && Math.hypot(n.x - c.x, n.z - c.z) < R * 0.8 && this.clearShot(c.x, c.z, n.x, n.z)) { c.tgt = [n.x, n.z, n]; c.state = 'hunt'; seen = true; break; }
+        if (!seen && c.alertT > 0 && c.alertPos) { c.tgt = [c.alertPos[0], c.alertPos[1], 'alert']; c.state = 'investigate'; seen = true; }
+        if (!seen && c.last && this.time - c.last[2] < 8 && pExposed && !pleased) { c.tgt = [c.last[0], c.last[1], 'memory']; c.state = 'search'; seen = true; if (Math.hypot(c.last[0] - c.x, c.last[1] - c.z) < 2) c.last = null; }
+        if (!seen && pleased && pExposed) { c.tgt = [px, pz, 'friend']; c.state = 'friend'; seen = true; }
+        if (!seen && c.ug) { c.state = 'watch'; if (!c.route || !c.route.length) { if (!c.spot || Math.hypot(c.spot[0] - c.x, c.spot[1] - c.z) < 1.5) { const ks = Object.keys(W.tunnels.nodes); c.spot = W.tunnels.nodes[ks[Math.floor(Math.random() * ks.length)]]; } } }
+        else if (!seen) { c.state = 'watch'; if (!c.spot || Math.hypot(c.spot[0] - c.x, c.spot[1] - c.z) < 1.5 || (c.spotAge = (c.spotAge || 0) + 1) > 90) { const w = this.pickWatchSpot(c, P); if (w) { c.spot = w.spot; c.spotPlace = w.place; c.spotAge = 0; } } }
+        if (c.ug && c.tgt && c.tgt[2] === 'player' && this.underground) { const T = W.tunnels, a = T.roomAt(c.x, c.z), b = T.roomAt(P.x, P.z); if (a && b && a.id !== 'tunnel' && b.id !== 'tunnel' && a.id !== b.id) c.route = T.route(a.id, b.id).slice(); else if (a && b && a.id === b.id) c.route = null; }
+      }
     }
-    let gx, gz; if (!night) { if (Math.hypot(c.x - P.x, c.z - P.z) > 170) { c.dead = true; return; } const cv = W.places.cave; gx = cv.at[0] + 5; gz = cv.at[1] + 6; if (Math.hypot(c.x - gx, c.z - gz) < 6) { c.dead = true; return; } } else if (c.route && c.route.length && (!c.tgt || (c.ug && Math.hypot(c.tgt[0] - c.x, c.tgt[1] - c.z) > 10))) { const w = c.route[0]; gx = w[0]; gz = w[1]; if (Math.hypot(w[0] - c.x, w[1] - c.z) < 1.8) { c.route.shift(); if (!c.route.length && c.leaveExit) this.emerge(c); } } else if (c.tgt) { gx = c.tgt[0]; gz = c.tgt[1]; } else if (c.spot) { gx = c.spot[0]; gz = c.spot[1]; } else { gx = 0; gz = 0; }
-    const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz); let sp = 0;
-    if (d > (c.tgt && c.tgt[2] === 'friend' ? 3.5 : 1.1)) { const ta = Math.atan2(-dx, -dz); c.a += angDiff(c.a, ta) * Math.min(1, dt * 4); sp = c.speed * (c.tgt ? 1.15 : 1); const jit = Math.sin(c.t * 9) > 0.8 ? 0.4 : 1; const nx = c.x - Math.sin(c.a) * sp * jit * dt, nz = c.z - Math.cos(c.a) * sp * jit * dt; const r = W.collide(nx, nz, 0.45, true); c.x = r[0]; c.z = r[1]; }
-    else { const fx = (this.inCar ? this.car.x : P.x) - c.x, fz = (this.inCar ? this.car.z : P.z) - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
+    // ---- goal + speed per state
+    let gx, gz, sp = 0, spd = c.speed;
+    if (c.state === 'retreat' || c.state === 'flee') { const e = c.exitId && W.tunnels.entrances[c.exitId]; if (!e || Math.hypot(c.x - P.x, c.z - P.z) > 170) { if (!e || Math.hypot(c.x - P.x, c.z - P.z) > 170) { c.dead = true; return; } } gx = e.surface[0]; gz = e.surface[1]; spd *= c.state === 'flee' ? 1.35 : 1.1; if (Math.hypot(gx - c.x, gz - c.z) < 2.5) { this.enterNest(c); return; } }
+    else if (c.route && c.route.length && (!c.tgt || (c.ug && Math.hypot(c.tgt[0] - c.x, c.tgt[1] - c.z) > 10))) { const w = c.route[0]; gx = w[0]; gz = w[1]; if (Math.hypot(w[0] - c.x, w[1] - c.z) < 1.8) { c.route.shift(); if (!c.route.length && c.leaveExit) this.emerge(c); } }
+    else if (c.tgt) { gx = c.tgt[0]; gz = c.tgt[1]; if (c.state === 'hunt') { const d = Math.hypot(gx - c.x, gz - c.z); if (d > 6 && !c.ug) { const o = (c.angleOff || 0) + c.t * 0.05; gx += Math.cos(o) * 3.5; gz += Math.sin(o) * 3.5; } spd *= 1.15; } else if (c.state === 'investigate') spd *= 1.05; }
+    else if (c.spot) { gx = c.spot[0]; gz = c.spot[1]; spd *= 0.8; } else { gx = 0; gz = 0; }
+    const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz);
+    if (d > (c.tgt && c.tgt[2] === 'friend' ? 3.5 : 1.1)) {
+      let ta = Math.atan2(-dx, -dz); if (c.sideT > 0) ta += c.side * 1.3; c.a += angDiff(c.a, ta) * Math.min(1, dt * 4); sp = spd; const jit = Math.sin(c.t * 9) > 0.8 ? 0.4 : 1, r = W.collide(c.x - Math.sin(c.a) * sp * jit * dt, c.z - Math.cos(c.a) * sp * jit * dt, 0.45, true);
+      if (r[2]) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 0.5 && !(c.sideT > 0)) { c.side = Math.random() < 0.5 ? 1 : -1; c.sideT = 1.1; c.stuck = 0; } } else c.stuck = Math.max(0, (c.stuck || 0) - dt); c.x = r[0]; c.z = r[1];
+    } else { const fx = px - c.x, fz = pz - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
     c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a;
     for (const w of this.wardList()) { const wx = c.x - w.x, wz = c.z - w.z, wd = Math.hypot(wx, wz); if (wd < 1.9) { const k2 = 1.9 / (wd || 0.01); c.x = w.x + wx * k2; c.z = w.z + wz * k2; } if (wd < 3) w.drain = (w.drain || 0) + 1.1 * dt; }
     { const q = this.pushOutOfCar(c.x, c.z, 0.45); c.x = q[0]; c.z = q[1]; }
-    if (night) for (const id in W.places) { const pl = W.places[id], dr = pl.door; if (!dr || dr.open > 0.2 || dr.target) continue; if (!(!pl.talisman || pl.talisman.hp <= 0 || pl.talisman.taken)) continue; // without a talisman they simply open the door
-      if (Math.hypot(dr.wx - c.x, dr.wz - c.z) < 2.4) { c.doorT = (c.doorT || 0) + dt; if (c.doorT > 3.5) { c.doorT = 0; dr.target = 1; this.audio.creak(); this.say('narrator', 'Something outside pushes the door open.'); } } }
-    // contact: claws (no instant death: you can fight back, run, or drive off); in a car they first ask you to get out
+    // ---- at doors: open unprotected ones, wear down talismans, lure the people inside
+    if (night && !c.ug) for (const id in W.places) { const pl = W.places[id], dr = pl.door; if (!dr) continue; const dd = Math.hypot(dr.wx - c.x, dr.wz - c.z); if (dd > 4) continue; const weak = !pl.talisman || pl.talisman.hp <= 0 || pl.talisman.taken;
+      if (weak) { if (dr.open <= 0.2 && !dr.target && dd < 2.4) { c.doorT = (c.doorT || 0) + dt; if (c.doorT > 3.5) { c.doorT = 0; dr.target = 1; this.audio.creak(); this.say('narrator', 'Something outside pushes the door open.'); } } }
+      else { pl.talisman.hp = Math.max(0.5, pl.talisman.hp - 0.0035 * dt); if (pl.talisman.hp < 45 && !pl.wearMsg1) { pl.wearMsg1 = true; this.say('narrator', `The talisman at ${pl.name.en} is wearing thin. Creatures have been standing there all night.`); } if (pl.talisman.hp > 60) pl.wearMsg1 = false;
+        c.lureT = (c.lureT === undefined ? 20 + Math.random() * 40 : c.lureT) - dt; if (c.lureT <= 0 && dd < 3.2 && this.story.occupants(pl).length && !(pl.lureCd > this.time)) { c.lureT = 50 + Math.random() * 80; pl.lureCd = this.time + 70; this.lure(c, pl); } } }
+    // ---- contact: claws (no instant death), greetings, demands to get out of the car, villagers outside are prey
     if (night) {
-      const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, dd = Math.hypot(px - c.x, pz - c.z), L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en;
+      const dd = dP, L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en;
       if (pleased) { if (!c.said4 && dd < 9 && P.hp > 0) { c.said4 = true; c.say = 5; this.npcSpeak(c, L.pleased[Math.floor(Math.random() * L.pleased.length)]); } }
       else if (pExposed && !c.greeted && dd < 7) { c.greeted = true; c.say = 5; this.npcSpeak(c, this.inCar ? L.demand[0] : L.greet[Math.floor(Math.random() * L.greet.length)]); }
       else if (!pExposed && !c.greetIn && dd < 8 && P.hp > 0) { c.greetIn = true; c.say = 5; this.npcSpeak(c, L.creature[Math.floor(Math.random() * L.creature.length)]); }
@@ -524,8 +556,8 @@ export class Game {
     const fw = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), rt = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     if (this.talking || this.sleeping || this.dead) { p.speed = 0; return; }
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
-    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; if (W.heightAt(p.x, p.z) < -0.6) sp *= 0.55; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } if (W.heightAt(r[0], r[1]) < -2.4) { r[0] = p.x; r[1] = p.z; if (!(this.waterMsg > 0)) { this.waterMsg = 8; this.say('narrator', 'The water is too deep and far too cold.'); } } p.x = r[0]; p.z = r[1]; }
-    p.speed = sp; p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.weapon && this.weapon !== 'fists') { p.h.parts.armR.rotation.x = -1.45 + (this.recoil > 0 ? this.recoil * 1.2 : 0); if (this.recoil > 0) this.recoil -= dt; } else if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; }
+    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; if (k.KeyC) sp = 2.0; if (W.heightAt(p.x, p.z) < -0.6) sp *= 0.55; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } if (W.heightAt(r[0], r[1]) < -2.4) { r[0] = p.x; r[1] = p.z; if (!(this.waterMsg > 0)) { this.waterMsg = 8; this.say('narrator', 'The water is too deep and far too cold.'); } } p.x = r[0]; p.z = r[1]; }
+    p.speed = sp; this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0 && sp > 5) { this.stepT = 0.6; this.makeNoise(p.x, p.z, 16); } if (this.keys.KeyC) sp = Math.min(sp, 2.2); p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.weapon && this.weapon !== 'fists') { p.h.parts.armR.rotation.x = -1.45 + (this.recoil > 0 ? this.recoil * 1.2 : 0); if (this.recoil > 0) this.recoil -= dt; } else if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; }
     if (this.kickT > 0) { this.kickT -= dt; p.h.parts.legR.rotation.x = -Math.sin((1 - this.kickT / 0.35) * Math.PI) * 1.5; } p.y = W.heightAt(p.x, p.z); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
     if (this.prayAt > 0 || k.KeyR) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } else if (this.carried) this.carried.hp = Math.min(100, this.carried.hp + 5 * dt); this.prayAt = Math.max(0, this.prayAt - dt); }
   }
@@ -615,7 +647,7 @@ export class Game {
   }
   wakeCreature(c, quiet) { c.sleeping = false; c.h.group.rotation.x = 0; c.alertT = 0; if (!quiet && this.underground && Math.hypot(this.player.x - c.x, this.player.z - c.z) < 14) this.say('narrator', 'Something in the dark opens its eyes.'); }
   emerge(c) { const e = this.world.tunnels.entrances[c.leaveExit]; if (!e) return; c.ug = false; c.x = e.surface[0] + (Math.random() - 0.5) * 2; c.z = e.surface[1] + (Math.random() - 0.5) * 2; c.route = null; c.leaveExit = null; c.spot = null; c.tgt = null; }
-  makeNoise(x, z, r) { for (const c of this.creatures) if (c.sleeping && Math.hypot(c.x - x, c.z - z) < r) { c.alertT = 6; c.alertPos = [x, z]; } }
+  makeNoise(x, z, r) { for (const c of this.creatures) if (!(c.down > 0) && Math.hypot(c.x - x, c.z - z) < r) { c.alertT = Math.max(c.alertT || 0, 6); c.alertPos = [x, z]; } }
   drawTunnelMap() {
     const cv = this.ui.map.querySelector('canvas'), ctx = cv.getContext('2d'), S = cv.width, T = this.world.tunnels, P = this.player, N = 76, cs = S / N; this.ugSeen = this.ugSeen || new Set(); ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, S, S);
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const wx = 40000 + (x + 0.5) * 2.5, wz = 40000 + (z + 0.5) * 2.5; if (this.ugSeen.has(x * 100 + z) && T.isFloor(wx, wz)) { ctx.fillStyle = '#4a463e'; ctx.fillRect(x * cs, z * cs, cs + 0.5, cs + 0.5); } }
