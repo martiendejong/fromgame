@@ -42,6 +42,7 @@ export function createWorld(pack) {
       const rn = Math.abs(fbm(x / 520 + 11, z / 520 - 7, 91) - 0.5); h -= (1 - smoothstep(0.012, 0.045, rn)) * open * 4.2;      // rivers
       const ln = fbm(x / 1100 + 5, z / 1100 + 9, 77); h -= (1 - smoothstep(0.22, 0.29, ln)) * open * 7;                             // lakes
     }
+    { const nr = 1 - corridor(x, z); if (nr > 0) h = lerp(h, Math.max(h, 0.55), nr); } // roads never run through water
     const ch = Math.hypot(x - colony.at[0], z - colony.at[1]); h += 15 * Math.exp(-(ch * ch) / (2 * 70 * 70)); h = lerp(h, colony.elevated, 1 - smoothstep(26, 62, ch));
     const rh = Math.hypot(x - radio.at[0], z - radio.at[1]); h += 9 * Math.exp(-(rh * rh) / (2 * 55 * 55));
     const ld = Math.hypot(x - lake.at[0], z - lake.at[1]); h -= 6.5 * (1 - smoothstep(lake.r * 0.55, lake.r * 1.15, ld));
@@ -241,8 +242,10 @@ export function createWorld(pack) {
     for (let gx = 0; gx < CH / sp; gx++) for (let gz = 0; gz < CH / sp; gz++) {
       const x = cx * CH + (gx + r()) * sp, z = cz * CH + (gz + r()) * sp, dd = Math.hypot(x, z), w = wilderness(x, z), y = heightAt(x, z); if (y < -0.45) continue;
       let den = 0.62 + (w.dens - 0.5) * 1.1; den *= (1 - w.meadow * 0.88) * (1 - w.bog * 0.55) * (y > 10 ? 1 - smoothstep(10, 22, y) * 0.8 : 1);
+      const arrival = z < -150 && z > -1300 && Math.abs(x + 15) < 150, rdA = arrival ? W.roadDist(x, z) : 99; if (arrival && rdA < 55) { den = Math.max(den, 0.99 - smoothstep(25, 55, rdA) * 0.3); w.meadow = 0; w.bog = 0; } // the forest walls the arrival road on both sides, as in the series
       if (r() > den * smoothstep(100, 175, dd)) continue; if (blocked(x, z)) continue; if (Math.hypot(x - lake.at[0], z - lake.at[1]) < lake.r * 0.95) continue;
       const v = r(), kind = w.bog > 0.4 ? (v < 0.5 ? 2 : 1) : y > 12 ? (v < 0.85 ? 0 : 2) : v < 0.62 ? 0 : v < 0.93 ? 1 : 2; list[kind].push([x, y, z, 0.8 + r() * 0.7, r() * 6.28, 0.8 + r() * 0.4]); cols.push(addCircle(x, z, 0.55));
+      if (arrival && rdA < 42 && r() < 0.65) { const x2 = x + (r() - 0.5) * 5, z2 = z + (r() - 0.5) * 5, y2 = heightAt(x2, z2); if (y2 > -0.45 && W.roadDist(x2, z2) > 4.5) { list[r() < 0.7 ? 0 : 1].push([x2, y2, z2, 0.9 + r() * 0.8, r() * 6.28, 0.85 + r() * 0.4]); cols.push(addCircle(x2, z2, 0.55)); } } // a second, tighter row of trees along the road
     }
     for (let gx = 0; gx < CH / 3.4; gx++) for (let gz = 0; gz < CH / 3.4; gz++) { // undergrowth: denser, no colliders except big rocks
       const x = cx * CH + (gx + r()) * 3.4, z = cz * CH + (gz + r()) * 3.4, dd = Math.hypot(x, z); if (dd < 125 || r() > 0.26) continue; const y = heightAt(x, z); if (y < -0.4 || blocked(x, z)) continue;
