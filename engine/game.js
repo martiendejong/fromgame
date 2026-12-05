@@ -52,11 +52,11 @@ export class Game {
   }
   initEntities(startMin, day) {
     for (const o of [...this.npcs, ...this.creatures, ...this.extra]) this.scene.remove(o.h ? o.h.group : o.group); this.npcs = []; this.creatures = []; this.extra = [];
-    this.spawnNestLater = true; this.favor = 0; this.ammos = { pistol: 0, rifle: 0 }; this.weapon = 'fists'; if (this.heldGun) { this.player.h.parts.armR.remove(this.heldGun); this.heldGun = null; } this.hurtAt = -99; this.carried = null; for (const w of this.wards) this.scene.remove(w.g); this.wards = []; for (const t of this.world.talismans) { t.taken = false; t.hp = 100; t.mesh.visible = true; t.stone.visible = true; } for (const id in this.world.places) { const pl = this.world.places[id]; if (pl.barrier) pl.barrier.off = false; if (pl.door) { pl.door.target = 0; pl.door.open = 0; } }
+    this.spawnNestLater = true; this.favor = 0; this.ammos = { pistol: 0, rifle: 0 }; this.weapon = 'fists'; if (this.heldGun) { this.player.h.parts.armR.remove(this.heldGun); this.heldGun = null; } this.hurtAt = -99; this.carried = null; for (const w of this.wards) this.scene.remove(w.g); this.wards = []; for (const t of this.world.talismans) { t.taken = false; t.hp = 72 + Math.floor((this.story.r ? this.story.r() : 0.5) * 28); t.mesh.visible = true; t.stone.visible = true; } for (const id in this.world.places) { const pl = this.world.places[id]; if (pl.barrier) pl.barrier.off = false; if (pl.door) { pl.door.target = 0; pl.door.open = 0; } }
     const c = this.pack.clock; this.clock.day = day; this.clock.min = startMin; this.clock.abs = (day - 1) * 1440 + startMin; this.lastMinute = Math.floor(startMin);
     const P = this.world.places, r = rng(42);
-    for (const cs of this.pack.cast) {
-      if (cs.optional || cs.spawn) continue; const npc = this.makeNpc(cs, 0, 0), tg = this.npcTarget(npc), p = P[tg.place];
+    for (const cs of this.pack.cast.concat(this.story.locals || [])) {
+      if (cs.optional || (cs.spawn && cs.spawn !== 'local') || this.story.people.some(p => p.entry.id === cs.id)) continue; const npc = this.makeNpc(cs, 0, 0), tg = this.npcTarget(npc), p = P[tg.place];
       if (p && p.size) { const q = p.interior(r); npc.x = q[0]; npc.z = q[1]; } else if (p) { npc.x = p.at[0] + 3; npc.z = p.at[1] + 5; } else { npc.x = (r() - 0.5) * 80; npc.z = 4; }
       npc.destKey = tg.place; this.placeNpc(npc);
     }
@@ -71,7 +71,7 @@ export class Game {
     this.audio.start(); const c = this.pack.clock; this.items = [...this.pack.start.items]; this.flags = {}; this.tension = 0.1; this.dir.log = [];
     this.story.startRun(this.forceSeed, this.forceScenario); this.initEntities(c.start.h * 60 + c.start.m, c.start.day);
     const r = this.pack.road; this.car.x = r.start.at[0]; this.car.z = r.start.at[1]; this.car.a = r.start.heading; this.car.v = 0; this.player.hp = 100; this.inCar = true; this.camYaw = this.car.a;
-    this.spawnNest(); this.revealAround(0, 0, 230); this.begin(); this.say('narrator', this.lang === 'nl' ? BEAT_NL.arrive : this.pack.beats[0].text); this.setObjective(this.lang === 'nl' ? 'Kijk wat er met de weg is.' : 'See what is wrong with the road.'); this.dir.note('start', 'arrived by car, tree on road; opening: ' + this.story.scenario.id);
+    this.spawnNest(); this.revealAround(0, 0, 230); for (const pl of this.pack.places) if (!pl.hidden && pl.canon !== 'low' && Math.hypot(pl.at[0], pl.at[1]) < 420) this.revealAround(pl.at[0], pl.at[1], 120); this.navTarget = 'colony'; this.begin(); this.say('narrator', this.lang === 'nl' ? BEAT_NL.arrive : this.pack.beats[0].text); this.setObjective(this.lang === 'nl' ? 'Kijk wat er met de weg is.' : 'See what is wrong with the road.'); this.dir.note('start', 'arrived by car, tree on road; opening: ' + this.story.scenario.id);
     if (this.van) { this.scene.remove(this.van.g); } this.van = null; this.arr = { stage: 'wait', t: 0 }; this.world.updateForest(this.car.x, this.car.z);
   }
   continueGame() {
@@ -93,7 +93,7 @@ export class Game {
       if (e.code === 'Escape') { e.preventDefault(); this.escape(); return; }
       if (tag === 'input') return;
       k[e.code] = true;
-      if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn; else if (e.code === 'KeyX') this.placeTalisman(); else if (e.code === 'KeyV') this.attack(); else if (e.code === 'KeyG') this.shootGun(); else if (e.code === 'KeyK') this.kick(); else if (e.code === 'Digit1') this.equip('fists'); else if (e.code === 'Digit2') this.equip('pistol'); else if (e.code === 'Digit3') this.equip('rifle'); else if (e.code === 'KeyB') this.useBandage(); else if (e.code === 'KeyM') this.toggleMap(); else if (e.code === 'KeyI') this.toggleInv(); else if (e.code === 'Equal' && !this.ui.map.hidden) { this.mapSpan = Math.max(900, this.mapSpan * 0.6); this.drawMap(); } else if (e.code === 'Minus' && !this.ui.map.hidden) { this.mapSpan = Math.min(14000, this.mapSpan * 1.6); this.drawMap(); } else if (e.code === 'KeyH') this.shout(this.nearestCreature(this.player.x, this.player.z, 40) ? 'Help!' : 'Hey! Over here!'); else if (e.code === 'KeyY') { e.preventDefault(); document.exitPointerLock?.(); this.shoutMode = true; const i = this.ui.act.querySelector('input'); i.placeholder = 'Shout something... (Enter)'; i.focus(); }
+      if (e.code === 'KeyF') this.pressF(); else if (e.code === 'KeyZ') this.trySleep(true); else if (e.code === 'KeyL') this.torchOn = !this.torchOn; else if (e.code === 'KeyX') this.placeTalisman(); else if (e.code === 'KeyV') this.attack(); else if (e.code === 'KeyG') this.shootGun(); else if (e.code === 'KeyK') this.kick(); else if (e.code === 'Digit1') this.equip('fists'); else if (e.code === 'Digit2') this.equip('pistol'); else if (e.code === 'Digit3') this.equip('rifle'); else if (e.code === 'KeyB') this.useBandage(); else if (e.code === 'KeyM') this.toggleMap(); else if (e.code === 'KeyI') this.toggleInv(); else if (e.code === 'KeyN') this.cycleNav(); else if (e.code === 'Equal' && !this.ui.map.hidden) { this.mapSpan = Math.max(900, this.mapSpan * 0.6); this.drawMap(); } else if (e.code === 'Minus' && !this.ui.map.hidden) { this.mapSpan = Math.min(14000, this.mapSpan * 1.6); this.drawMap(); } else if (e.code === 'KeyH') this.shout(this.nearestCreature(this.player.x, this.player.z, 40) ? 'Help!' : 'Hey! Over here!'); else if (e.code === 'KeyY') { e.preventDefault(); document.exitPointerLock?.(); this.shoutMode = true; const i = this.ui.act.querySelector('input'); i.placeholder = 'Shout something... (Enter)'; i.focus(); }
       else if (e.code === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.ui.act.querySelector('input').focus(); }
       else if (e.code === 'Tab') { e.preventDefault(); this.toggleJournal(); }
       if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -251,7 +251,7 @@ export class Game {
     this.attackedNow(); if (Math.hypot(this.player.x, this.player.z) < 260) this.heat = Math.min(5, this.heat + 0.5); this.ammos[kind]--; this.punchCd = kind === 'rifle' ? 0.9 : 0.45; this.recoil = 0.25; this.audio.gun(); this.makeNoise(this.player.x, this.player.z, 50); const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), dmg = kind === 'rifle' ? 55 : 35; let best = null, bd = 45;
     for (const o of [...this.npcs.filter(n => n.alive), ...this.creatures.filter(c => !(c.down > 0))]) { const dx = o.x - P.x, dz = o.z - P.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (along > 0.5 && along < bd && side < 0.8 && this.clearShot(P.x, P.z, o.x, o.z)) { bd = along; best = o; } }
     const ex = P.x + fx * (best ? bd : 40), ez = P.z + fz * (best ? bd : 40); this.tracer(P.x + fx * 0.6, (P.y || 0) + 1.3, P.z + fz * 0.6, ex, 1.3, ez);
-    if (best) { if (best.id === 'creature') this.hitCreature(best, 14, 1.6, true); else this.hitNpc(best, dmg, 'gun'); } else this.flags.gunfire = true;
+    if (best) { if (best.id === 'creature') { this.hitCreature(best, 2, 0.25, true); if (!this.flags.gun_useless) { this.flags.gun_useless = true; this.say('narrator', 'The bullet punches into it. It barely notices, and turns its smile towards the sound.'); } } else this.hitNpc(best, dmg, 'gun'); } else this.flags.gunfire = true;
   }
   clearShot(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az); for (let t = 1.2; t < d - 0.8; t += 1.2) { const x = ax + (bx - ax) * t / d, z = az + (bz - az) * t / d; if (this.world.collide(x, z, 0.08)[2]) return false; } return true; }
   tracer(ax, ay, az, bx, by, bz) {
@@ -269,7 +269,7 @@ export class Game {
     this.talking = npc; document.exitPointerLock?.(); const d = this.ui.dlg; d.hidden = false; d.querySelector('#dlgname').innerHTML = ''; d.querySelector('#dlgname').append(npc.name + ' '); { const x = document.createElement('button'); x.textContent = 'Esc'; x.style.float = 'right'; x.onclick = () => this.escape(); d.querySelector('#dlgname').appendChild(x); } d.querySelector('#dlgtxt').textContent = '';
     const q = d.querySelector('#dlgq'); q.innerHTML = ''; const qs = this.lang === 'nl' ? ['Wie ben je?', 'Waar zijn we?', 'Wat moet ik doen?', 'Vertel over de nacht'] : ['Who are you?', 'Where are we?', 'What should I do?', 'Tell me about the night'];
     for (const s of qs) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => this.talk(s); q.appendChild(b); }
-    d.querySelector('#dlgin').focus(); if ((npc.id === 'thomas' || (npc.cast && npc.cast.stranger)) && !npc.met) this.talk(this.lang === 'nl' ? 'Wie ben je, waar zijn we?' : 'Who are you, where are we?', true);
+    d.querySelector('#dlgin').focus(); if ((npc.id === 'thomas' || npc.inScenario || (npc.cast && npc.cast.stranger)) && !npc.met) this.talk(this.lang === 'nl' ? 'Wie ben je, waar zijn we?' : 'Who are you, where are we?', true);
     npc.facePlayer = true; this.flags['met_' + npc.id] = true; if (npc.hostile && npc.id !== 'creature') this.npcSpeak(npc, npcReply(this, npc, ''));
   }
   // Esc: leave whatever menu/chat is open and go back to the game (one step at a time)
@@ -350,7 +350,6 @@ export class Game {
     if (n.cast.armed && !this.talking && !arresting) { // Boyd and Kenny shoot: hostile ones at you, the rest at creatures that come close at night
       let tgt = null, kind = null;
       if (n.hostile && P.hp > 0 && dP < 38 && this.clearShot(n.x, n.z, pcx, pcz)) { tgt = [pcx, pcz]; kind = 'player'; }
-      else if (this.isNight()) for (const c of this.creatures) if (!(c.down > 0) && Math.hypot(c.x - n.x, c.z - n.z) < 15 && this.clearShot(n.x, n.z, c.x, c.z)) { tgt = [c.x, c.z]; kind = c; break; }
       if (tgt) {
         aiming = true; n.a += angDiff(n.a, Math.atan2(-(tgt[0] - n.x), -(tgt[1] - n.z))) * Math.min(1, dt * 9); n.aim = (n.aim || 0) + dt;
         if (n.aim >= (kind === 'player' ? 0.75 : 0.5) && !(n.cd > 0)) { n.aim = 0; n.cd = n.cast.armed === 'rifle' ? 1.6 : 1.2; this.fire(n, tgt, kind); }
@@ -375,7 +374,7 @@ export class Game {
       else if (n.wp.length) {
         const w = n.wp[0], dx = w[0] - n.x, dz = w[1] - n.z, d = Math.hypot(dx, dz); if (d < 0.7) n.wp.shift();
         else { sp = hurry ? 3.4 : 1.5; n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 7); const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; }
-      } else if (dP < 6) n.a += angDiff(n.a, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * Math.min(1, dt * 3);
+      } else { const nc = this.isNight() && n.cast.veteran ? this.nearestCreature(n.x, n.z, 25) : null; if (nc) { n.a += angDiff(n.a, Math.atan2(-(nc.x - n.x), -(nc.z - n.z))) * Math.min(1, dt * 3); n.watchT = (n.watchT === undefined ? 20 : n.watchT) - dt; if (n.watchT <= 0 && !(n.say > 0) && Math.hypot(n.x - P.x, n.z - P.z) < 14) { n.watchT = 50 + Math.random() * 60; this.npcSpeak(n, ['Quiet. Nobody answer.', 'They cannot come in. Keep still.', 'Stay away from the windows.'][Math.floor(Math.random() * 3)]); } } else if (dP < 6) n.a += angDiff(n.a, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * Math.min(1, dt * 3); }
     }
     { const q = this.pushOutOfCar(n.x, n.z, 0.35); n.x = q[0]; n.z = q[1]; } n.speed = sp; n.h.pose(n.t, sp); if (aiming) n.h.parts.armR.rotation.x = -1.5; if (n.swing > 0) n.h.parts.armR.rotation.x = -Math.sin((1 - n.swing / 0.3) * Math.PI) * 1.8; this.placeNpc(n);
   }
@@ -410,7 +409,7 @@ export class Game {
   lure(c, pl) {
     const away = this.npcs.filter(n => n.alive && !pl.inside(n.x, n.z)); if (!away.length) return; const V = away[Math.floor(Math.random() * away.length)], L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en;
     const lines = [`${V.name}? It's me. Let me in, please.`, `Open up, it's ${V.name}. I'm hurt.`, `${V.name} here. They're right behind me!`]; this.knockAt(pl.id, true, lines[Math.floor(Math.random() * lines.length)]); this.dir.note('story', `a creature mimicked ${V.name} at ${pl.id}`);
-    for (const o of this.story.occupants(pl)) { const bond = Math.max(0, this.story.relOf(o.id, V.id)) + 0.2 * Math.max(0, o.trust || 0), p = 0.1 + 0.12 * bond + (o.cast.timid ? 0.1 : 0) - (o.cast.armed ? 0.08 : 0); if (pl.door && !pl.door.target && !pl.barricade && Math.random() < p) { pl.door.target = 1; this.audio.creak(); this.npcSpeak(o, `That's ${V.name}! Open the door!`); this.dir.note('story', `${o.id} opened the door of ${pl.id} for a mimicked ${V.id}`); this.flags.lured_open = true; break; } else if (!(o.say > 0) && Math.random() < 0.3) this.npcSpeak(o, Math.random() < 0.5 ? 'Do not open it. That is not ' + V.name + '.' : 'Nobody move. Nobody answer.'); }
+    for (const o of this.story.occupants(pl)) { const bond = Math.max(0, this.story.relOf(o.id, V.id)) + 0.2 * Math.max(0, o.trust || 0), p = (0.1 + 0.12 * bond + (o.cast.timid ? 0.1 : 0) - (o.cast.armed ? 0.08 : 0)) * (o.cast.veteran ? 0.1 : 1); if (pl.door && !pl.door.target && !pl.barricade && Math.random() < p) { pl.door.target = 1; this.audio.creak(); this.npcSpeak(o, `That's ${V.name}! Open the door!`); this.dir.note('story', `${o.id} opened the door of ${pl.id} for a mimicked ${V.id}`); this.flags.lured_open = true; break; } else if (!(o.say > 0) && Math.random() < 0.3) this.npcSpeak(o, Math.random() < 0.5 ? 'Do not open it. That is not ' + V.name + '.' : 'Nobody move. Nobody answer.'); }
   }
   stepCreature(c, dt) {
     const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt; if (c.sideT > 0) c.sideT -= dt;
@@ -503,7 +502,7 @@ export class Game {
       if ((stopped && A.t > 6) || A.t > A.delay + 40) {
         this.say('narrator', sc.intro); A.t = 0;
         if (sc.vehicle === 'none') { this.spawnScenarioPeople(null, pr.t); A.stage = 'people'; }
-        else { const color = S.pick(POOLS.vehicleColors), g = sc.vehicle === 'car' ? M.makeCar({ body: color }) : M.makeVan(); this.scene.add(g); this.van = { g, s: pr.t + 300, v: 0, state: 'approach' }; A.stage = 'vehicle'; }
+        else { const color = S.pick(POOLS.vehicleColors), g = sc.vehicle === 'car' ? M.makeCar({ body: color }) : sc.vehicle === 'pickup' ? M.makePickup(S.pick([0x3a5a3a, 0x5a3a2a, 0x3a4a5a])) : M.makeVan(); this.scene.add(g); this.van = { g, s: pr.t + 300, v: 0, state: 'approach' }; A.stage = 'vehicle'; }
       }
       return;
     }
@@ -636,6 +635,8 @@ export class Game {
     let nn = null, bd = 25; for (const n of this.npcs) if (n.alive && !n.hostile) { const d = Math.hypot(n.x - px, n.z - pz); if (d < bd) { bd = d; nn = n; } } if (nn) this.npcSpeak(nn, pick(L.hearShout));
   }
   // ---- inventory (I), day summary at dawn, weather, heat and jail, barricades, graves, the Man in Yellow ----
+  // N cycles a navigation target among the places you know; the compass points to it
+  cycleNav() { const C = 60, known = pl => this.discovered.has(Math.floor(pl.at[0] / C) * 100003 + Math.floor(pl.at[1] / C)); const list = this.pack.places.filter(pl => !pl.hidden && pl.name && known(pl) && !pl.id.startsWith('house_')).sort((a, b) => Math.hypot(a.at[0] - this.player.x, a.at[1] - this.player.z) - Math.hypot(b.at[0] - this.player.x, b.at[1] - this.player.z)); if (!list.length) { this.say('system', 'No known places yet.'); return; } const i = list.findIndex(p => p.id === this.navTarget); this.navTarget = list[(i + 1) % list.length].id; this.say('system', 'Heading for: ' + list[(i + 1) % list.length].name.en + '. (N to change)'); }
   toggleInv() { const el = this.ui.inv; el.hidden = !el.hidden; if (el.hidden) return; document.exitPointerLock?.(); this.renderInv(); }
   renderInv() {
     const el = this.ui.inv, counts = {}; for (const i of this.items) counts[i] = (counts[i] || 0) + 1; const FOOD = /food|sandwich|soup|meal|coffee|thermos/i;
@@ -754,7 +755,7 @@ export class Game {
     if (this.carriedWard && this.carried) { this.carried.hp -= (this.carriedWard.drain || 0); this.carriedWard.drain = 0; if (this.carried.hp <= 0) { this.carried = null; const i = this.items.indexOf('Talisman'); if (i >= 0) this.items.splice(i, 1); this.say('narrator', 'The talisman crumbles to dust in your hand.'); } }
   }
   arriveTown() {
-    this.flags.arrivedTown = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.town : this.pack.beats[3].text); this.setObjective(this.lang === 'nl' ? 'Praat met de sheriff. Wees voor zonsondergang binnen.' : 'Talk to the sheriff. Be indoors before sunset.'); this.dirAsk('arrive');
+    this.navTarget = 'sheriff'; this.flags.arrivedTown = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.town : this.pack.beats[3].text); this.setObjective(this.lang === 'nl' ? 'Praat met de sheriff. Wees voor zonsondergang binnen.' : 'Talk to the sheriff. Be indoors before sunset.'); this.dirAsk('arrive');
     for (const id of ['boyd', 'kenny']) { const n = this.npcs.find(n => n.id === id); if (!n) continue; const px = this.player.x, pz = this.player.z; n.override = { pos: [px + (id === 'boyd' ? 4 : -4), pz + 4], until: this.clock.abs + 25 }; n.x = id === 'boyd' ? -30 : -28; n.z = 3; n.wp = []; n.destKey = null; this.placeNpc(n); }
     setTimeout(() => { const b = this.npcs.find(n => n.id === 'boyd'); if (b && b.alive) this.npcSpeak(b, this.lang === 'nl' ? 'Jullie moeten naar binnen. Nu. We hebben niet veel tijd meer.' : 'You need to get inside. Now. We do not have much time left.'); }, 6000);
   }
@@ -772,7 +773,7 @@ export class Game {
     this._h = (this._h || 0) - dt; if (this._h > 0) return; this._h = 0.15; const t = this.S(), c = this.clock, ss = this.pack.clock.sunset; const night = this.isNight(); const left = ss - c.min;
     const pl = this.world.placeAt(this.player.x, this.player.z), nm = pl && pl.name ? pl.name[this.lang] : '';
     this.ui.hud.querySelector('#clock').innerHTML = `${t.day} ${c.day} · <b>${fmtTime(c.min)}</b>${night ? ` · <span class="night">${t.night}</span>` : left > 0 && left < 180 ? ` · ${t.sunsetIn} <b>${Math.round(left)}</b> ${t.min}` : ''}${nm ? ` · ${nm}` : ''}${pl && pl.protected ? ` · <span class="safe">${t.safe}</span>` : night ? ` · <span class="night">${t.outside}</span>` : ''}`;
-    { const yaw = this.camYaw, deg = Math.round(((-yaw * 180 / Math.PI) % 360 + 360) % 360), card = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]; let txt = `${card} ${deg}`; if (this.underground) txt += ' / in the caves'; else { const vx = -this.player.x, vz = -this.player.z, rel = Math.atan2(vx, -vz) + yaw; const arrow = ['^', '/>', '>', '\\>', 'v', '<\\', '<', '</'][((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8]; txt += ` / Town ${arrow} ${Math.round(Math.hypot(vx, vz))} m`; } if (this.heat > 0) txt += ' / WANTED ' + '*'.repeat(Math.ceil(this.heat)); if (this.weather.type !== 'clear') txt += ' / ' + this.weather.type; this.ui.hud.querySelector('#compass').textContent = txt; }
+    { const yaw = this.camYaw, deg = Math.round(((-yaw * 180 / Math.PI) % 360 + 360) % 360), card = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]; let txt = `${card} ${deg}`; if (this.underground) txt += ' / in the caves'; else { const vx = -this.player.x, vz = -this.player.z, rel = Math.atan2(vx, -vz) + yaw; const arrow = ['^', '/>', '>', '\\>', 'v', '<\\', '<', '</'][((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8]; txt += ` / Town ${arrow} ${Math.round(Math.hypot(vx, vz))} m`; } { const nt = this.world.places[this.navTarget]; if (nt && !this.underground) { const vx = nt.at[0] - this.player.x, vz = nt.at[1] - this.player.z, rel = Math.atan2(vx, -vz) + this.camYaw, arrow = ['^', '/>', '>', '\\>', 'v', '<\\', '<', '</'][((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8]; txt += ` / ${nt.name.en} ${arrow} ${Math.round(Math.hypot(vx, vz))} m`; } } if (this.heat > 0) txt += ' / WANTED ' + '*'.repeat(Math.ceil(this.heat)); if (this.weather.type !== 'clear') txt += ' / ' + this.weather.type; this.ui.hud.querySelector('#compass').textContent = txt; }
     this.ui.hud.querySelector('#stats').innerHTML = `${t.hp} ${Math.round(this.player.hp)}% · ${t.fuel} ${Math.round(this.car.fuel * 100)}%${this.weapon && this.weapon !== 'fists' ? ' · ' + this.weapon + ' ' + this.ammos[this.weapon] : ''}<br>${this.items.map(i => (i === 'Talisman' && this.carried ? 'Talisman ' + Math.round(this.carried.hp) + '%' : i)).join(' · ')}`;
     this.ui.prompt.textContent = this.talking || this.dead ? '' : this.interact ? this.interact.label : ''; this.ui.gm.textContent = this.dir.online === null ? '' : this.dir.online ? t.gmOnline : t.gmOffline;
     // plates

@@ -15,6 +15,8 @@ PREMISE: ${pack.premise.en}
 HARD-MODE RULES: the world follows its own consistent rules; characters have their own interests, may lie or refuse; time passes; mistakes have consequences; the player can really lose. The hidden puzzle is FIXED: never change it because the player guesses; reveal it only through discoverable clues and consistent behaviour, never by simply telling. Do not give the player their way just because they ask. NPCs only know what they could plausibly know.
 NIGHT RULES: ${pack.rules.night}
 
+RESIDENTS ARE VETERANS: ${pack.veteranKnowledge}
+
 HIDDEN TRUTH (never state it outright):
 ${pack.hiddenTruth}
 

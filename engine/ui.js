@@ -13,7 +13,7 @@ export const STR = {
   },
   en: {
     title: 'FROM', sub: 'A 3D role-playing game in the world of the series. A game master agent steers the game based on what you do.',
-    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · Y shout · H quick shout · click or V attack · K kick · 1/2/3 fists/pistol/rifle · G / right mouse shoot · B bandages · F use/take/talk · hold R strengthen talisman · X put talisman down · Z sleep · L torch · Enter: type what you do · Esc back · Tab: journal · M map · I inventory · C sneak',
+    start: 'New game', cont: 'Continue', controls: 'WASD walk/drive · mouse look (click the game) · Y shout · H quick shout · click or V attack · K kick · 1/2/3 fists/pistol/rifle · G / right mouse shoot · B bandages · F use/take/talk · hold R strengthen talisman · X put talisman down · Z sleep · L torch · Enter: type what you do · Esc back · Tab: journal · M map · N navigate · I inventory · C sneak',
     day: 'Day', sunsetIn: 'Sunset in', night: 'NIGHT', min: 'min', items: 'Items', fuel: 'Fuel', hp: 'Health',
     talkTo: 'Talk to', enterCar: 'Get in the car', exitCar: 'Get out', pray: 'Hold: strengthen talisman', sleep: 'Sleep (Z)', placeholder: 'What do you do? (Enter to send, Esc back)', talkPh: 'Say or ask something... (Esc = back to the game)',
     dead: 'You are dead.', deadShot: 'You were shot.', deadBeat: 'You were beaten to death.', carry: 'Talisman', deadWhy: 'The creatures found you. Outside, in the dark, nobody is safe.', retry: 'Retry from the last morning', gmOnline: 'Game master: online', gmOffline: 'Game master: offline (local rules)',

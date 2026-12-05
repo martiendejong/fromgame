@@ -16,6 +16,11 @@ export function createWorld(pack) {
     { id: 'east', pts: smoothPath([ms.to, [220, 8], [330, -6], [440, 12], [520, 0]], 5), w: 6, col: 0x544a3d, exit: true },
     { id: 'west', pts: smoothPath([ms.from, [-220, -10], [-330, 8], [-440, -12], [-520, 0]], 5), w: 6, col: 0x544a3d, exit: true },
     { id: 'south', pts: smoothPath([cs.to, [8, 190], [-10, 300], [12, 420], [0, 520]], 5), w: 6, col: 0x544a3d, exit: true },
+    // dirt tracks to the places everybody knows: Colony House on its hill, the lighthouse, the radio tower, the bottle tree
+    { id: 'colony', pts: smoothPath([[62, 0], [90, -40], [112, -82], [128, -112], [140, -124]], 5), w: 4.6, col: 0x5a4d3a },
+    { id: 'lighthouse', pts: smoothPath([[-104, 4], [-170, 60], [-225, 120], [-250, 158]], 5), w: 4.4, col: 0x5a4d3a },
+    { id: 'radio', pts: smoothPath([[104, 4], [150, 50], [190, 105], [204, 140]], 5), w: 4.4, col: 0x5a4d3a },
+    { id: 'bottles', pts: smoothPath([[-70, 12], [-98, 50], [-114, 84]], 5), w: 3.6, col: 0x574a38 },
   ];
   // ---------- height ----------
   const colony = pack.places.find(p => p.id === 'colony'), radio = pack.places.find(p => p.id === 'radiotower'), lake = pack.lake;

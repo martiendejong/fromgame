@@ -10,7 +10,7 @@ import { POOLS, SCENARIOS, EVENTS, CAPACITY } from '../worlds/from/events.js';
 export const OP_FIELDS = {
   narrate: ['text'], say: ['who', 'text'], radio: ['text'], voice: ['text'], flag: ['key', 'value'], rel: ['who', 'trust', 'fear', 'trustAll'], relNpc: ['a', 'b', 'delta'], mood: ['who', 'mood'],
   kill: ['who'], knock: ['place', 'who', 'text'], crack: ['place', 'amount'], blackout: ['seconds'], apparition: ['kind', 'place'], creature: ['count', 'near', 'place'], openDoor: ['place'],
-  item: ['name'], objective: ['text'], tension: ['delta'], revealPoi: ['kind', 'place'], schedule: ['event', 'afterMin'], spawnStranger: ['where', 'walkTo', 'count'], moveRoadPeople: ['place'], killRoadPeople: [],
+  item: ['name'], objective: ['text'], tension: ['delta'], revealPoi: ['kind', 'place'], schedule: ['event', 'afterMin'], spawnStranger: ['where', 'walkTo', 'count', 'local'], moveRoadPeople: ['place'], killRoadPeople: [],
   sleepwalk: ['who'], stayOutside: ['who'], burnHouse: ['place'], moveNpcNearPlayer: ['who'],
 };
 const PHASES = ['morning', 'day', 'dusk', 'night', 'roam', 'arrival', 'sched', 'tunnel'];
@@ -21,7 +21,7 @@ export class Story {
   constructor(game) { this.g = game; this.reset(1); }
   reset(seed) {
     this.seed = seed >>> 0; this.n = 0; this.rand = rng(this.seed); this.cast = []; this.fired = {}; this.lastFired = {}; this.timers = []; this.library = []; this.relN = {}; this.shelter = {}; this.scenario = null; this.people = []; this.follow = true;
-    this.trust0 = {}; this.names = new Set(); this.recent = []; this.lastNightAt = -1e9; this.phaseDone = {}; this.gmNew = 0; this.threads = [];
+    this.trust0 = {}; this.locals = []; this.names = new Set(); this.recent = []; this.lastNightAt = -1e9; this.phaseDone = {}; this.gmNew = 0; this.threads = [];
   }
   r() { return this.rand(); }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
@@ -32,6 +32,13 @@ export class Story {
   alive() { return this.g.npcs.filter(n => n.alive); }
 
   // ---------------------------------------------------------------- characters
+  // a long-time resident (veteran): lives in a house, knows the rules, has a routine
+  genLocal() {
+    const e = this.genNpc({ adult: true }), P = POOLS; e.stranger = false; e.veteran = true; e.spawn = 'local'; e.role = this.pick(P.localRoles); const homes = Object.values(this.g.world.places).filter(p => p.size && p.kind === 'house' && !/^cabin$/.test(p.id)); const h = homes.length ? this.pick(homes) : null; e.home = h ? h.id : 'diner';
+    const day = this.pick([[[e.home, 480], ['diner', 720], [e.home, 800]], [[e.home, 480], ['patrol', 600], ['diner', 740], [e.home, 860]], [['church', 540], ['diner', 720], [e.home, 840]]]); e.day = day;
+    e.traits = this.pick(P.traits) + '. A long-time resident, a veteran of the nights. Secret: ' + e.secret + '.'; e.intro = `${e.name}. ${e.role}. I have been here a long time. You are new; I can tell by how you look at the trees.`; return e;
+  }
+  populateLocals(n) { const out = []; for (let i = 0; i < n; i++) out.push(this.genLocal()); return out; }
   genNpc(o = {}) {
     const P = POOLS; let name; for (let i = 0; i < 20; i++) { name = this.pick(P.names); if (!this.names.has(name) && !this.g.pack.cast.some(c => c.name.startsWith(name))) break; } this.names.add(name);
     const kid = !!o.kid, role = kid ? 'child' : this.pick(P.roles), trait = kid ? 'child, scared, curious, asks too many questions' : this.pick(P.traits), secret = this.pick(P.secrets), look = this.pick(P.looks), hair = this.pick(P.hair);
@@ -41,9 +48,11 @@ export class Story {
   }
   startRun(seed, forceId) {
     this.reset(seed || ((Math.random() * 2 ** 31) | 0)); const sc = (forceId && SCENARIOS.find(s => s.id === forceId)) || this.wpick(SCENARIOS, s => s.weight); this.scenario = sc; this.follow = this.r() < sc.follow; const g = this.g;
-    this.people = sc.people.map(p => ({ ref: p.ref, entry: p.named ? this.castEntry(p.named) : this.genNpc(p.gen || {}) }));
+    this.people = sc.people.map(p => ({ ref: p.ref, entry: p.named ? this.castEntry(p.named) : p.gen && p.gen.local ? this.genLocal() : this.genNpc(p.gen || {}) }));
+    this.locals = this.populateLocals(2 + Math.floor(this.r() * 4));
     for (const p of this.people) { if (p.entry.id === 'thomas') { p.entry.traits = p.entry.traits; } }
     g.flags['scenario:' + sc.id] = true; if (sc.crate) g.flags.crate_sealed = true; if (this.people.some(p => p.entry.stranger)) g.flags.has_stranger = true;
+    for (const l of this.locals) l.spawn = this.people.some(p => p.entry === l) ? 'story' : 'local';
     this.initRelations(); this.note('opening', sc.id + ': ' + this.people.map(p => p.entry.name).join(', '));
   }
   initRelations() { const base = { boyd: -1, kenny: -1, donna: -1, jade: 1, tabitha: 1, victor: 0, sara: 0, thomas: 0 }; this.trust0 = base; }
@@ -138,7 +147,7 @@ export class Story {
   spawnStrangers(o) {
     const g = this.g, n = clampN(o.count, 1, 3), P = g.player; g.flags.has_stranger = true;
     for (let i = 0; i < n; i++) {
-      const e = this.genNpc({ adult: true }); let x, z; if (o.where === 'player' || o.where === 'forest') { const a = this.r() * 6.283; x = P.x + Math.cos(a) * 22; z = P.z + Math.sin(a) * 22; } else { g.pathAt(0); const s = g.pathAt(g.cum[g.cum.length - 1] - 230 - i * 4); x = s[0]; z = s[1]; }
+      const e = o.local ? this.genLocal() : this.genNpc({ adult: true }); let x, z; if (o.where === 'player' || o.where === 'forest') { const a = this.r() * 6.283; x = P.x + Math.cos(a) * 22; z = P.z + Math.sin(a) * 22; } else { g.pathAt(0); const s = g.pathAt(g.cum[g.cum.length - 1] - 230 - i * 4); x = s[0]; z = s[1]; }
       const npc = g.makeNpc(e, x, z); this.initNpc(npc); npc.inScenario = false; npc.x = x; npc.z = z; npc.wp = []; const to = o.walkTo === 'player' ? [P.x, P.z] : (g.world.places[o.walkTo] || g.world.places.diner).doorOut; npc.override = o.walkTo === 'player' ? { pos: to, until: g.clock.abs + 30 } : { place: o.walkTo || 'diner', until: this.nextSunriseAbs() + 1440 * 5 }; npc.destKey = null; g.placeNpc(npc);
       this.note('arrival', e.name + ' (' + e.role + ')');
     }

@@ -180,3 +180,11 @@ export function makeGrave() { const g = new THREE.Group(), b = new Builder(), w 
 export function makeRuin() { const g = new THREE.Group(), b = new Builder(), st = col(0x6a675f), r = rng(21); for (const [x, z, w, d, h] of [[-4, 0, 0.7, 12, 4.2], [4, 0, 0.7, 12, 3.1], [0, 6, 9, 0.7, 2.2], [0, -6, 4, 0.7, 5.5]]) b.box(w, h, d, x, h / 2, z, st); for (let i = 0; i < 14; i++) b.box(0.6 + r(), 0.4 + r() * 0.5, 0.6 + r(), (r() - 0.5) * 8, 0.25, (r() - 0.5) * 11, col(0x5a574f), 0, r() * 3, 0); b.box(0.5, 2.2, 0.3, 0, 1.1, -6.2, col(0x4a3a2a)); b.box(1.6, 0.3, 0.3, 0, 1.7, -6.2, col(0x4a3a2a)); g.add(b.mesh()); return g; }
 export function makeRV() { const g = new THREE.Group(), b = new Builder(); b.box(2.5, 2.7, 7.6, 0, 1.9, 0, col(0xd8d4c4)); b.box(2.5, 1.6, 1.8, 0, 1.3, -4.4, col(0xc8c4b4)); b.box(2.55, 0.5, 7.7, 0, 0.9, 0, col(0x4a5a7a)); b.box(0.1, 0.9, 1.2, 1.28, 2.1, 1.0, col(0x1a2230)); b.box(0.1, 0.9, 1.2, -1.28, 2.1, 1.0, col(0x1a2230)); g.add(b.mesh()); for (const [x, z] of [[-1.2, -2.2], [1.2, -2.2], [-1.2, 2.4], [1.2, 2.4]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x151515 })); w.position.set(x, 0.5, z); g.add(w); } return g; }
 export function makeWaterTower() { const g = new THREE.Group(), b = new Builder(), st = col(0x7a7a76); for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) b.cyl(0.15, 0.2, 14, 5, x, 7, z, st, z * 0.01, 0, -x * 0.01); b.cyl(4, 4, 5, 12, 0, 16.5, 0, col(0x8a8a82)); b.cone(4.3, 2, 12, 0, 20, 0, col(0x55554f)); g.add(b.mesh()); return g; }
+
+export function makePickup(color = 0x3a5a3a) {
+  const g = new THREE.Group(), b = new Builder(), body = col(color), dark = col(0x14181c);
+  b.box(2.0, 0.9, 5.0, 0, 0.9, 0.3, body); b.box(1.9, 0.9, 1.7, 0, 1.75, -1.2, body); b.box(1.7, 0.6, 1.5, 0, 1.8, -1.25, dark); b.box(1.9, 0.5, 2.3, 0, 1.2, 1.5, col(0x2a3a2a)); b.box(0.3, 0.3, 0.05, -0.9, 1.3, -2.25, col(0xd8c060));
+  g.add(b.mesh()); const wheels = [];
+  for (const [x, z] of [[-0.95, -1.6], [0.95, -1.6], [-0.95, 1.8], [0.95, 1.8]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x161616 })); w.position.set(x, 0.42, z); g.add(w); wheels.push(w); }
+  g.userData.wheels = wheels; return g;
+}

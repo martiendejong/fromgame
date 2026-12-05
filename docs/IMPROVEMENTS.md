@@ -94,3 +94,12 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 79. TODO World events (storm, outbreak, fire spread, power loss)
 80. TODO Replay seeds and shareable runs
 81-100. TODO (see JengoWork board): animation polish (gun, melee, death), better models, interiors, more music and ambience, stealth takedowns, creature variants (children, alphas), item durability, talisman crafting recipes, NPC skills, colony building, siege events, rescue missions, cave exploration events, dialogue topics learned, photo clues, evidence board, secret doors, achievements, tutorial and onboarding, mod hooks for new world packs.
+
+## Added after playtest feedback
+- DONE Residents are veterans: they do NOT shoot at creatures (bullets do nothing; guns are for people), keep quiet watch from windows, are hard to lure with mimicked voices, give rules and facts, and treat newcomers as ignorant (GM prompt + offline facts)
+- DONE Guns barely hurt creatures (a flinch); fists and kicks still do
+- DONE Talismans start at 72-99 health, not 100
+- DONE 20 openings: Thomas alone/with spouse/with a child, Boyd on patrol, Boyd and Kenny, Kenny alone, Boyd bringing Thomas, Jade and Tabitha out of the woods, Victor at the tree, Donna's wood crew, townsfolk in a pickup, a local leading a visitor, a visiting family, strangers in a car, a hitchhiker, a convoy, nobody
+- DONE Generated townsfolk (2-5 veterans with roles, homes, routines) live in town from the start
+- DONE New visitors and returning townsfolk arrive on later days
+- DONE Known landmarks are on your map from the start (you know the series), dirt tracks to Colony House, lighthouse, radio tower and bottle tree, N cycles a navigation target with a compass arrow
