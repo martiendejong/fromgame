@@ -13,8 +13,8 @@ export const OP_FIELDS = {
   item: ['name'], objective: ['text'], tension: ['delta'], revealPoi: ['kind', 'place'], schedule: ['event', 'afterMin'], spawnStranger: ['where', 'walkTo', 'count'], moveRoadPeople: ['place'], killRoadPeople: [],
   sleepwalk: ['who'], stayOutside: ['who'], burnHouse: ['place'], moveNpcNearPlayer: ['who'],
 };
-const PHASES = ['morning', 'day', 'dusk', 'night', 'roam', 'arrival', 'sched'];
-const REQ_KEYS = ['minDay', 'maxDay', 'minMin', 'maxMin', 'flags', 'alive', 'dead', 'minAlive', 'rel', 'favorMin', 'tensionMin', 'tensionMax', 'hasItem', 'playerPlace', 'chance', 'aliveRef'];
+const PHASES = ['morning', 'day', 'dusk', 'night', 'roam', 'arrival', 'sched', 'tunnel'];
+const REQ_KEYS = ['minDay', 'maxDay', 'minMin', 'maxMin', 'flags', 'alive', 'dead', 'minAlive', 'rel', 'favorMin', 'tensionMin', 'tensionMax', 'hasItem', 'playerPlace', 'chance', 'aliveRef', 'room'];
 const clampN = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
 
 export class Story {
@@ -67,7 +67,7 @@ export class Story {
     for (const f of req.flags || []) { if (f[0] === '!' ? g.flags[f.slice(1)] : !g.flags[f]) return false; }
     for (const id of req.alive || []) { const n = this.npc(id); if (!n || !n.alive) return false; } for (const id of req.dead || []) { const n = this.npc(id); if (n && n.alive) return false; }
     for (const ref of req.aliveRef || []) { const p = this.people.find(p => p.ref === ref); const n = p && this.npc(p.entry.id); if (!n || !n.alive) return false; }
-    if (req.minAlive && this.alive().length < req.minAlive) return false; if (req.favorMin && g.favor < req.favorMin) return false;
+    if (req.room && g.tunnelRoom !== req.room) return false; if (req.minAlive && this.alive().length < req.minAlive) return false; if (req.favorMin && g.favor < req.favorMin) return false;
     if (req.tensionMin !== undefined && g.tension < req.tensionMin) return false; if (req.tensionMax !== undefined && g.tension > req.tensionMax) return false; if (req.hasItem && !g.items.includes(req.hasItem)) return false;
     for (const r of req.rel || []) { const n = slots[r.who] ? slots[r.who].npc : this.npc(r.who); if (!n) return false; const v = n[r.key || 'trust'] || 0; if (r.op === '>=' ? v < r.val : r.op === '<=' ? v > r.val : r.op === '>' ? v <= r.val : v >= r.val) return false; }
     if (req.playerPlace) { const pl = this.playerPlace(); const k = pl ? (pl.protected ? 'safe' : 'inside') : 'outside'; if (req.playerPlace !== k && !(req.playerPlace === 'inside' && k === 'safe')) return false; }
@@ -194,6 +194,8 @@ export class Story {
     if (m === c.sunset - 70) once('shelter', () => { this.planShelter(); this.runPhase('dusk', this.r() < 0.7 ? 1 : 0); });
     if (night && ((m + 1440 - c.sunset) % 75 === 20) && abs - this.lastNightAt > 40) { if (this.r() < 0.55 + tension * 0.3) { this.lastNightAt = abs; this.runPhase('night', 1 + (tension > 0.6 && this.r() < 0.5 ? 1 : 0)); } }
   }
+  // first time in each cave room of this run: maybe something happens there
+  onTunnelRoom(room) { this.seenRooms = this.seenRooms || new Set(); if (this.seenRooms.has(room.id)) return; this.seenRooms.add(room.id); if (this.r() < 0.8) this.runPhase('tunnel', 1); }
   // forest encounters: called by the game every few seconds while the player is far from town
   onRoam() { if (this.g.clock.day < 1 || this.r() > 0.35) return; this.runPhase('roam', 1); }
 

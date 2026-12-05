@@ -95,4 +95,17 @@ export const EVENTS = [
   { id: 'roam_creature_hunt', phase: 'roam', weight: 1.6, req: { tensionMin: 0.3 }, fx: [{ op: 'creature', count: 2, near: 'player' }, { op: 'voice', text: 'We can see you.' }] },
 ];
 
+// ===== the caves under the town (phase 'tunnel': fired the first time you enter a room) =====
+EVENTS.push(
+  { id: 'tun_entry_whisper', phase: 'tunnel', weight: 3, req: { room: 'entry' }, once: true, fx: [{ op: 'voice', text: 'You came back. You always come back.' }, { op: 'flag', key: 'tunnel_whispered' }, { op: 'tension', delta: 0.1 }] },
+  { id: 'tun_nest', phase: 'tunnel', weight: 4, req: { room: 'nest' }, once: true, fx: [{ op: 'narrate', text: 'Dozens of pale shapes lie curled on rock beds, perfectly still, smiling in their sleep. They breathe in unison.' }, { op: 'flag', key: 'saw_nest' }, { op: 'tension', delta: 0.2 }] },
+  { id: 'tun_altars', phase: 'tunnel', weight: 4, req: { room: 'altar' }, once: true, fx: [{ op: 'narrate', text: 'The carvings on the altar stones are the same as on the talismans. The bench in the middle has fresh shavings on it. Someone has been working here, recently.' }, { op: 'flag', key: 'learned_symbols' }, { op: 'revealPoi', kind: 'random' }] },
+  { id: 'tun_cache_diary', phase: 'tunnel', weight: 4, req: { room: 'cache' }, once: true, fx: [{ op: 'narrate', text: 'A waterlogged diary lies on top of the crates. The last legible line reads: they do not leave through the town. They leave through the earth.' }, { op: 'item', name: 'Waterlogged diary' }, { op: 'flag', key: 'diary_found' }] },
+  { id: 'tun_bones', phase: 'tunnel', weight: 4, req: { room: 'bones' }, once: true, fx: [{ op: 'narrate', text: 'Skeletons in hiking gear, backpacks still on. Whatever killed them did not take their things. One has a compass in its hand, pointing at the bunker.' }, { op: 'item', name: "Dead hunter's compass" }, { op: 'flag', key: 'compass_found' }] },
+  { id: 'tun_lake', phase: 'tunnel', weight: 4, req: { room: 'lake' }, once: true, fx: [{ op: 'narrate', text: 'A pale boy in white stands on the far shore of the black water. When you blink he is on your side, a few metres away, and he is not smiling any more.' }, { op: 'apparition', kind: 'girl' }, { op: 'flag', key: 'boy_in_white_seen' }] },
+  { id: 'tun_bunker', phase: 'tunnel', weight: 4, req: { room: 'bunker' }, once: true, fx: [{ op: 'radio', text: 'ACCESS WINDOW: 120 SECONDS. AUTHORIZATION REQUIRED: 2 OF 3.' }, { op: 'flag', key: 'clue_bunker' }, { op: 'tension', delta: 0.15 }] },
+  { id: 'tun_ruin_cellar', phase: 'tunnel', weight: 4, req: { room: 'ruin' }, once: true, fx: [{ op: 'narrate', text: 'The cellar beneath the ruined church is dry and warm. On the wall someone has scratched a year: 1864, and below it eight musical notes.' }, { op: 'flag', key: 'clue_1864' }, { op: 'flag', key: 'heard_melody' }] },
+  { id: 'tun_jade_sensor', phase: 'tunnel', weight: 2, req: { room: 'junction', alive: ['jade'] }, once: true, fx: [{ op: 'narrate', text: 'A small sensor with a note taped to it: "J.H. - measuring how long they sleep. Do not touch. Do not wake them."' }, { op: 'item', name: "Jade's sensor" }, { op: 'rel', who: 'jade', trust: 1 }] },
+  { id: 'tun_dead_voice', phase: 'tunnel', weight: 2, req: { room: 'junction', flags: ['violence'] }, once: true, fx: [{ op: 'voice', text: 'You are not the first to bring the dead down here. You will not be the last.' }, { op: 'tension', delta: 0.2 }] },
+);
 export const ARRIVAL_CHANCE = 0.55;

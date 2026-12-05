@@ -14,7 +14,7 @@ export class Director {
     const g = this.g, p = g.player, pl = g.world.placeAt(p.x, p.z), near = g.npcs.filter(n => n.alive && Math.hypot(n.x - p.x, n.z - p.z) < 25).map(n => n.id);
     return {
       time: { day: g.clock.day, min: Math.round(g.clock.min), text: fmtTime(g.clock.min), sunset: g.pack.clock.sunset, sunrise: g.pack.clock.sunrise, night: g.isNight() },
-      player: { where: pl ? pl.id : g.world.roadDist(p.x, p.z) < 3 ? 'road' : 'outside', pos: [Math.round(p.x), Math.round(p.z)], inCar: g.inCar, hp: Math.round(p.hp), inside_protected: !!(pl && pl.protected), items: g.items.slice(0, 20) },
+      player: { where: g.underground ? 'tunnels:' + ((g.world.tunnels.roomAt(p.x, p.z) || {}).name || 'tunnel') : pl ? pl.id : g.world.roadDist(p.x, p.z) < 3 ? 'road' : 'outside', pos: [Math.round(p.x), Math.round(p.z)], inCar: g.inCar, hp: Math.round(p.hp), inside_protected: !!(pl && pl.protected), items: g.items.slice(0, 20) },
       tension: Math.round(g.tension * 100) / 100, creatureFavor: Math.round(g.favor * 10) / 10, creatures: g.creatures.length, nearNpcs: near, flags: g.flags,
       story: g.story.summary(), cast_extra: g.story.castExtra(),
       npcs: g.npcs.map(n => ({ trust: Math.round((n.trust || 0) * 10) / 10, name: n.name, id: n.id, alive: n.alive, at: (g.world.placeAt(n.x, n.z) || {}).id || 'outside', mood: n.hostile ? (n.afraid ? 'afraid' : 'hostile') : n.mood, saw: (n.saw || []).slice(-4) })),

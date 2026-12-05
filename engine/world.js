@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, fbm, hash2, polyDist, smoothPath, rng } from './util.js';
 import * as M from './models.js';
+import { buildTunnels } from './tunnels.js';
 
 const CELL = 16;
 export function createWorld(pack) {
@@ -25,6 +26,7 @@ export function createWorld(pack) {
     return 1 - Math.max(arrival, east, west, south);
   };
   function heightAt(x, z) {
+    if (x > 39000) return 0; // the caves under the town: flat floor
     const d = Math.hypot(x, z);
     let h = (fbm(x / 190, z / 190, 3) - 0.5) * 6 + (fbm(x / 46, z / 46, 8, 3) - 0.5) * 0.9;
     h += (fbm(x / 900, z / 900, 31) - 0.5) * 14 * smoothstep(300, 1500, d);                       // long rolling hills grow with distance
@@ -261,6 +263,7 @@ export function createWorld(pack) {
   };
   W.nearPois = (x, z, r) => { const out = []; for (const ch of chunks.values()) for (const p of ch.pois) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p); return out; };
   W.allPois = () => { const out = []; for (const ch of chunks.values()) out.push(...ch.pois); return out; };
+  W.tunnels = buildTunnels(W, pack);
   // place name lookup
   W.placeAt = (x, z) => { for (const id in W.places) { const p = W.places[id]; if (p.size && p.inside(x, z)) return p; } return null; };
   W.nearestPlace = (x, z, filter) => { let best = null, bd = 1e9; for (const id in W.places) { const p = W.places[id]; if (filter && !filter(p)) continue; const d = Math.hypot(x - p.at[0], z - p.at[1]); if (d < bd) { bd = d; best = p; } } return best; };

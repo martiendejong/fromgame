@@ -27,6 +27,10 @@ try:
         if 'top' in which: run(page, 'top', 'index.html?auto=1&at=town&t=1000', js='const g=window.__game; g.camPitch=1.2; g.camDist=95; g.camAuto=1e9;', wait=3500)
         if 'house' in which:
             run(page, 'house', 'index.html?auto=1&at=town&t=1090', js="const g=window.__game, sh=g.world.places[window.__pid||'sheriff']; g.inCar=false; g.camAuto=1e9; g.camYaw=sh.a; g.camPitch=0.18; g.camDist=7; g.player.x=sh.doorOut[0]+Math.sin(sh.a)*1.5; g.player.z=sh.doorOut[1]+Math.cos(sh.a)*1.5; g.player.a=sh.a+Math.PI; sh.door.target=1;", wait=3500)
+        if 'cave' in which:
+            run(page, 'cave1', 'index.html?auto=1&at=town&t=700&scenario=empty_road', js="const g=window.__game; g.npcs.forEach(n=>n.override={pos:[n.x,n.z],until:1e9}); g.enterTunnels('cave', true); g.player.x += 9; g.camYaw = 1.0; g.camAuto=1e9;", wait=3500)
+            page.evaluate("() => { const g = window.__game, n = g.world.tunnels.nodes.nest; g.player.x = n[0] - 15; g.player.z = n[1] + 2; g.player.a = -Math.PI / 2; g.camYaw = Math.PI / 2; g.camPitch = 0.28; g.camDist = 4.5; }"); page.wait_for_timeout(2500); page.screenshot(path=os.path.join(OUT, 'cave2.png'))
+            page.evaluate("() => { const g = window.__game, n = g.world.tunnels.nodes.altar; g.player.x = n[0] - 8; g.player.z = n[1]; g.player.a = -Math.PI / 2; g.camYaw = Math.PI / 2; }"); page.wait_for_timeout(2500); page.screenshot(path=os.path.join(OUT, 'cave3.png'))
         b.close()
 finally:
     srv.terminate()
