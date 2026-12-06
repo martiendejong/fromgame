@@ -408,7 +408,7 @@ export class Game {
     }
     return out;
   }
-  npcExposed(n) { const pl = this.world.placeAt(n.x, n.z); return !pl || !pl.barrier || pl.barrier.off; }
+  npcExposed(n, c) { const pl = this.world.placeAt(n.x, n.z); return !pl || !pl.barrier || pl.barrier.off || !!(c && pl.inside && pl.inside(c.x, c.z)); }
   nearestCreature(x, z, maxD = 1e9) { let b = null, bd = maxD; for (const c of this.creatures) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; b = c; } } return b; }
   // ---- creature AI: they see (cone of sight, line of sight, light, sneaking), hear (noise), remember, investigate, surround, lure, test talismans,
   // retreat at dawn into the caves and sleep there. States: sleep, hunt, investigate, search, watch, retreat, flee.
@@ -436,7 +436,7 @@ export class Game {
     if (c.down > 0) { c.down -= dt; c.h.group.rotation.x = -1.5 * (c.down > 0.5 ? 1 : Math.max(0, c.down) / 0.5); c.h.group.position.y = W.heightAt(c.x, c.z) + 0.2; if (c.down <= 0) { c.hp = 25; c.h.group.rotation.x = 0; c.angered = c.angered; } return; }
     if (c.sleeping) { const d0 = Math.hypot(P.x - c.x, P.z - c.z), loud = this.underground && d0 < 5 && (P.speed > 3.4 || (this.torchOn && d0 < 2.6)); c.hp = Math.min(40, c.hp + 1.5 * dt); if (c.alertT > 0 || c.stun > 0 || c.angered || loud) this.wakeCreature(c); else { c.state = 'sleep'; c.h.group.rotation.x = -1.5; c.h.group.rotation.y = c.a; c.h.group.position.set(c.x, 0.15, c.z); c.h.pose(c.t, 0, 0); return; } }
     if (c === this.talking || c.calm > 0 || c.stun > 0) { if (c !== this.talking) { if (c.calm > 0) c.calm -= dt; if (c.stun > 0) c.stun -= dt; } c.a += angDiff(c.a, Math.atan2(-(P.x - c.x), -(P.z - c.z))) * Math.min(1, dt * 5); c.h.pose(c.t, 0, c.stun > 0 ? Math.sin(c.t * 30) : Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a; return; }
-    const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected && pIn.barrier && !pIn.barrier.off, pExposed = !pSafe && P.hp > 0, pleased = !c.angered && (this.favor >= 2 || (this.favor >= 1 && c.rnd < 0.6));
+    const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected && pIn.barrier && !pIn.barrier.off && !(pIn.inside && pIn.inside(c.x, c.z)), pExposed = !pSafe && P.hp > 0, pleased = !c.angered && (this.favor >= 2 || (this.favor >= 1 && c.rnd < 0.6));
     const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, dP = Math.hypot(px - c.x, pz - c.z);
     // ---- decide (a few times per second)
     if (c.think <= 0) {
@@ -446,7 +446,7 @@ export class Game {
       else {
         c.exitId = null; let seen = false;
         if (pExposed && !pleased && dP < rEff && (dP < 7 || this.clearShot(c.x, c.z, px, pz))) { c.tgt = [px, pz, 'player']; c.last = [px, pz, this.time]; seen = true; c.state = 'hunt'; }
-        if (!seen) for (const n of this.npcs) if (n.alive && this.npcExposed(n) && Math.hypot(n.x - c.x, n.z - c.z) < R * 0.8 && this.clearShot(c.x, c.z, n.x, n.z)) { c.tgt = [n.x, n.z, n]; c.state = 'hunt'; seen = true; break; }
+        if (!seen) for (const n of this.npcs) if (n.alive && this.npcExposed(n, c) && Math.hypot(n.x - c.x, n.z - c.z) < R * 0.8 && this.clearShot(c.x, c.z, n.x, n.z)) { c.tgt = [n.x, n.z, n]; c.state = 'hunt'; seen = true; break; }
         if (!seen && c.alertT > 0 && c.alertPos) { c.tgt = [c.alertPos[0], c.alertPos[1], 'alert']; c.state = 'investigate'; seen = true; }
         if (!seen && c.last && this.time - c.last[2] < 8 && pExposed && !pleased) { c.tgt = [c.last[0], c.last[1], 'memory']; c.state = 'search'; seen = true; if (Math.hypot(c.last[0] - c.x, c.last[1] - c.z) < 2) c.last = null; }
         if (!seen && pleased && pExposed) { c.tgt = [px, pz, 'friend']; c.state = 'friend'; seen = true; }
@@ -481,11 +481,11 @@ export class Game {
       if (pleased) { if (!c.said4 && dd < 9 && P.hp > 0) { c.said4 = true; c.say = 5; this.npcSpeak(c, L.pleased[Math.floor(Math.random() * L.pleased.length)]); } }
       else if (pExposed && !c.greeted && dd < 7) { c.greeted = true; c.say = 5; this.npcSpeak(c, this.inCar ? L.demand[0] : L.greet[Math.floor(Math.random() * L.greet.length)]); }
       else if (!pExposed && !c.greetIn && dd < 8 && P.hp > 0) { c.greetIn = true; c.say = 5; this.npcSpeak(c, L.creature[Math.floor(Math.random() * L.creature.length)]); }
-      if (pleased) { /* friendly to you */ } else if (pExposed && !this.inCar && !(P.level > 0) && dd < this.pack.rules.creature.killRadius * 1.15 && !(c.claw > 0) && !this.wallBetween(c.x, c.z, px, pz)) { c.claw = 0.9; c.swing = 0.3; this.hurtPlayer(45, c, 'creature'); }
+      if (pleased) { /* friendly to you */ } else if (pExposed && !this.inCar && (!(P.level > 0) || (pIn && pIn.inside && pIn.inside(c.x, c.z))) && dd < this.pack.rules.creature.killRadius * 1.15 && !(c.claw > 0) && !this.wallBetween(c.x, c.z, px, pz)) { c.claw = 0.9; c.swing = 0.3; this.hurtPlayer(45, c, 'creature'); }
       else if (pExposed && this.inCar && !pleased) {
         if (dd < 4.5 && Math.abs(this.car.v) < 4) { c.demand = (c.demand || 0) + dt; if (c.demand > 4 && !c.said2) { c.said2 = true; c.say = 5; this.npcSpeak(c, L.demand[1]); } if (c.demand > 7 && !c.said3) { c.said3 = true; c.say = 5; this.npcSpeak(c, L.demand[2]); }
           if (c.demand > 9.5 && !(c.claw > 0)) { c.claw = 1.1; c.swing = 0.3; this.hurtPlayer(30, c, 'creature'); } } else { c.demand = 0; c.said2 = c.said3 = false; } }
-      for (const n of this.npcs) if (n.alive && this.npcExposed(n) && Math.hypot(n.x - c.x, n.z - c.z) < 1.3 && !(c.claw > 0)) { c.claw = 0.9; c.swing = 0.3; n.hp -= 45; this.audio.thump(0.4, 80); this.dir.note('combat', `a creature clawed ${n.id}`); if (n.hp <= 0) this.killNpc(n, false); else if (!(n.say > 0)) this.npcSpeak(n, L.scared); } }
+      for (const n of this.npcs) if (n.alive && this.npcExposed(n, c) && Math.hypot(n.x - c.x, n.z - c.z) < 1.3 && !(c.claw > 0)) { c.claw = 0.9; c.swing = 0.3; n.hp -= 45; this.audio.thump(0.4, 80); this.dir.note('combat', `a creature clawed ${n.id}`); if (n.hp <= 0) this.killNpc(n, false); else if (!(n.say > 0)) this.npcSpeak(n, L.scared); } }
     if (c.swing > 0) { c.swing -= dt; c.h.parts.armR.rotation.x = -Math.sin((1 - c.swing / 0.3) * Math.PI) * 1.8; }
   }
   // Death is a short scene, not a cut: the nearest creature grabs you, the camera closes in on its face, you fall, the screen goes red then black.

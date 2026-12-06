@@ -26,6 +26,8 @@ try:
           reset(); g.creatures.forEach(x => g.scene.remove(x.h.group)); g.creatures = []; g.spawnCreature(1, g.player.x + 40, g.player.z + 30); await g.shout('Anybody out there?'); out.alert = g.creatures[0].alertT > 0;
           // 7. favor: kill two villagers, creatures stop attacking you
           reset(); g.creatures = []; g.favor = 0; for (const id of ['sara', 'jade']) { const n = g.npcs.find(x => x.id === id); n.x = 5; n.z = 5; g.player.x = 5; g.player.z = 6; g.hitNpc(n, 999); } out.favor = g.favor; g.player.x = 100; g.player.z = 100; g.spawnCreature(1, 100, 98.8); const cp = g.creatures[0]; const hp = g.player.hp; step(120); out.pleased = { hp: [hp, Math.round(g.player.hp)], said: !!cp.said4 };
+          // 8. creature already INSIDE with the door closed: it kills the people inside (player and villager)
+          reset(); g.favor = 0; sh.door.target = 0; sh.door.open = 0; const vi = g.npcs.find(n => n.id === 'jade'); vi.x = inside[0] + 1; vi.z = inside[1]; vi.hp = 100; g.spawnCreature(1, inside[0] + 1.2, inside[1] + 0.6); const ci = g.creatures[0]; ci.rnd = 1; const hp0 = g.player.hp; step(240); out.dbg = { cx: ci.x, cz: ci.z, state: ci.state, ins: !!(W.placeAt(ci.x, ci.z)), px: g.player.x, pz: g.player.z, tgt: !!ci.tgt, lvl: g.player.level, hpAlive: g.creatures.length }; out.insideKills = { closed: sh.door.open < 0.2, playerHp: [hp0, Math.round(g.player.hp)], villagerHp: Math.round(vi.hp) };
           return JSON.stringify(out, null, 1); }"""))
         print(errs); b.close()
 finally: srv.terminate()
