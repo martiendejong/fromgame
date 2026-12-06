@@ -23,6 +23,9 @@ Open the page, click "New game", click the game to capture the mouse. `?scenario
 
 Controls: WASD move/drive, mouse look, F use/take/talk, hold R strengthen talisman, X put talisman down, click/V attack, K kick, 1/2/3 weapons, G shoot, B bandages, Y/H shout, Z sleep, L torch, Enter type what you do, M map, Tab journal, Esc back.
 
+## Online and sign-in
+The server refuses to listen on anything but loopback unless `AUTH_MODE=iam` (sign-in with a Jengo IAM account, OpenID Connect + PKCE). See `DEPLOY.md` for the production setup and `tests/auth.mjs` for the 15 sign-in tests.
+
 ## Tests (Playwright for Python, software WebGL)
 `python tests/story.py`, `logic.py`, `interact.py`, `rampage.py`, `night_rules.py`, `weapons.py`, `witness.py`, `world.py`, `access.py`, `shot.py` (screenshots).
 

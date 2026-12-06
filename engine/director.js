@@ -28,6 +28,7 @@ export class Director {
     const body = { mode, text, npc: npcId || null, state: this.snapshot(), lang: this.g.lang };
     try {
       const r = await fetch('/api/gm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (r.status === 401 && !this.expiredShown) { this.expiredShown = true; this.g.say('system', 'Your sign-in has expired. Reload the page to sign in again (your last saved morning is kept).'); }
       if (!r.ok) throw new Error('http ' + r.status); const j = await r.json(); this.online = !j.offline; return j.offline ? null : j;
     } catch (e) { this.online = false; return null; }
   }
