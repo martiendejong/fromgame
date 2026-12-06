@@ -336,17 +336,19 @@ export class Game {
   hitNpc(n, dmg = 12, how = 'fist') {
     this.attackedNow(); if (Math.hypot(n.x, n.z) < 260) this.heat = Math.min(5, this.heat + (how === 'car' ? 1.5 : 1));
     const L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en; n.hp -= dmg; n.anger = (n.anger || 0) + (how === 'fist' ? 1 : 2); this.audio.thump(0.5, 100); const dx = n.x - this.player.x, dz = n.z - this.player.z, d = Math.hypot(dx, dz) || 1; n.x += dx / d * (how === 'car' ? 1.6 : 0.5); n.z += dz / d * (how === 'car' ? 1.6 : 0.5);
-    n.trust = (n.trust || 0) - 2; this.flags.violence = true; this.favor += 0.25; this.dir.note('combat', `player hit ${n.id} with ${how} (hp ${Math.round(n.hp)})`); this.tension = Math.min(1, this.tension + 0.08);
+    n.trust = (n.trust || 0) - 2; this.flags.violence = true; this.favor += 0.25; if (how === 'gun') this.flags.gunViolence = true; this.dir.note('combat', `player hit ${n.id} with ${how} (hp ${Math.round(n.hp)})`); this.tension = Math.min(1, this.tension + 0.08);
     if (n.hp <= 0) { this.killNpc(n, true); return; }
     this.npcSpeak(n, n.anger >= 2 ? L.hit2 : L.hit1); this.turnHostile(n);
     for (const o of this.npcs) if (o !== n && o.alive && !o.hostile && Math.hypot(o.x - n.x, o.z - n.z) < 60) { this.turnHostile(o, true); if (o.say <= 0) this.npcSpeak(o, o.cast.armed ? L.witness : (o.cast.timid ? L.scared : L.stop)); }
     this.dirAsk('violence');
   }
+  // Villagers are forgiving: a beating makes them hit back, never shoot. They only use guns on someone who has killed, or who shoots at people.
+  lethal(n) { return !!(this.flags.rampage || this.flags.gunViolence || (n.anger || 0) >= 14); }
   // attitude after violence: timid or wounded people are afraid (they keep away), the rest are hostile
   fear(n) { n.afraid = !!(n.cast.timid || n.hp < 30); n.mood = n.afraid ? 'afraid' : 'hostile'; }
   turnHostile(n, witness = false) {
     if (!n.alive || n.hostile && !witness) return; if (!witness && !(n.anger >= 2 || n.hp < 55)) return;
-    n.hostile = true; n.mood = 'hostile'; n.hostileUntil = this.clock.abs + 240; this.fear(n); if (n.cast.timid || n.hp < 30) { n.fleeUntil = this.clock.abs + 90; n.override = { place: n.cast.home, until: this.clock.abs + 90 }; }
+    n.hostile = true; n.mood = 'hostile'; n.hostileUntil = this.clock.abs + (this.lethal(n) ? 240 : witness ? 25 : 60); this.fear(n); if (n.cast.timid || n.hp < 30) { n.fleeUntil = this.clock.abs + 90; n.override = { place: n.cast.home, until: this.clock.abs + 90 }; }
   }
   killNpc(n, byPlayer) {
     n.diedAt = this.clock.abs; n.alive = false; n.h.group.rotation.x = -1.5; n.h.group.position.y += 0.15; this.tension = 1; this.dir.note('death', n.id + (byPlayer ? ' (killed by the player)' : '')); this.say('narrator', byPlayer ? `${n.name} is dead. You did that.` : `${n.name} is dead.`);
@@ -473,7 +475,7 @@ export class Game {
     const W = this.world, P = this.player, pcx = this.inCar ? this.car.x : P.x, pcz = this.inCar ? this.car.z : P.z, dP = Math.hypot(n.x - pcx, n.z - pcz); let sp = 0, aiming = false;
     if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
     let arresting = false; if (n.cast.armed && n.hostile && this.heat <= 2 && !n.arrestFail && P.hp > 0 && dP < 32 && !this.inCar && !this.talking && !this.dead) { arresting = true; if (this.arrestStep(n, dt, dP)) sp = 2.8; }
-    if (n.cast.armed && !this.talking && !arresting) { // Boyd and Kenny shoot: hostile ones at you, the rest at creatures that come close at night
+    if (n.cast.armed && !this.talking && !arresting && (this.lethal(n) || !n.hostile)) { // Boyd and Kenny shoot: hostile ones at you, the rest at creatures that come close at night
       let tgt = null, kind = null;
       if (n.hostile && P.hp > 0 && dP < 38 && this.clearShot(n.x, n.z, pcx, pcz)) { tgt = [pcx, pcz]; kind = 'player'; }
       if (tgt) {
@@ -483,7 +485,7 @@ export class Game {
       } else n.aim = 0;
     }
     let fighting = arresting;
-    if (n.hostile && !n.cast.armed && !n.cast.timid && n.hp >= 30 && P.hp > 0 && dP < 50 && !(n.fleeUntil > this.clock.abs) && !this.talking) { // unarmed adults fight back
+    if (n.hostile && (!n.cast.armed || !this.lethal(n)) && !n.cast.timid && n.hp >= 30 && P.hp > 0 && dP < 50 && !(n.fleeUntil > this.clock.abs) && !this.talking) { // adults hit back with their fists (armed ones too, until you kill or shoot)
       fighting = true; n.a += angDiff(n.a, Math.atan2(-(pcx - n.x), -(pcz - n.z))) * Math.min(1, dt * 8);
       if (dP > 1.4) { sp = 3.2; const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; }
       else if (!(n.cd > 0) && (!this.inCar || Math.abs(this.car.v) < 3)) { n.cd = 1.0; n.swing = 0.3; this.hurtPlayer(this.inCar ? 4 : 8, n, 'beaten'); }
