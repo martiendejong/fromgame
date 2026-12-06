@@ -135,9 +135,9 @@ export function createWorld(pack) {
     const levels = p.levels || [H], Htot = levels.reduce((x, y) => x + y, 0); p.levelY = k => levels.slice(0, k).reduce((x, y) => x + y, 0);
     p.a = frontAngle(p); p.y = y0 + 0; const g = new THREE.Group(); g.position.set(p.at[0], y0, p.at[1]); g.rotation.y = p.a; p.group = g;
     const cw = new THREE.Color((wallCol[p.kind] || wallCol.house)[Math.floor(hash2(p.at[0], p.at[1], 1) * (wallCol[p.kind] || wallCol.house).length)]).toArray();
-    const b = new M.Builder(), roofC = M.col(p.kind === 'diner' ? 0x3a2a26 : p.kind === 'church' ? 0x4c4f56 : 0x3f3a36), floorC = M.col(0x4a3b2c), trim = M.col(0x24201c);
+    let b = new M.Builder(), roofC = M.col(p.kind === 'diner' ? 0x3a2a26 : p.kind === 'church' ? 0x4c4f56 : 0x3f3a36), floorC = M.col(0x4a3b2c), trim = M.col(0x24201c);
     b.box(w, 0.12, d, 0, 0.03, 0, floorC);                            // floor
-    const L = (w - door) / 2, winH0 = 0.95, winH1 = 2.15, ww = 1.2, frameC = M.col(0xe6e0d0), win = new M.Builder(), glass = new M.Builder(), mid = (winH0 + winH1) / 2;
+    let L = (w - door) / 2, winH0 = 0.95, winH1 = 2.15, ww = 1.2, frameC = M.col(0xe6e0d0), win = new M.Builder(), glass = new M.Builder(), mid = (winH0 + winH1) / 2;
     // wall run along `axis` ('x' = along local x at z=c, 'z' = along local z at x=c) from a0 to a1, with real window openings (sill, lintel, frame, glass, glow pane)
     const wallL = (axis, c, a0, a1, wins, y0 = 0, HL = HL) => {
       const flat = (B, len, h, m, y, t, color) => (axis === 'x' ? B.box(len, h, t, m, y + y0, c, color) : B.box(t, h, len, c, y + y0, m, color));
@@ -159,13 +159,14 @@ export function createWorld(pack) {
     b.box(door, H - 2.4, th, 0, 2.4 + (H - 2.4) / 2, hd, cw);
     b.box(door + 0.3, 0.12, 0.5, 0, 2.42, hd + 0.1, trim);            // lintel
     b.box(door + 0.8, 0.1, 1.6, 0, 0.06, hd + 0.9, M.col(0x5b4a38));  // porch step
+    const lvB = [], lvW = [], lvG = [], lvI = [];
     // upper floors (and an attic): slabs with a stairwell, walls with windows, steps, and a way up and down
-    { const sx0 = -hw + 1.4, sz0 = -hd + 0.5, sz1 = -hd + 4.1, gx0 = sx0 - 0.9, gx1 = sx0 + 0.9; let yc = levels[0];
-      for (let k = 1; k < levels.length; k++) { const HL = levels[k], floorC2 = M.col(0x53432f);
+    { const sx0 = -hw + 1.4, sz0 = -hd + 1.0, sz1 = -hd + 4.6, gx0 = sx0 - 0.9, gx1 = sx0 + 0.9; let yc = levels[0];
+      for (let k = 1; k < levels.length; k++) { const HL = levels[k], floorC2 = M.col(0x53432f), bk = b, wk = win, gk = glass, lower = k === 1 ? bk : lvB[k - 1]; b = lvB[k] = new M.Builder(); win = lvW[k] = new M.Builder(); glass = lvG[k] = new M.Builder();
         b.box(gx0 + hw, 0.22, d, (gx0 - hw) / 2, yc, 0, floorC2); b.box(hw - gx1, 0.22, d, (gx1 + hw) / 2, yc, 0, floorC2); b.box(gx1 - gx0, 0.22, hd - sz1, sx0, yc, (sz1 + hd) / 2, floorC2); if (sz0 + hd > 0.1) b.box(gx1 - gx0, 0.22, sz0 + hd, sx0, yc, (-hd + sz0) / 2, floorC2);
         wallL('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL); wallL('z', -hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('z', hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('x', hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL);
-        const prev = levels[k - 1], sh = prev / 10; for (let i = 0; i < 10; i++) b.box(1.5, 0.18, 0.4, sx0, yc - prev + (i + 1) * sh - 0.09, sz1 - 0.3 - i * (sz1 - sz0 - 0.6) / 9, M.col(0x6a5238));
-        yc += HL; }
+        const prev = levels[k - 1], sh = prev / 10; for (let i = 0; i < 10; i++) lower.box(1.5, 0.18, 0.4, sx0, yc - prev + (i + 1) * sh - 0.09, sz1 - 0.3 - i * (sz1 - sz0 - 0.6) / 9, M.col(0x6a5238));
+        b = bk; win = wk; glass = gk; yc += HL; }
       p.stairs = levels.length > 1 ? { sx0, sz0, sz1 } : null; }
     const addWall = (lx, lz, hx, hz) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a); };
     addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2);
@@ -187,7 +188,7 @@ export function createWorld(pack) {
     const stone = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.1), new THREE.MeshLambertMaterial({ color: 0x55534f })); stone.position.set(door / 2 + 0.55, 1.5, hd + th / 2 + 0.02); g.add(stone);
     p.talisman = { mesh: tal, stone, hp: p.protected ? 100 : 0, place: p.id, lx: door / 2 + 0.55, lz: hd + 1.3 }; [p.talisman.wx, p.talisman.wz] = toWorld(p, door / 2 + 0.55, hd + 0.9); if (!p.protected) { tal.visible = false; stone.visible = false; p.talisman.taken = true; } W.talismans.push(p.talisman);
     // interior
-    const ib = new M.Builder(), wood = M.col(0x6a4f36), cloth = M.col(0x8c4a4a);
+    let ib = new M.Builder(), wood = M.col(0x6a4f36), cloth = M.col(0x8c4a4a);
     const bedAt = [-hw + 1.4, -hd + 1.6];
     if (p.kind === 'station') { ib.box(2.4, 0.9, 1.1, -2, 0.5, -hd + 2, wood); ib.box(0.6, 0.35, 0.4, -2, 1.1, -hd + 2, M.col(0x2b2f2c)); ib.box(3, 2.2, 0.1, hw - 0.3, 1.1, 0, M.col(0x3a3d3a)); for (let i = 0; i < 3; i++) ib.box(2, 2.4, 0.06, hw - 2, 1.2, -hd + 1.5 + i * 2.2, M.col(0x22262b)); }
     else if (p.kind === 'diner') { ib.box(6, 1, 0.8, 0, 0.5, -hd + 1.2, wood); for (let i = 0; i < 5; i++) ib.cyl(0.25, 0.25, 0.7, 6, -2.4 + i * 1.2, 0.4, -hd + 2.2, M.col(0x9a2f2f)); for (const x of [-4, 4]) { ib.box(1.6, 0.1, 1.2, x, 0.85, 1, wood); ib.box(0.1, 0.85, 0.1, x, 0.4, 1, wood); } }
@@ -196,14 +197,19 @@ export function createWorld(pack) {
     else if (p.kind === 'mansion') { ib.box(7, 0.2, 2, 0, 0.85, 0, wood); for (let i = -3; i <= 3; i++) { ib.box(0.8, 0.5, 0.5, i * 1.1, 0.4, -1.5, wood); ib.box(0.8, 0.5, 0.5, i * 1.1, 0.4, 1.5, wood); } for (const x of [-6, -3, 0, 3, 6]) { ib.box(1, 0.45, 2, x, 0.3, -hd + 2, wood); ib.box(0.95, 0.1, 1.9, x, 0.6, -hd + 2, cloth); } }
     if (p.kind === 'house' || p.kind === 'station' || p.kind === 'mansion' || p.kind === 'clinic') { ib.box(1.0, 0.45, 2.0, bedAt[0], 0.3, bedAt[1], wood); ib.box(0.95, 0.12, 1.9, bedAt[0], 0.58, bedAt[1], cloth); p.bedLocal = bedAt; }
     if (p.kind === 'house') { ib.box(1.4, 0.8, 0.8, hw - 1.6, 0.4, -hd + 1.2, wood); ib.box(0.5, 0.5, 0.5, hw - 1, 1.0, -hd + 1.2, M.col(0x7d8a6a)); }
-    for (let k = 1; k < levels.length; k++) { const yk = p.levelY(k) + 0.11, att = k === levels.length - 1 && levels.length > 2 || (levels.length === 2 && k === 1 && p.kind === 'house' && false);
+    for (let k = 1; k < levels.length; k++) { const ibBase = ib; ib = lvI[k] = new M.Builder(); const yk = p.levelY(k) + 0.11, att = k === levels.length - 1 && levels.length > 2 || (levels.length === 2 && k === 1 && p.kind === 'house' && false);
       const beds = p.kind === 'mansion' && k === 1 ? 5 : 1; for (let i = 0; i < beds; i++) { const bx = -hw + 3.2 + (i % 3) * 2.6, bz = hd - 2.2 - Math.floor(i / 3) * 3; ib.box(1.0, 0.45, 2.0, bx, yk + 0.25, bz, wood); ib.box(0.95, 0.12, 1.9, bx, yk + 0.52, bz, cloth); }
       ib.box(1.2, 1.9, 0.5, hw - 1, yk + 0.95, -hd + 0.5, wood);
       const T2 = (id, kind, label, lx, lz, extra = {}) => { const [x, z] = toWorld(p, lx, lz); W.interactables.push({ id: p.id + ':' + id + k, kind, place: p.id, level: k, label, x, z, r: 1.9, ...extra }); };
       T2('wardrobe', 'search', 'Search the wardrobe', hw - 1, -hd + 1.5);
       if (p.kind === 'mansion' && k === 1) { ib.box(2.6, 0.9, 1.1, 0, yk + 0.45, 0, wood); T2('ledger', 'look', "Read Donna's ledger", 0, 1.3, { name: "Donna's ledger", desc: 'Columns of names and nights. Who stood watch, who chopped, who ate. Some names have a line through them. The last page lists rules for Colony House, the first of which is: nobody sleeps here for free.' }); }
-      if (k === levels.length - 1 && levels.length > 2) { ib.box(1.4, 0.8, 0.9, -hw + 2, yk + 0.4, hd - 2, wood); T2('trunk', 'search', 'Open the old trunk', -hw + 2, hd - 3.1); T2('attic', 'look', 'Look through the dusty attic window', 0, hd - 0.9, { name: 'Attic window', desc: 'From up here the whole valley is visible: the town, the dark line of the woods, the lighthouse far away, and a thin straight scar in the trees to the north where the arrival road runs. Nothing moves out there in the daylight.' }); } }
+      if (k === levels.length - 1 && levels.length > 2) { ib.box(1.4, 0.8, 0.9, -hw + 2, yk + 0.4, hd - 2, wood); T2('trunk', 'search', 'Open the old trunk', -hw + 2, hd - 3.1); T2('attic', 'look', 'Look through the dusty attic window', 0, hd - 0.9, { name: 'Attic window', desc: 'From up here the whole valley is visible: the town, the dark line of the woods, the lighthouse far away, and a thin straight scar in the trees to the north where the arrival road runs. Nothing moves out there in the daylight.' }); } ib = ibBase; }
     g.add(ib.mesh());
+    // every upper floor is its own group so the ceiling and everything above can be hidden while you are inside on a lower floor
+    p.levelGroups = [];
+    for (let k = 1; k < levels.length; k++) { const lg = new THREE.Group(); lg.add(lvB[k].mesh()); if (lvI[k]) lg.add(lvI[k].mesh());
+      if (lvW[k].p.length) { const wm2 = lvW[k].mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); wm2.material = wm2.material.clone(); lg.add(wm2); W.windows.push({ place: p, mat: wm2.material }); } if (lvG[k].p.length) lg.add(lvG[k].mesh(glassMat));
+      g.add(lg); p.levelGroups[k] = lg; }
     { const T = (id, kind, label, lx, lz, r = 1.6) => { const [x, z] = toWorld(p, lx, lz); W.interactables.push({ id: p.id + ':' + id, kind, place: p.id, label, x, z, r }); };
       if (p.kind === 'house') T('cupboard', 'search', 'Search the cupboard', hw - 1.6, -hd + 1.9);
       if (p.kind === 'station') { T('radio', 'radio', 'Use the radio', -2, -hd + 2.9); T('notebook', 'read', "Read Boyd's notebook", -2.9, -hd + 2.9); }

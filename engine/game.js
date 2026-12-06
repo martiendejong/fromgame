@@ -162,6 +162,24 @@ export class Game {
     }
     let best = -1e9; for (const c of cand) if (c <= y + 0.62 && c > best) best = c; return best > -1e8 ? best : Math.min(...cand);
   }
+  levelOf(x, z, y) { const pl = this.world.placeAt(x, z); if (!pl || !pl.levels || pl.levels.length < 2) return 0; const rel = y - pl.group.position.y; for (let k = pl.levels.length - 1; k >= 1; k--) if (rel >= pl.levelY(k) - 0.3) return k; return 0; }
+  // waypoint for a creature that has to change floors: first the foot (or the top) of the stairs, then straight through the stairwell
+  stairGoal(pl, c, up) {
+    const fp = pl.fp, { sx0, sz0, sz1 } = pl.stairs, dx = c.x - pl.at[0], dz = c.z - pl.at[1], lx = dx * fp.c - dz * fp.s, lz = dx * fp.s + dz * fp.c, ex = sx0 + 1.7, top = sz0 - 0.3; let tx = sx0, tz;
+    const col = Math.abs(lx - sx0) < 0.5;
+    if (up) {
+      if (col && lz < sz1 + 1.0 && lz > sz0 - 0.2) tz = sz0 - 0.8;                                         // on the flight: keep climbing
+      else if (c.lvl >= 1 && lz < sz0 + 0.1) { tx = ex; tz = Math.abs(lx - ex) > 0.5 ? top : sz1 + 0.8; }  // arrived on a floor: walk round the stairwell
+      else if (c.lvl >= 1 && lz < sz1 + 0.4 && lx > sx0 + 1.0) { tx = ex; tz = sz1 + 0.8; }
+      else tz = sz1 + 0.7;
+    } else {
+      if (col && lz > sz0 - 0.9) tz = sz1 + 1.0;                                                           // at the top: walk down
+      else if (lz < sz0 + 0.1) tz = top;
+      else if (lz > sz1 - 0.2 && Math.abs(lx - ex) > 0.5) { tx = ex; tz = sz1 + 0.8; }
+      else { tx = ex; tz = top; }
+    }
+    return [pl.at[0] + tx * fp.c + tz * fp.s, pl.at[1] - tx * fp.s + tz * fp.c];
+  }
   jump() { const p = this.player; if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.dead || !p.grounded) return; p.vy = 5.4; p.grounded = false; this.audio.noiseBurst(0.06, 500, 0.05); }
   verticalStep(dt) {
     const p = this.player, W = this.world; if (p.vy === undefined) { p.vy = 0; p.grounded = true; p.lx = p.x; p.lz = p.z; }
@@ -461,12 +479,20 @@ export class Game {
     else if (c.route && c.route.length && (!c.tgt || (c.ug && Math.hypot(c.tgt[0] - c.x, c.tgt[1] - c.z) > 10))) { const w = c.route[0]; gx = w[0]; gz = w[1]; if (Math.hypot(w[0] - c.x, w[1] - c.z) < 1.8) { c.route.shift(); if (!c.route.length && c.leaveExit) this.emerge(c); } }
     else if (c.tgt) { gx = c.tgt[0]; gz = c.tgt[1]; if (c.state === 'hunt') { const d = Math.hypot(gx - c.x, gz - c.z); if (d > 6 && !c.ug) { const o = (c.angleOff || 0) + c.t * 0.05; gx += Math.cos(o) * 3.5; gz += Math.sin(o) * 3.5; } spd *= 1.15; } else if (c.state === 'investigate') spd *= 1.05; }
     else if (c.spot) { gx = c.spot[0]; gz = c.spot[1]; spd *= 0.8; } else { gx = 0; gz = 0; }
+    let stopD = c.tgt && c.tgt[2] === 'friend' ? 3.5 : 1.1;
+    if (c.y === undefined) c.y = W.heightAt(c.x, c.z); c.lvl = this.levelOf(c.x, c.z, c.y);
+    { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.tgt && !c.ug && (c.state === 'hunt' || c.state === 'investigate') && c.tgt[2] !== 'friend') { const tl = c.tgt[2] === 'player' ? (P.level || 0) : ((c.tgt[2] && c.tgt[2].level) || 0); if (W.placeAt(c.tgt[0], c.tgt[1]) === cpl && tl !== c.lvl) { const g2 = this.stairGoal(cpl, c, tl > c.lvl); gx = g2[0]; gz = g2[1]; stopD = 0.35; c.wantStairs = true; c.wantDown = tl < c.lvl; } else c.wantStairs = c.wantDown = false; } else c.wantStairs = c.wantDown = false; }
+    { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.lvl >= 1 && !c.wantStairs && !c.ug && stopD !== 0.35) { const f = cpl.fp, { sx0, sz0, sz1 } = cpl.stairs, ddx = c.x - cpl.at[0], ddz = c.z - cpl.at[1], lx = ddx * f.c - ddz * f.s, lz = ddx * f.s + ddz * f.c;
+        if (Math.abs(lx - sx0) < 1.4 && lz > sz0 - 0.9 && lz < sz1 + 0.9) { const ex = sx0 + 1.7, tz = lz < sz0 + 0.3 ? sz0 - 0.3 : lz; gx = cpl.at[0] + ex * f.c + tz * f.s; gz = cpl.at[1] - ex * f.s + tz * f.c; stopD = 0.3; } } }
     const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz);
-    if (d > (c.tgt && c.tgt[2] === 'friend' ? 3.5 : 1.1)) {
+    if (d > stopD) {
       let ta = Math.atan2(-dx, -dz); if (c.sideT > 0) ta += c.side * 1.3; c.a += angDiff(c.a, ta) * Math.min(1, dt * 4); sp = spd; const jit = Math.sin(c.t * 9) > 0.8 ? 0.4 : 1, r = W.collide(c.x - Math.sin(c.a) * sp * jit * dt, c.z - Math.cos(c.a) * sp * jit * dt, 0.45, true);
-      if (r[2]) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 0.5 && !(c.sideT > 0)) { c.side = Math.random() < 0.5 ? 1 : -1; c.sideT = 1.1; c.stuck = 0; } } else c.stuck = Math.max(0, (c.stuck || 0) - dt); c.x = r[0]; c.z = r[1];
+      if (r[2]) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 0.5 && !(c.sideT > 0)) { c.side = Math.random() < 0.5 ? 1 : -1; c.sideT = 1.1; c.stuck = 0; } } else c.stuck = Math.max(0, (c.stuck || 0) - dt); const ox = c.x, oz = c.z; c.x = r[0]; c.z = r[1];
+      { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.lvl >= 1 && !c.wantStairs && Math.abs(c.y - (cpl.group.position.y + cpl.levelY(c.lvl) + 0.11)) < 0.35) { const f = cpl.fp, { sx0, sz0, sz1 } = cpl.stairs, inHole = (x, z) => { const a = x - cpl.at[0], b2 = z - cpl.at[1], lx = a * f.c - b2 * f.s, lz = a * f.s + b2 * f.c; return Math.abs(lx - sx0) < 0.9 && lz > sz0 && lz < sz1; };
+          if (inHole(c.x, c.z) && !inHole(ox, oz)) { c.x = ox; c.z = oz; c.stuck = (c.stuck || 0) + dt; } } }
     } else { const fx = px - c.x, fz = pz - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
-    c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a;
+    { const sup = this.supportAt(c.x, c.z, c.y); if (sup < c.y - 0.5) { c.vy = (c.vy || 0) - 15 * dt; c.y = Math.max(sup, c.y + c.vy * dt); } else { c.vy = 0; c.y += (sup - c.y) * Math.min(1, dt * 12); } }
+    c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, c.y, c.z); c.h.group.rotation.y = c.a;
     for (const w of this.wardList()) { const wx = c.x - w.x, wz = c.z - w.z, wd = Math.hypot(wx, wz); if (wd < 1.9) { const k2 = 1.9 / (wd || 0.01); c.x = w.x + wx * k2; c.z = w.z + wz * k2; } if (wd < 3) w.drain = (w.drain || 0) + 1.1 * dt; }
     { const q = this.pushOutOfCar(c.x, c.z, 0.45); c.x = q[0]; c.z = q[1]; }
     // ---- at doors: open unprotected ones, wear down talismans, lure the people inside
@@ -481,11 +507,11 @@ export class Game {
       if (pleased) { if (!c.said4 && dd < 9 && P.hp > 0) { c.said4 = true; c.say = 5; this.npcSpeak(c, L.pleased[Math.floor(Math.random() * L.pleased.length)]); } }
       else if (pExposed && !c.greeted && dd < 7) { c.greeted = true; c.say = 5; this.npcSpeak(c, this.inCar ? L.demand[0] : L.greet[Math.floor(Math.random() * L.greet.length)]); }
       else if (!pExposed && !c.greetIn && dd < 8 && P.hp > 0) { c.greetIn = true; c.say = 5; this.npcSpeak(c, L.creature[Math.floor(Math.random() * L.creature.length)]); }
-      if (pleased) { /* friendly to you */ } else if (pExposed && !this.inCar && (!(P.level > 0) || (pIn && pIn.inside && pIn.inside(c.x, c.z))) && dd < this.pack.rules.creature.killRadius * 1.15 && !(c.claw > 0) && !this.wallBetween(c.x, c.z, px, pz)) { c.claw = 0.9; c.swing = 0.3; this.hurtPlayer(45, c, 'creature'); }
+      if (pleased) { /* friendly to you */ } else if (pExposed && !this.inCar && c.lvl === (P.level || 0) && dd < this.pack.rules.creature.killRadius * 1.15 && !(c.claw > 0) && !this.wallBetween(c.x, c.z, px, pz)) { c.claw = 0.9; c.swing = 0.3; this.hurtPlayer(45, c, 'creature'); }
       else if (pExposed && this.inCar && !pleased) {
         if (dd < 4.5 && Math.abs(this.car.v) < 4) { c.demand = (c.demand || 0) + dt; if (c.demand > 4 && !c.said2) { c.said2 = true; c.say = 5; this.npcSpeak(c, L.demand[1]); } if (c.demand > 7 && !c.said3) { c.said3 = true; c.say = 5; this.npcSpeak(c, L.demand[2]); }
           if (c.demand > 9.5 && !(c.claw > 0)) { c.claw = 1.1; c.swing = 0.3; this.hurtPlayer(30, c, 'creature'); } } else { c.demand = 0; c.said2 = c.said3 = false; } }
-      for (const n of this.npcs) if (n.alive && this.npcExposed(n, c) && Math.hypot(n.x - c.x, n.z - c.z) < 1.3 && !(c.claw > 0)) { c.claw = 0.9; c.swing = 0.3; n.hp -= 45; this.audio.thump(0.4, 80); this.dir.note('combat', `a creature clawed ${n.id}`); if (n.hp <= 0) this.killNpc(n, false); else if (!(n.say > 0)) this.npcSpeak(n, L.scared); } }
+      for (const n of this.npcs) if (n.alive && (n.level || 0) === c.lvl && this.npcExposed(n, c) && Math.hypot(n.x - c.x, n.z - c.z) < 1.3 && !(c.claw > 0)) { c.claw = 0.9; c.swing = 0.3; n.hp -= 45; this.audio.thump(0.4, 80); this.dir.note('combat', `a creature clawed ${n.id}`); if (n.hp <= 0) this.killNpc(n, false); else if (!(n.say > 0)) this.npcSpeak(n, L.scared); } }
     if (c.swing > 0) { c.swing -= dt; c.h.parts.armR.rotation.x = -Math.sin((1 - c.swing / 0.3) * Math.PI) * 1.8; }
   }
   // Death is a short scene, not a cut: the nearest creature grabs you, the camera closes in on its face, you fall, the screen goes red then black.
@@ -615,7 +641,7 @@ export class Game {
       const cand = Object.values(this.world.places).filter(p => p.size && night > 0.3 && !off && (p.hash)).map(p => ({ p, d: Math.hypot(p.at[0] - px, p.at[1] - pz) })).sort((a, b) => a.d - b.d).slice(0, 4);
       if (this.underground) { const tt = this.world.tunnels.torches.map(t => ({ t, d: Math.hypot(t.x - px, t.z - pz) })).sort((a, b) => a.d - b.d); this.pl.forEach((l, i) => { const e = tt[i]; if (e && e.d < 26) { l.position.set(e.t.x, 2.3, e.t.z); l.intensity = 90; } else l.intensity = 0; }); } else this.pl.forEach((l, i) => { const e = cand[i]; if (e && e.d < 70) { l.position.set(e.p.at[0], (e.p.y || 0) + 2.4, e.p.at[1]); l.intensity = 22 * night; } else l.intensity = 0; });
       for (const t of this.world.talismans) { const hp = t.hp; t.mesh.material.color.setHex(hp <= 0 ? 0x1a1a1a : hp > 60 ? 0x66d6ff : hp > 30 ? 0xffa040 : 0xff3a2a); }
-      for (const p of this.world.roofs) { p.roof.visible = !(this.player.x !== undefined && p.inside(this.player.x, this.player.z, 0.5) && !this.inCar); }
+      for (const p of this.world.roofs) { const inn = this.player.x !== undefined && p.inside(this.player.x, this.player.z, 0.5) && !this.inCar; p.roof.visible = !inn; if (p.levelGroups) { const PL = inn ? (this.player.level || 0) : 99; p.levelGroups.forEach((lg, k) => { if (lg) lg.visible = k <= PL; }); } }
       const lh = this.world.places.lighthouse; if (lh && lh.obj) lh.obj.userData.lamp.visible = night > 0.3; const rt = this.world.places.radiotower; if (rt && rt.obj) rt.obj.userData.lamp.visible = Math.sin(this.time * 3) > 0; }
   }
   // ---------------------------------------------------------------- main loop
