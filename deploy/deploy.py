@@ -8,7 +8,7 @@ Modelled on the Eindeloos Veen deploy (same server, IIS reverse proxy + NSSM Nod
   python deploy/deploy.py --server    # upload the game + server code to C:/apps/fromgame and restart the service
   python deploy/deploy.py --env       # (re)write the service environment from the vault + a server-side secret, restart
   python deploy/deploy.py --check     # smoke test from outside: anonymous visitors must be sent to sign-in
-Secrets (SSH password 6/50, Cloudflare token 9/204, OpenAI key 9/131 unless FROM_OPENAI_CRED is set, IAM client secret from
+Secrets (SSH password 6/50, Cloudflare token 9/204, OpenAI key 9/523 (own OpenAI project) unless FROM_OPENAI_CRED is set, IAM client secret from
 FROM_IAM_CLIENT_SECRET) are read at run time with stdout suppressed and are never printed or written into the repository.
 """
 import contextlib
@@ -137,7 +137,7 @@ def upload(ssh):
 
 
 def env(ssh):
-    openai = vault(int(os.environ.get("FROM_OPENAI_PROJECT", "9")), int(os.environ.get("FROM_OPENAI_CRED", "131")), "FROM game language model key on the server")
+    openai = vault(int(os.environ.get("FROM_OPENAI_PROJECT", "9")), int(os.environ.get("FROM_OPENAI_CRED", "523")), "FROM game language model key on the server")
     csec = os.environ.get("FROM_IAM_CLIENT_SECRET", "")
     vars_ = {"PORT": str(PORT), "HOST": "127.0.0.1", "AUTH_MODE": "iam", "IAM_ISSUER": IAM_ISSUER, "IAM_CLIENT_ID": IAM_CLIENT_ID, "PUBLIC_URL": "https://" + SITE,
              "OPENAI_API_KEY": openai, "GM_MODEL_TALK": "gpt-6-luna", "GM_MODEL": "gpt-6.2-sol", "GM_RATE_PER_MIN": "30", "GM_DAILY_PER_USER": "1500", "GM_DAILY_MAX": "8000"}

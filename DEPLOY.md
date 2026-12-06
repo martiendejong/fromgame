@@ -21,9 +21,8 @@ non-loopback address unless `AUTH_MODE=iam`, and every route except `/health` an
      without a catalogue every Jengo IAM account may sign in (see memory iam-app-role-login-gate)
 2. **Dev server (212.227.6.226)**: Cloudflare A record `from.martiendejong.nl` (DNS only), IIS site + app pool `fromgame` (reverse proxy only),
    Windows service `FromGame` (NSSM, Node, 127.0.0.1:7720), Let's Encrypt certificate (win-acme http-01).
-3. **OpenAI key on the server**: the game server reads `OPENAI_API_KEY` from the service environment. Locally I use the shared key
-   `vault 9/131 "OpenAI API Key - Jengo"`. Recommended for production: a **dedicated OpenAI project key with a monthly spend limit**; store it in the
-   vault and deploy with `FROM_OPENAI_CRED=<id>`. Cost guards in the server: 30 requests/minute/user, 1500/day/user, 8000/day in total.
+3. **OpenAI key on the server**: the game server reads `OPENAI_API_KEY` from the service environment. The game has its **own OpenAI project and key**
+   (vault project 9, credential **523** "OpenAI API Key - FROM game"), so its usage and spend limit are tracked separately. Deploy with `FROM_OPENAI_CRED=523`. Cost guards in the server: 30 requests/minute/user, 1500/day/user, 8000/day in total.
 
 ## Run order (after approval)
 ```
