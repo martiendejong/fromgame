@@ -504,6 +504,7 @@ export class Game {
     }
     if (n.swing > 0) n.swing -= dt;
     if (!aiming && !fighting) {
+      this.npcFlee(n);
       const tg = this.npcTarget(n), key = tg.pos ? 'pos:' + tg.pos : tg.place; if (!n.drive && this.npcDriveStart(n, tg)) { n.t += dt; return; }
       if (this.npcDuty(n, dt)) { /* busy with a duty: the override set by the duty steers the walk below */ }
       if (n.destKey !== key || (tg.place === 'patrol' && !n.wp.length && (n.idle -= dt) < 0)) { n.destKey = key; n.wp = this.routeFor(n, tg); n.idle = 8 + Math.random() * 12; }
@@ -553,6 +554,8 @@ export class Game {
     this.world.colLevel = c.lvl || 0; const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt; if (c.sideT > 0) c.sideT -= dt;
     if (c.down > 0) { c.down -= dt; c.h.group.rotation.x = -1.5 * (c.down > 0.5 ? 1 : Math.max(0, c.down) / 0.5); c.h.group.position.y = W.heightAt(c.x, c.z) + 0.2; if (c.down <= 0) { c.hp = 25; c.h.group.rotation.x = 0; c.angered = c.angered; } return; }
     if (c.sleeping) { const d0 = Math.hypot(P.x - c.x, P.z - c.z), loud = this.underground && d0 < 5 && (P.speed > 3.4 || (this.torchOn && d0 < 2.6)); c.hp = Math.min(40, c.hp + 1.5 * dt); if (c.alertT > 0 || c.stun > 0 || c.angered || loud) this.wakeCreature(c); else { c.state = 'sleep'; c.h.group.rotation.x = -1.5; c.h.group.rotation.y = c.a; c.h.group.position.set(c.x, 0.15, c.z); c.h.pose(c.t, 0, 0); return; } }
+    // daylight kills them: a creature that is still out in the open some seconds after sunrise burns up
+    if (!this.isNight() && !c.ug && !c.sleeping && !W.placeAt(c.x, c.z)) { c.sun = (c.sun || 0) + dt; if (c.sun > 26) { c.dead = true; this.dir.note('creature', 'a creature burned up in the morning sun'); if (Math.hypot(c.x - this.player.x, c.z - this.player.z) < 70) this.say('narrator', 'In the morning light the creature stiffens, smiles once more, and crumbles to ash.'); return; } } else if (this.isNight()) c.sun = 0;
     if (c === this.talking || c.calm > 0 || c.stun > 0) { if (c !== this.talking) { if (c.calm > 0) c.calm -= dt; if (c.stun > 0) c.stun -= dt; } c.a += angDiff(c.a, Math.atan2(-(P.x - c.x), -(P.z - c.z))) * Math.min(1, dt * 5); c.h.pose(c.t, 0, c.stun > 0 ? Math.sin(c.t * 30) : Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a; return; }
     const pIn = W.placeAt(P.x, P.z), pSafe = pIn && pIn.protected && pIn.barrier && !pIn.barrier.off && !(pIn.inside && pIn.inside(c.x, c.z)), pExposed = !pSafe && P.hp > 0, pleased = !c.angered && (this.favor >= 2 || (this.favor >= 1 && c.rnd < 0.6));
     const px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, dP = Math.hypot(px - c.x, pz - c.z);
@@ -560,7 +563,8 @@ export class Game {
     if (c.think <= 0) {
       c.think = 0.35 + Math.random() * 0.3; c.tgt = null; const R = c.ug ? 32 : this.pack.rules.creature.sightRange, sneak = this.keys.KeyC && !this.inCar ? 0.45 : 1, light = this.torchOn && !this.inCar && night && !c.ug ? 1.2 : 1, rEff = R * sneak * light;
       if (c.hp < 14 && !c.fleeing) { c.fleeing = true; this.say('narrator', 'A badly hurt creature limps away into the dark, still smiling.'); }
-      if (!night || c.fleeing) { c.state = c.fleeing ? 'flee' : 'retreat'; if (!c.exitId) c.exitId = this.creatureExit(c); }
+      const mmin = this.clock.min, predawn = !c.ug && mmin >= this.pack.clock.sunrise - 70 && mmin < this.pack.clock.sunrise;   // they start for the caves well before the sun comes up
+      if (!night || c.fleeing || predawn) { c.state = c.fleeing ? 'flee' : 'retreat'; if (!c.exitId) c.exitId = this.creatureExit(c); }
       else {
         c.exitId = null; let seen = false;
         if (pExposed && !pleased && dP < rEff && (dP < 7 || this.clearShot(c.x, c.z, px, pz))) { c.tgt = [px, pz, 'player']; c.last = [px, pz, this.time]; seen = true; c.state = 'hunt'; }
@@ -575,7 +579,7 @@ export class Game {
     }
     // ---- goal + speed per state
     let gx, gz, sp = 0, spd = c.speed;
-    if (c.state === 'retreat' || c.state === 'flee') { const e = c.exitId && W.tunnels.entrances[c.exitId]; if (!e || Math.hypot(c.x - P.x, c.z - P.z) > 170) { if (!e || Math.hypot(c.x - P.x, c.z - P.z) > 170) { c.dead = true; return; } } gx = e.surface[0]; gz = e.surface[1]; spd *= c.state === 'flee' ? 1.35 : 1.1; if (Math.hypot(gx - c.x, gz - c.z) < 2.5) { this.enterNest(c); return; } }
+    if (c.state === 'retreat' || c.state === 'flee') { const e = c.exitId && W.tunnels.entrances[c.exitId]; if (!e) { c.dead = true; return; } gx = e.surface[0]; gz = e.surface[1]; spd *= c.state === 'flee' ? 1.35 : 1.1; if (Math.hypot(gx - c.x, gz - c.z) < 2.5) { this.enterNest(c); return; } }
     else if (c.route && c.route.length && (!c.tgt || (c.ug && Math.hypot(c.tgt[0] - c.x, c.tgt[1] - c.z) > 10))) { const w = c.route[0]; gx = w[0]; gz = w[1]; if (Math.hypot(w[0] - c.x, w[1] - c.z) < 1.8) { c.route.shift(); if (!c.route.length && c.leaveExit) this.emerge(c); } }
     else if (c.tgt) { gx = c.tgt[0]; gz = c.tgt[1]; if (c.state === 'hunt') { const d = Math.hypot(gx - c.x, gz - c.z); if (d > 6 && !c.ug) { const o = (c.angleOff || 0) + c.t * 0.05; gx += Math.cos(o) * 3.5; gz += Math.sin(o) * 3.5; } spd *= 1.15; } else if (c.state === 'investigate') spd *= 1.05; }
     else if (c.spot) { gx = c.spot[0]; gz = c.spot[1]; spd *= 0.8; } else { gx = 0; gz = 0; }
@@ -689,6 +693,14 @@ export class Game {
       pull(d.x, d.z); if (Math.hypot(d.x - n.x, d.z - n.z) < 1.3) { this.scene.remove(d.g); this.drops = this.drops.filter(o => o !== d); (n.items = n.items || []).push(d.name); if (isKey && owner && owner !== n.id && (owner === 'player' || this.npcs.some(q => q.id === owner && q.alive))) { n.errand = { item: d.name, to: owner }; this.npcSpeak(n, owner === 'player' ? 'Keys. Those must be yours.' : 'These belong to someone. I will bring them back.'); } n.override = null; n.destKey = null; }
       return true; }
     return false;
+  }
+  // villagers run from the creatures: to the nearest house with a working talisman, or straight away from the creature
+  npcFlee(n) {
+    if (n.drive || n.inVan || n.hostile) return; const W = this.world, here = W.placeAt(n.x, n.z); if (here && here.protected && here.barrier && !here.barrier.off) return;
+    const cr = this.nearestCreature(n.x, n.z, 30); if (!cr || cr.down > 0 || cr.sleeping || cr.ug) return; const abs = this.clock.abs; let best = null, bd = 1e9;
+    for (const id in W.places) { const p = W.places[id]; if (!p.size || !p.protected || !p.talisman || p.talisman.taken || p.talisman.hp <= 15) continue; const d = Math.hypot(p.doorOut[0] - n.x, p.doorOut[1] - n.z); if (d < bd) { bd = d; best = p; } }
+    if (best && bd < 110) n.override = { place: best.id, until: abs + 4 }; else { const dx = n.x - cr.x, dz = n.z - cr.z, L = Math.hypot(dx, dz) || 1; n.override = { pos: [n.x + dx / L * 45, n.z + dz / L * 45], until: abs + 3 }; }
+    n.fleeUntil = abs + 3; if (!(n.say > 0) && Math.hypot(cr.x - n.x, cr.z - n.z) < 20 && Math.random() < 0.03) this.npcSpeak(n, ['Run!', 'Get inside!', 'They are coming!'][Math.floor(Math.random() * 3)]);
   }
   // people with the keys drive between faraway places in the daytime; you see them go
   npcDriveStart(n, tg) {
