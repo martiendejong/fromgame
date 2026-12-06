@@ -2,7 +2,7 @@
 // calls the LLM, and returns a VALIDATED, whitelisted action list. The engine never trusts free text from the model.
 import pack from '../worlds/from/pack.js';
 
-const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go'];
+const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give'];
 let lastTick = 0;
 
 export function systemPrompt(lang, extra) {
@@ -32,6 +32,8 @@ COMBAT: the player can punch people; Boyd (pistol) and Kenny (rifle) are armed a
 STORY ENGINE: the game runs a seeded story engine with an event library (opening scenarios, morning/day/dusk/night/roam events). Events set flags and relations (trust) that later events require. Where each person sleeps changes every night. You do not need to replicate that; the state shows story.opening, story.recentEvents and story.shelterTonight. Keep your narration consistent with them, and use trust (npcs[].trust, -6..6) to colour how people speak to the player.
 MODE "plan" (at dawn): review the run and optionally return up to 3 NEW events in library_add, tailored to what the player has done (grudges, secrets, unresolved threads, new strangers). One event looks like: {"id":"short_name","phase":"morning|day|dusk|night|roam|arrival","weight":1.5,"once":true,"req":{"minDay":2,"flags":["flag","!otherflag"],"alive":["npcid"],"chance":0.5},"slots":{"A":{"npc":true,"stranger":true}},"fx":[{"op":"narrate","text":"...{A}..."},{"op":"rel","who":"A","trust":-1},{"op":"flag","key":"something"}]}. Allowed ops: narrate, say(who,text), radio, voice, flag(key), rel(who,trust,fear), relNpc, kill(who), knock(place,text), crack(place,amount), blackout, apparition(kind), creature(count), openDoor(place), item(name), objective(text), tension(delta), revealPoi, schedule(event,afterMin), spawnStranger(where,walkTo,count), sleepwalk(who), stayOutside(who), burnHouse(place). Use flags to build consequences that other events can require. Only add events that fit the established story; no contradictions.
 
+THINGS: each npc in the state lists the items it carries (for example the keys of the Sheriff's truck). People can give things to the player or to each other with the give event, but only items they really carry and only when it fits who they are and how they feel about the player (trust). Car keys let someone drive that vehicle; people may lend them to someone they trust, refuse everyone else, or want them back.
+
 PLACES: ${places}
 
 You receive a JSON state snapshot (time, player position/inventory, NPC locations and moods, talisman health, creatures, recent events) plus a "mode":
@@ -44,7 +46,7 @@ Respond with ONLY a JSON object, no markdown:
 Allowed event objects (anything else is ignored):
  {"type":"narrate","text"} {"type":"say","id","text"} {"type":"knock","place","who?","text?"} {"type":"voice","text","who?"} {"type":"apparition","kind":"girl"|"creature","place?"}
  {"type":"crack","place","amount":1-40} {"type":"radio","text"} {"type":"flag","key","value"} {"type":"objective","text"} {"type":"tension","delta":-0.3..0.3}
- {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"}
+ {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"} {"type":"give","id":npcId,"name":item,"to":"player"|npcId}
 Use place ids from PLACES. Never kill the player directly; the engine decides physical danger. Never contradict the snapshot (e.g. do not move a character who is dead).`;
 }
 
@@ -59,6 +61,7 @@ export function sanitize(raw, state) {
       if (!e || !EVENTS.includes(e.type)) continue; const o = { type: e.type };
       if (e.text !== undefined) o.text = str(e.text); if (e.who !== undefined) o.who = str(e.who, 40); if (e.key !== undefined) o.key = str(e.key, 40).replace(/[^\w.-]/g, '');
       if (e.value !== undefined) o.value = typeof e.value === 'boolean' || typeof e.value === 'number' ? e.value : str(e.value, 80);
+      if (e.to !== undefined) o.to = (e.to === 'player' || ids.has(e.to)) ? e.to : 'player';
       if (e.id !== undefined) { if (!ids.has(e.id)) continue; o.id = e.id; } if (e.place !== undefined) { if (!places.has(e.place)) continue; o.place = e.place; }
       if (e.kind !== undefined) o.kind = ['girl', 'creature', 'yellow'].includes(e.kind) ? e.kind : 'girl'; if (e.name !== undefined) o.name = str(e.name, 60);
       for (const k of ['amount', 'delta', 'seconds', 'minutes']) if (e[k] !== undefined) o[k] = Math.max(-60, Math.min(120, +e[k] || 0)); for (const k of ['trust', 'fear']) if (e[k] !== undefined) o[k] = Math.max(-3, Math.min(3, +e[k] || 0));

@@ -37,7 +37,7 @@ export class Game {
     this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
-    this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
+    this.vehicles = []; this.drops = []; this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
     this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
@@ -62,13 +62,14 @@ export class Game {
     }
     if (!this.player) { this.player = { x: 0, z: 0, y: 0, a: 0, hp: 100, h: M.makeHuman({ skin: 0.45, shirt: [0.35, 0.4, 0.5], pants: [0.2, 0.22, 0.3], hair: [0.12, 0.09, 0.07] }), t: 0, speed: 0 }; this.scene.add(this.player.h.group); }
     if (!this.car) { this.car = { x: 0, z: 0, a: 0, v: 0, fuel: this.pack.start.car.fuel, g: M.makeCar() }; this.scene.add(this.car.g); }
+    this.car.id = 'car_player'; this.car.label = 'Your car'; this.car.owner = 'player'; this.initVehicles(); this.initDrops();
   }
   makeNpc(cs, x, z) {
-    const h = M.makeHuman(cs.look, { armed: cs.armed }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0 }; this.npcs.push(n); this.story.initNpc(n); return n;
+    const h = M.makeHuman(cs.look, { armed: cs.armed }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
   }
   placeNpc(n) { n.h.group.position.set(n.x, this.world.heightAt(n.x, n.z), n.z); n.h.group.rotation.y = n.a; }
   newGame() {
-    this.audio.start(); const c = this.pack.clock; this.items = [...this.pack.start.items]; this.flags = {}; this.tension = 0.1; this.dir.log = [];
+    this.audio.start(); const c = this.pack.clock; this.items = [...this.pack.start.items, this.keyName('car_player')]; this.flags = {}; this.tension = 0.1; this.dir.log = [];
     this.story.startRun(this.forceSeed, this.forceScenario); this.initEntities(c.start.h * 60 + c.start.m, c.start.day);
     const r = this.pack.road; this.car.x = r.start.at[0]; this.car.z = r.start.at[1]; this.car.a = r.start.heading; this.car.v = 0; this.player.hp = 100; this.inCar = true; this.camYaw = this.car.a;
     this.spawnNest(); this.revealAround(0, 0, 230); for (const pl of this.pack.places) if (!pl.hidden && pl.canon !== 'low' && Math.hypot(pl.at[0], pl.at[1]) < 420) this.revealAround(pl.at[0], pl.at[1], 120); this.navTarget = 'colony'; this.begin(); this.say('narrator', this.lang === 'nl' ? BEAT_NL.arrive : this.pack.beats[0].text); this.setObjective(this.lang === 'nl' ? 'Kijk wat er met de weg is.' : 'See what is wrong with the road.'); this.dir.note('start', 'arrived by car, tree on road; opening: ' + this.story.scenario.id);
@@ -118,7 +119,7 @@ export class Game {
   pressF() {
     if (this.talking) return; const it = this.interact; if (!it) return;
     switch (it.kind) {
-      case 'exitcar': this.exitCar(); break; case 'entercar': this.enterCar(); break;
+      case 'exitcar': this.exitCar(); break; case 'entercar': this.enterCar(); break; case 'entervehicle': this.enterVehicle(it.target); break; case 'locked': this.say('system', `${it.target.label} is locked.`); break; case 'pickup': this.pickUpDrop(it.target); break;
       case 'talk': case 'talkc': this.openDialog(it.target); break;
       case 'sleep': this.trySleep(true); break;
       case 'door': this.toggleDoor(it.target); break; case 'barricade': this.barricade(it.target); break; case 'bury': this.bury(it.target); break;
@@ -136,15 +137,17 @@ export class Game {
     const p = this.player, W = this.world, cx = this.inCar ? this.car.x : p.x, cz = this.inCar ? this.car.z : p.z; let best = null, bd = 1e9; const cand = (d, it) => { if (d < bd) { bd = d; best = it; } };
     if (this.inCar) { for (const c of this.creatures) { const d = Math.hypot(c.x - cx, c.z - cz); if (d < 5 && !(c.down > 0) && Math.abs(this.car.v) < 4) cand(d, { kind: 'talkc', target: c, label: this.t('talkTo') + ' the creature (F)' }); }
       if (Math.abs(this.car.v) < 4) cand(9, { kind: 'exitcar', label: this.t('exitCar') + ' (F)' }); this.interact = best; return; }
-    for (const n of this.npcs) if (!n.alive && n.cast.armed && !n.looted && Math.hypot(n.x - cx, n.z - cz) < 2.3) cand(0.5, { kind: 'loot', target: n, label: `Take ${n.name}'s ${n.cast.armed} (F)` });
+    for (const n of this.npcs) if (!n.alive && ((n.cast.armed && !n.looted) || (n.items && n.items.length)) && Math.hypot(n.x - cx, n.z - cz) < 2.3) cand(0.5, { kind: 'loot', target: n, label: n.cast.armed && !n.looted ? `Take ${n.name}'s ${n.cast.armed} (F)` : `Search ${n.name} (F)` });
     const lv = p.level || 0; if (lv > 0) { for (const it of W.interactables) { if (!it.place || (it.level || 0) !== lv) continue; const d = Math.hypot(it.x - cx, it.z - cz); if (d < it.r) cand(d, { kind: 'thing', target: it, label: it.label + ' (F)' }); } const pl2 = W.placeAt(cx, cz); if (pl2 && pl2.protected && this.isNight() && !best) best = { kind: 'sleep', label: this.t('sleep') }; this.interact = best; return; }
     for (const n of this.npcs) if (n.alive && (n.level || 0) === 0) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.2) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name}${n.hostile ? (n.afraid ? ' (afraid)' : ' (hostile)') : ''} (F) · click: attack` }); }
     for (const n of this.extra) if (n.talk) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.6) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F)` }); }
     const inside = !!W.placeAt(cx, cz); for (const c of this.creatures) { const d = Math.hypot(c.x - cx, c.z - cz); if (d < (inside ? 8 : 5) && !(c.down > 0)) cand(d + 0.4, { kind: 'talkc', target: c, label: this.t('talkTo') + ' the creature' + (inside ? ' through the door' : '') + ' (F) · click: punch' }); }
     const dc = Math.hypot(this.car.x - cx, this.car.z - cz); if (dc < 5) cand(dc + 1, { kind: 'entercar', label: this.t('enterCar') + ' (F)' });
+    for (const v of this.vehicles) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 4.5 && !v.driver) cand(d + 1, this.hasKey(v) ? { kind: 'entervehicle', target: v, label: `Drive ${v.label} (F)` } : { kind: 'locked', target: v, label: `${v.label} is locked. You need its keys.` }); }
+    for (const d of this.drops) { const dd = Math.hypot(d.x - cx, d.z - cz); if (dd < 2.2) cand(dd - 0.2, { kind: 'pickup', target: d, label: `Pick up ${d.name} (F)` }); }
     for (const id in W.places) { const pl = W.places[id]; if (pl.door) { const d = Math.hypot(pl.door.wx - cx, pl.door.wz - cz); if (d < 2.4) { cand(d + 0.3, { kind: 'door', target: pl, label: pl.barricade ? 'Remove the barricade (F)' : (pl.door.target ? 'Close' : 'Open') + ' the door (F)' }); if (!pl.barricade && this.items.includes('Planks')) cand(d + 0.6, { kind: 'barricade', target: pl, label: 'Barricade the door with planks (F)' }); } } }
     for (const n of this.npcs) if (!n.alive && !n.buried && n.h.group.visible && Math.hypot(n.x - cx, n.z - cz) < 2.4) cand(0.8, { kind: 'bury', target: n, label: `Bury ${n.name} (F)` });
-    for (const t of W.talismans) { if (t.taken) { if (this.carried) { const d = Math.hypot(t.wx - cx, t.wz - cz); if (d < 3.6) cand(d - 0.2, { kind: 'socket', target: t, label: 'Put the talisman back (F)' }); } } else if (t.hp > 0) { const d = Math.hypot(t.wx - cx, t.wz - cz); if (d < 2.4) cand(d - 0.1, { kind: 'take', target: t, label: 'Take the talisman (F) · hold R to strengthen it' }); } }
+    for (const t of W.talismans) { if (t.taken) { if (this.carried) { const d = Math.hypot(t.wx - cx, t.wz - cz); if (d < 3.6) cand(d + 0.4, { kind: 'socket', target: t, label: 'Put the talisman back (F)' }); } } else if (t.hp > 0) { const d = Math.hypot(t.wx - cx, t.wz - cz); if (d < 2.4) cand(d + 0.5, { kind: 'take', target: t, label: 'Take the talisman (F) · hold R to strengthen it' }); } }
     for (const w of this.wards) { const d = Math.hypot(w.x - cx, w.z - cz); if (d < 2.4) cand(d, { kind: 'takeward', target: w, label: 'Take the talisman (F)' }); }
     for (const it of W.interactables) { if (it.place && (it.level || 0) !== 0) continue; const d = Math.hypot(it.x - cx, it.z - cz); if (d < it.r) cand(it.kind === 'enterTunnel' ? d - 3 : d + 0.2, { kind: 'thing', target: it, label: it.label + ' (F)' }); }
     for (const id in W.places) { const pl = W.places[id]; if (!pl.size && pl.name) { const d = Math.hypot(pl.at[0] - cx, pl.at[1] - cz); if (d < (pl.id === 'cave' ? 9 : 6.5)) cand(d + 1, { kind: 'examine', target: pl, label: `Examine: ${pl.name[this.lang] || pl.name.en} (F)` }); } }
@@ -205,7 +208,7 @@ export class Game {
   }
   // put everybody where the schedule says they are right now
   snapNpcs() {
-    const W = this.world, r = Math.random;
+    const W = this.world, r = Math.random; for (const v of this.vehicles) { if (v.driver) { v.driver.drive = null; v.driver.h.group.visible = !!v.driver.alive; v.driver = null; if (v.home) { v.x = v.home.x; v.z = v.home.z; v.a = v.home.a; v.v = 0; v.g.position.set(v.x, W.heightAt(v.x, v.z), v.z); v.g.rotation.y = v.a; } } }
     for (const n of this.npcs) { if (!n.alive) continue; n.wp = []; n.destKey = null; n.say = 0; if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
       const tg = this.npcTarget(n), p = W.places[tg.place]; if (tg.pos) { n.x = tg.pos[0]; n.z = tg.pos[1]; } else if (p && p.size) { const q = p.interior(r); n.x = q[0]; n.z = q[1]; } else if (p) { n.x = p.at[0] + (r() - 0.5) * 6; n.z = p.at[1] + 4 + (r() - 0.5) * 4; } else { n.x = (r() - 0.5) * 120; n.z = (r() - 0.5) * 8; }
       n.level = 0; n.destKey = tg.pos ? 'pos:' + tg.pos : tg.place; this.placeNpc(n); }
@@ -315,7 +318,10 @@ export class Game {
   }
   examine(pl) { this.lastExamine = pl; if (pl.id && String(pl.id).startsWith('poi:')) this.knownPois.add(pl.id + ':' + Math.round(pl.x)); return this.act('I examine the ' + pl.name.en + '.'); }
   pushOutOfCar(x, z, r) {
-    const c = this.car, ca = Math.cos(c.a), sa = Math.sin(c.a), dx = x - c.x, dz = z - c.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca, hx = 1.0 + r, hz = 2.15 + r;
+    for (const o of this.vehicles) { if (o.driver) continue; const q = this.pushOutOfOne(o, x, z, r); x = q[0]; z = q[1]; } const q0 = this.pushOutOfOne(this.car, x, z, r); return q0;
+  }
+  pushOutOfOne(c, x, z, r) {
+    const ca = Math.cos(c.a), sa = Math.sin(c.a), dx = x - c.x, dz = z - c.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca, hx = 1.0 + r, hz = 2.15 + r;
     if (Math.abs(lx) >= hx || Math.abs(lz) >= hz) return [x, z]; const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); let nx = lx, nz = lz; if (px < pz) nx = (lx < 0 ? -1 : 1) * hx; else nz = (lz < 0 ? -1 : 1) * hz;
     return [c.x + nx * ca + nz * sa, c.z - nx * sa + nz * ca];
   }
@@ -356,6 +362,7 @@ export class Game {
   }
   // weapons: 1 fists, 2 pistol, 3 rifle. Click / V uses the equipped weapon, G or right mouse always fires a gun, K kicks.
   lootNpc(n) {
+    if (n.items && n.items.length) { for (const it of n.items) { this.items.push(it); this.say('system', '+ ' + it); } n.items = []; if (!n.cast.armed || n.looted) return; }
     n.looted = true; const kind = n.cast.armed; this.ammos[kind] += kind === 'rifle' ? 8 : 12; const name = kind === 'rifle' ? 'Rifle' : 'Pistol'; if (!this.items.includes(name)) this.items.push(name);
     this.say('narrator', `You take ${n.name}'s ${kind}. ${this.ammos[kind]} rounds. It is equipped (1 fists, 2 pistol, 3 rifle).`); this.equip(kind, true);
   }
@@ -466,12 +473,13 @@ export class Game {
   routeFor(n, tg) {
     const W = this.world, here = W.placeAt(n.x, n.z), wp = [];
     if (here && (!tg.place || here.id !== tg.place)) wp.push(here.doorIn, here.doorOut);
-    if (tg.pos) wp.push(tg.pos); else if (tg.place === 'patrol') wp.push([(Math.random() - 0.5) * 150, (Math.random() - 0.5) * 8]);
+    if (tg.pos) { const dest = W.placeAt(tg.pos[0], tg.pos[1]); if (dest && dest.size && (!here || here.id !== dest.id)) wp.push(dest.doorOut, dest.doorIn); wp.push(tg.pos); } else if (tg.place === 'patrol') wp.push([(Math.random() - 0.5) * 150, (Math.random() - 0.5) * 8]);
     else { const p = W.places[tg.place]; if (p && p.size) { if (!(here && here.id === p.id)) wp.push(p.doorOut, p.doorIn); wp.push(p.interior(Math.random)); } else if (p) wp.push([p.at[0] + (Math.random() - 0.5) * 6, p.at[1] + 4 + (Math.random() - 0.5) * 4]); }
     return wp;
   }
   stepNpc(n, dt) {
     if (n.inVan) { n.h.group.visible = false; return; }
+    if (n.drive && this.npcDriveStep(n, dt)) { n.t += dt; return; }
     this.world.colLevel = n.level || 0; n.t += dt; if (n.say > 0) n.say -= dt; if (n.cd > 0) n.cd -= dt; if (!n.alive) return;
     const W = this.world, P = this.player, pcx = this.inCar ? this.car.x : P.x, pcz = this.inCar ? this.car.z : P.z, dP = Math.hypot(n.x - pcx, n.z - pcz); let sp = 0, aiming = false;
     if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
@@ -496,7 +504,8 @@ export class Game {
     }
     if (n.swing > 0) n.swing -= dt;
     if (!aiming && !fighting) {
-      const tg = this.npcTarget(n), key = tg.pos ? 'pos:' + tg.pos : tg.place;
+      const tg = this.npcTarget(n), key = tg.pos ? 'pos:' + tg.pos : tg.place; if (!n.drive && this.npcDriveStart(n, tg)) { n.t += dt; return; }
+      if (this.npcDuty(n, dt)) { /* busy with a duty: the override set by the duty steers the walk below */ }
       if (n.destKey !== key || (tg.place === 'patrol' && !n.wp.length && (n.idle -= dt) < 0)) { n.destKey = key; n.wp = this.routeFor(n, tg); n.idle = 8 + Math.random() * 12; }
       const hurry = (this.clock.min >= this.pack.clock.sunset - 45 && !W.placeAt(n.x, n.z)) || n.fleeUntil > this.clock.abs;
       if (this.talking === n) n.a += angDiff(n.a, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * Math.min(1, dt * 6);
@@ -629,6 +638,79 @@ export class Game {
   // ---------------------------------------------------------------- van (Thomas)
   pathAt(s) { const rp = this.world.roadPath; if (!this.cum) { this.cum = [0]; for (let i = 1; i < rp.length; i++) this.cum.push(this.cum[i - 1] + Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1])); }
     s = clamp(s, 0, this.cum[this.cum.length - 1]); let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const u = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1), a = rp[i - 1], b = rp[i]; return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]))]; }
+  // ---------------------------------------------------------------- vehicles, keys and things lying around
+  keyName(id) { const d = (this.pack.vehicles || []).find(v => v.id === id); return 'Keys: ' + (d ? d.label : id); }
+  hasKey(v) { return this.items.includes('Keys: ' + v.label); }
+  initVehicles() {
+    for (const v of this.vehicles || []) this.scene.remove(v.g); this.vehicles = []; const W = this.world;
+    for (const d of this.pack.vehicles || []) { const p = W.places[d.at]; if (!p || !p.size) continue; const fp = p.fp, lx = p.size[0] * 0.36, lz = p.size[1] / 2 + 5.5, x = p.at[0] + lx * fp.c + lz * fp.s, z = p.at[1] - lx * fp.s + lz * fp.c, a = p.a + Math.PI / 2;
+      const g = d.kind === 'pickup' ? M.makePickup(d.color) : M.makeCar({ body: d.color }); if (!g.userData.lampMat) g.userData.lampMat = new THREE.MeshBasicMaterial({ color: 0x666650 }); this.scene.add(g);
+      const v = { id: d.id, label: d.label, owner: d.owner, x, z, a, v: 0, fuel: 0.8, g, home: { x, z, a }, driver: null }; g.position.set(x, W.heightAt(x, z), z); g.rotation.y = a; this.vehicles.push(v); }
+  }
+  initDrops() { for (const d of this.drops || []) this.scene.remove(d.g); this.drops = []; }
+  // you can drive any vehicle whose keys you carry; your old car stays where you leave it
+  enterVehicle(v) {
+    if (v.driver) { this.say('system', 'Somebody is driving it.'); return; } const old = this.car; old.v = 0; this.vehicles = this.vehicles.filter(o => o !== v); this.vehicles.push(old); this.car = v; v.v = 0; v.home = null; this.enterCar(); this.say('system', 'You get into ' + v.label + '.');
+  }
+  dropItem(name) {
+    if (name === 'Talisman') { this.placeTalisman(); return; } const i = this.items.indexOf(name); if (i < 0) return; this.items.splice(i, 1); if ((name === 'Pistol' || name === 'Rifle') && this.weapon === name.toLowerCase()) this.equip('fists', true);
+    const P = this.player, x = P.x - Math.sin(P.a) * 0.9, z = P.z - Math.cos(P.a) * 0.9, isKey = name.startsWith('Keys'), g = new THREE.Group(), m = new THREE.Mesh(isKey ? new THREE.BoxGeometry(0.22, 0.05, 0.1) : new THREE.BoxGeometry(0.34, 0.2, 0.34), new THREE.MeshLambertMaterial({ color: isKey ? 0xd8b84a : /pistol|rifle/i.test(name) ? 0x2a2a2e : 0x9a7a4a }));
+    m.position.y = isKey ? 0.04 : 0.12; g.add(m); g.position.set(x, this.world.heightAt(x, z), z); this.scene.add(g); this.drops.push({ name, x, z, g, t: this.time, by: 'player' }); this.say('system', 'Dropped ' + name + '.'); this.dir.note('act', 'dropped ' + name);
+  }
+  pickUpDrop(d) { this.scene.remove(d.g); this.drops = this.drops.filter(o => o !== d); this.items.push(d.name); this.say('system', 'Picked up ' + d.name + '.'); this.dir.note('act', 'picked up ' + d.name); }
+  // hand something to the nearest person
+  giveItem(name) {
+    const P = this.player; let n = null, bd = 4; for (const o of this.npcs) if (o.alive && !o.inVan) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < bd) { bd = d; n = o; } } if (!n) { this.say('system', 'Nobody is close enough.'); return; }
+    if (n.hostile) { this.npcSpeak(n, 'I do not want anything from you.'); return; } const i = this.items.indexOf(name); if (i < 0) return; this.items.splice(i, 1); (n.items = n.items || []).push(name); n.trust = (n.trust || 0) + 0.5;
+    if ((name === 'Pistol' || name === 'Rifle') && this.weapon === name.toLowerCase()) this.equip('fists', true); this.say('system', `You give ${name} to ${n.name}.`); this.npcSpeak(n, name.startsWith('Keys') ? 'Thanks. I will look after these.' : 'Thank you.'); this.dir.note('act', `gave ${name} to ${n.id}`);
+  }
+  // people give each other things (and the player) too: the game master can order it, and so can the story
+  transfer(fromN, name, to) {
+    const i = (fromN.items || []).indexOf(name); if (i < 0) return false; fromN.items.splice(i, 1);
+    if (to === 'player' || !to) { this.items.push(name); this.say('system', `${fromN.name} gives you ${name}.`); } else { const t = this.npcs.find(n => n.id === to); if (!t) { fromN.items.push(name); return false; } (t.items = t.items || []).push(name); }
+    this.dir.note('act', `${fromN.id} gave ${name} to ${to || 'player'}`); return true;
+  }
+  // the people look after things: a talisman lying around is carried back to a house that lacks one; dropped keys go back to their owner
+  npcDuty(n, dt) {
+    if (n.drive || n.hostile || n.afraid || this.talking === n || (this.isNight() && !this.world.placeAt(n.x, n.z))) return false; const abs = this.clock.abs, W = this.world; n.dutyT = (n.dutyT || 0) - dt;
+    const pull = (x, z) => { const same = n.override && n.override.pos && Math.hypot(n.override.pos[0] - x, n.override.pos[1] - z) < 0.6; if (same) n.override.until = abs + 4; else { n.override = { pos: [x, z], until: abs + 4 }; n.destKey = null; } };
+    if (n.carryWard !== undefined && n.carryWard !== null) { // carrying a talisman to its mount
+      const t = n.dutyTarget; if (!t) { n.carryWard = null; return false; } pull(t.wx, t.wz);
+      if (Math.hypot(t.wx - n.x, t.wz - n.z) < 1.6) { const pl = W.places[t.place]; if (t.taken) { t.hp = n.carryWard; t.taken = false; t.mesh.visible = true; t.stone.visible = true; if (pl.barrier) pl.barrier.off = t.hp <= 0; this.say('narrator', `${n.name} hangs the talisman back on its mount at ${pl.name.en}.`); this.dir.note('act', `${n.id} reattached the talisman at ${t.place}`); } else { t.hp = Math.min(100, Math.max(t.hp, n.carryWard)); } n.carryWard = null; n.dutyTarget = null; n.override = null; n.destKey = null; if (n.dutyT < 0.5) n.dutyT = 4; }
+      return true;
+    }
+    if (n.errand) { const o = n.errand.to === 'player' ? { x: this.player.x, z: this.player.z, id: 'player' } : this.npcs.find(q => q.id === n.errand.to && q.alive); if (!o) { n.errand = null; return false; } pull(o.x, o.z); if (Math.hypot(o.x - n.x, o.z - n.z) < 2.4) { const e = n.errand; n.errand = null; n.override = null; n.destKey = null; this.transfer(n, e.item, e.to); this.npcSpeak(n, e.to === 'player' ? 'You dropped these. Here.' : 'These are yours, I think.'); } return true; }
+    if (n.dutyT > 0) return false; n.dutyT = 1.2;
+    for (const w of this.wards) { if (w.hp <= 0 || (w.claim && w.claim !== n && this.npcs.includes(w.claim) && w.claim.alive)) continue; if (Math.hypot(w.x - n.x, w.z - n.z) > 70) continue; w.claim = n; pull(w.x, w.z);
+      if (Math.hypot(w.x - n.x, w.z - n.z) < 1.6) { this.scene.remove(w.g); this.wards = this.wards.filter(o => o !== w); n.carryWard = w.hp; const open = W.talismans.filter(t => t.taken && W.places[t.place].protected).sort((a, b) => (b.place === n.cast.home) - (a.place === n.cast.home) || Math.hypot(a.wx - n.x, a.wz - n.z) - Math.hypot(b.wx - n.x, b.wz - n.z)); const home = W.places[n.cast.home];
+        n.dutyTarget = open[0] || (home && home.talisman ? home.talisman : null); this.npcSpeak(n, open[0] ? 'Somebody left this lying around. It belongs on a house. I will put it back.' : 'I will keep this safe.'); }
+      return true; }
+    for (const d of this.drops) { if (Math.hypot(d.x - n.x, d.z - n.z) > 16 || this.time - d.t < 4) continue; const isKey = d.name.startsWith('Keys'), v = (this.vehicles.concat([this.car])).find(c => 'Keys: ' + c.label === d.name), owner = v && v.owner; if (!isKey && Math.random() > 0.02) continue;
+      pull(d.x, d.z); if (Math.hypot(d.x - n.x, d.z - n.z) < 1.3) { this.scene.remove(d.g); this.drops = this.drops.filter(o => o !== d); (n.items = n.items || []).push(d.name); if (isKey && owner && owner !== n.id && (owner === 'player' || this.npcs.some(q => q.id === owner && q.alive))) { n.errand = { item: d.name, to: owner }; this.npcSpeak(n, owner === 'player' ? 'Keys. Those must be yours.' : 'These belong to someone. I will bring them back.'); } n.override = null; n.destKey = null; }
+      return true; }
+    return false;
+  }
+  // people with the keys drive between faraway places in the daytime; you see them go
+  npcDriveStart(n, tg) {
+    if (n.drive || this.isNight() || n.hostile || !tg.place || tg.place === 'patrol') return false; const p = this.world.places[tg.place]; if (!p || !p.doorOut || this.clock.min > this.pack.clock.sunset - 50) return false; if (Math.hypot(p.doorOut[0] - n.x, p.doorOut[1] - n.z) < 110) return false;
+    const v = (this.vehicles || []).find(c => !c.driver && (n.items || []).includes('Keys: ' + c.label) && Math.hypot(c.x - n.x, c.z - n.z) < 90); if (!v) return false; n.drive = { v, dest: [p.doorOut[0], p.doorOut[1]], phase: 'walk' }; v.driver = n; return true;
+  }
+  npcDriveStep(n, dt) {
+    const D = n.drive, v = D.v, W = this.world; if (!v || !n.alive) { n.drive = null; return false; }
+    if (D.phase === 'walk') { const dx = v.x - n.x, dz = v.z - n.z, d = Math.hypot(dx, dz); if (d < 2.6) { D.phase = 'drive'; n.h.group.visible = false; D.route = this.driveRoute(v, D.dest); D.ri = 0; return true; }
+      n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 7); const r = W.collide(n.x - Math.sin(n.a) * 2.2 * dt, n.z - Math.cos(n.a) * 2.2 * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; n.speed = 2.2; n.h.pose(n.t, 2.2); this.placeNpc(n); return true; }
+    if (D.phase === 'drive') { const w = D.route[D.ri]; if (!w) { D.phase = 'exit'; return true; } const dx = w[0] - v.x, dz = w[1] - v.z, d = Math.hypot(dx, dz); if (d < 3.5) { D.ri++; return true; }
+      const want = Math.atan2(-dx, -dz); v.a += angDiff(v.a, want) * Math.min(1, dt * 2.4); const P = this.inCar ? this.car : this.player, ahead = Math.hypot(P.x - v.x, P.z - v.z) < 7 && Math.cos(Math.atan2(-(P.x - v.x), -(P.z - v.z)) - v.a) > 0.7; v.v += (ahead ? -14 * dt * Math.sign(v.v || 1) : (D.ri >= D.route.length - 3 ? 4 - v.v : 9 - v.v) * dt * 1.5); v.v = clamp(v.v, 0, 11); if (ahead) v.v = Math.max(0, v.v - 20 * dt);
+      v.x += -Math.sin(v.a) * v.v * dt; v.z += -Math.cos(v.a) * v.v * dt; const y = W.heightAt(v.x, v.z); v.g.position.set(v.x, y, v.z); v.g.rotation.y = v.a; for (const wh of v.g.userData.wheels || []) wh.rotation.x -= v.v * dt * 2.6; return true; }
+    if (D.phase === 'exit') { v.v = 0; const c = Math.cos(v.a), sn = Math.sin(v.a); n.x = v.x - c * 2.2; n.z = v.z + sn * 2.2; n.h.group.visible = true; n.wp = []; n.destKey = null; n.drive = null; v.driver = null; v.home = null; this.placeNpc(n); return false; }
+    return false;
+  }
+  driveRoute(v, dest) {
+    const W = this.world, main = W.streets[0], pts = main.pts.slice(0, main.join), ni = (arr, x, z) => { let k = 0, bd = 1e9; arr.forEach((q, i) => { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; k = i; } }); return k; };
+    const route = [[v.x, v.z]]; let track = null, tk = 0, td = 1e9; for (const st of W.streets) { if (st.main) continue; const k = ni(st.pts, dest[0], dest[1]), d = Math.hypot(st.pts[k][0] - dest[0], st.pts[k][1] - dest[1]); if (d < td) { td = d; track = st; tk = k; } }
+    const useTrack = track && td < 40, endMain = useTrack ? ni(pts, track.pts[0][0], track.pts[0][1]) : ni(pts, dest[0], dest[1]), i0 = ni(pts, v.x, v.z), step = endMain >= i0 ? 1 : -1; for (let i = i0; i !== endMain + step; i += step) if ((i - i0) % 2 === 0 || i === endMain) route.push(pts[i]);
+    if (useTrack) for (let i = 0; i <= tk; i += 2) route.push(track.pts[i]); route.push(dest); return route;
+  }
   // the road the opening vehicle drives: the arrival road, continued along the village road to the sheriff's station
   leadAt(s) {
     if (!this._lead) { const W = this.world, rp = W.roadPath, main = W.streets[0], sh = W.places.sheriff; let k = 1, bd = 1e9; for (let i = 0; i < main.join; i++) { const d = Math.hypot(main.pts[i][0] - sh.doorOut[0], main.pts[i][1] - sh.doorOut[1]); if (d < bd) { bd = d; k = i; } }
@@ -698,10 +780,12 @@ export class Game {
   stepCar(dt) {
     const c = this.car, k = this.keys, W = this.world; if (c.fuel <= 0) { c.v *= 1 - Math.min(1, dt * 1.5); }
     const thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), steer = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
-    if (this.inCar && c.fuel > 0) { if (thr > 0) c.v += (c.v < 0 ? 16 : 8.5) * dt; else if (thr < 0) c.v -= (c.v > 0 ? 16 : 5) * dt; }
+    // the longer you keep the pedal down at speed, the more the car has: after about 8 seconds it reaches roughly 160 km/h
+    this.carBoost = this.carBoost || 0; if (this.inCar && c.fuel > 0 && thr > 0 && c.v > 14 && !k.Space) this.carBoost = Math.min(1, this.carBoost + dt / 7.5); else this.carBoost = Math.max(0, this.carBoost - dt * (thr < 0 || k.Space ? 0.8 : 0.22)); const boost = this.carBoost;
+    if (this.inCar && c.fuel > 0) { if (thr > 0) c.v += (c.v < 0 ? 16 : 8.5 + 6 * boost) * dt; else if (thr < 0) c.v -= (c.v > 0 ? 16 : 5) * dt; }
     if (this.inCar && k.Space) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 24 * dt);
-    c.v *= 1 - 0.28 * dt; if (!thr) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); c.v = clamp(c.v, -6, 21);
-    if (this.inCar) c.a += steer * 1.45 * dt * clamp(c.v / 6, -1, 1);
+    c.v *= 1 - (0.28 - 0.2 * boost) * dt; if (!thr) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); c.v = clamp(c.v, -6, 21 + 25 * boost);
+    if (this.inCar) c.a += steer * 1.45 * dt * clamp(c.v / 6, -1, 1) / (1 + Math.max(0, Math.abs(c.v) - 15) / 16);   // fast cars turn more gently
     const fx = -Math.sin(c.a), fz = -Math.cos(c.a); let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt, hit = false;
     for (const off of [1.35, -1.35, 0]) { const r = W.collide(nx + fx * off, nz + fz * off, 1.0); if (r[2]) { hit = true; nx += r[0] - (nx + fx * off); nz += r[1] - (nz + fz * off); } }
     // people are solid for the car too (NPCs, the girl, creatures): you cannot drive through them
@@ -712,7 +796,8 @@ export class Game {
         if (d < 1.5) { const sp = Math.abs(c.v);
           if (sp > 2.5) { if (!(o.ramCd > 0)) { o.ramCd = 0.7; o.x += fx * Math.sign(c.v) * 1.6; o.z += fz * Math.sign(c.v) * 1.6; if (o.id === 'creature') this.hitCreature(o, sp * 4.5, 2.2, true); else this.hitNpc(o, sp * 7, 'car'); c.v *= 0.75; this.audio.crash(); } break; }
           const k = d > 1e-4 ? 1.5 / d : 0; nx += (o.x + (d > 1e-4 ? dx * k : 1.5)) - ox; nz += (o.z + (d > 1e-4 ? dz * k : 0)) - oz; hit = true; } } }
-    if (hit && Math.abs(c.v) > 3) { this.audio.crash(); } if (hit) c.v *= 0.35; c.x = nx; c.z = nz; if (this.inCar && Math.abs(c.v) > 0.5) c.fuel = Math.max(0, c.fuel - Math.abs(c.v) * dt * 0.000011);
+    for (const o of this.vehicles) { for (const off of [1.5, 0, -1.5]) { const ox = nx + fx * off, oz = nz + fz * off; for (const so of [1.5, 0, -1.5]) { const qx = o.x - Math.sin(o.a) * so, qz = o.z - Math.cos(o.a) * so, dx = ox - qx, dz = oz - qz, d = Math.hypot(dx, dz); if (d < 2.1) { const k = d > 1e-4 ? 2.1 / d : 0; nx += (qx + (d > 1e-4 ? dx * k : 2.1)) - ox; nz += (qz + (d > 1e-4 ? dz * k : 0)) - oz; hit = true; } } } }
+    if (hit && Math.abs(c.v) > 3) { this.audio.crash(); } if (hit) { c.v *= 0.35; this.carBoost = 0; } c.x = nx; c.z = nz; if (this.inCar && Math.abs(c.v) > 0.5) c.fuel = Math.max(0, c.fuel - Math.abs(c.v) * dt * 0.000011);
     const y = W.heightAt(c.x, c.z), yf = W.heightAt(c.x + fx * 1.4, c.z + fz * 1.4), yb = W.heightAt(c.x - fx * 1.4, c.z - fz * 1.4); c.g.position.set(c.x, y, c.z); c.g.rotation.order = 'YXZ'; c.g.rotation.y = c.a; c.g.rotation.x = Math.atan2(yf - yb, 2.8);
     for (const w of c.g.userData.wheels) w.rotation.x -= c.v * dt * 2.6;
   }
@@ -750,7 +835,7 @@ export class Game {
     const dark = f < 0.55 || this.inside; const on = this.torchOn && !this.inCar && (f < 0.7); { const pa = this.player.a, pp = this.player; this.torch.position.set(pp.x - Math.sin(pa) * 0.4, (pp.y || 0) + 1.5, pp.z - Math.cos(pa) * 0.4); this.torch.target.position.set(pp.x - Math.sin(pa) * 12, (pp.y || 0) + 0.2, pp.z - Math.cos(pa) * 12); }
     this.torch.intensity = on ? lerp(380, 150, f) * (this.underground ? 2 : 1) * (this.torchBoost > this.time ? 1.5 : 1) * (this.blackoutT > 0 ? 0.4 + 0.6 * Math.random() : 1) : 0;
     this.headL.intensity = this.inCar && f < 0.75 ? 700 : 0; const c0 = this.car; this.headL.position.set(c0.x - Math.sin(c0.a) * 2, 1.0, c0.z - Math.cos(c0.a) * 2); this.headL.target.position.set(c0.x - Math.sin(c0.a) * 20, 0.2, c0.z - Math.cos(c0.a) * 20);
-    this.car.g.userData.lampMat.color.setHex(this.inCar && f < 0.75 ? 0xfff2b0 : 0x666650);
+    if (this.car.g.userData.lampMat) this.car.g.userData.lampMat.color.setHex(this.inCar && f < 0.75 ? 0xfff2b0 : 0x666650);
     // windows + porch + interior lights
     this.winT = (this.winT || 0) - dt; if (this.winT <= 0) { this.winT = 0.4; const night = 1 - f, off = this.blackoutT > 0;
       for (const w of this.world.windows) { if (w.place.hash === undefined) w.place.hash = ['sheriff', 'diner', 'colony', 'matthews'].includes(w.place.id) || Math.abs(Math.sin(w.place.at[0] * 12.9898 + w.place.at[1] * 78.233)) > 0.35; const lit = !off && night > 0.3 && w.place.hash; w.mat.color.setHex(lit ? 0xffd78a : 0x1a2128); }
@@ -814,14 +899,14 @@ export class Game {
   toggleInv() { const el = this.ui.inv; el.hidden = !el.hidden; if (el.hidden) return; document.exitPointerLock?.(); this.renderInv(); }
   renderInv() {
     const el = this.ui.inv, counts = {}; for (const i of this.items) counts[i] = (counts[i] || 0) + 1; const FOOD = /food|sandwich|soup|meal|coffee|thermos/i;
-    const rows = Object.entries(counts).map(([name, n]) => { const a = []; if (FOOD.test(name)) a.push(['Eat', 'eat']); if (name === 'Bandages') a.push(['Use', 'use']); if (name === 'Batteries') a.push(['Use', 'use']); if (name === 'Pistol' || name === 'Rifle') a.push(['Equip', 'equip']); if (name === 'Planks') a.push(['Barricade', 'barricade']); if (name === 'Fuel can') a.push(['Refuel car', 'fuel']); if (/diary|drawing|page|compass|photograph|sensor/i.test(name)) a.push(['Study', 'study']); a.push(['Drop', 'drop']);
+    const rows = Object.entries(counts).map(([name, n]) => { const a = []; if (FOOD.test(name)) a.push(['Eat', 'eat']); if (name === 'Bandages') a.push(['Use', 'use']); if (name === 'Batteries') a.push(['Use', 'use']); if (name === 'Pistol' || name === 'Rifle') a.push(['Equip', 'equip']); if (name === 'Planks') a.push(['Barricade', 'barricade']); if (name === 'Fuel can') a.push(['Refuel car', 'fuel']); if (/diary|drawing|page|compass|photograph|sensor/i.test(name)) a.push(['Study', 'study']); a.push(['Drop', 'drop']); if (!name.startsWith('Keys: Your') || true) a.push(['Give', 'give']);
       return `<div class="row"><b>${name}${n > 1 ? ' x' + n : ''}</b>${a.map(x => `<button data-n="${name}" data-a="${x[1]}">${x[0]}</button>`).join('')}</div>`; }).join('');
     el.innerHTML = `<h3>Inventory</h3><div class="dim">Health ${Math.round(this.player.hp)} / Heat ${this.heat} / Weapon: ${this.weapon || 'fists'}${this.carried ? ' / Carrying a talisman (' + Math.round(this.carried.hp) + '%)' : ''}</div><hr>${rows || '<div class="dim">Nothing.</div>'}<div class="dim" style="margin-top:8px">I or Esc closes.</div>`;
     el.querySelectorAll('button').forEach(b => { b.onclick = () => { this.useItem(b.dataset.n, b.dataset.a); this.renderInv(); }; });
   }
   useItem(name, how) {
     const rm = () => { const i = this.items.indexOf(name); if (i >= 0) this.items.splice(i, 1); };
-    if (how === 'drop') { rm(); this.say('system', 'Dropped ' + name + '.'); } else if (how === 'eat') { rm(); this.player.hp = Math.min(100, this.player.hp + 18); this.say('narrator', `You eat the ${name.toLowerCase()}. It helps.`); }
+    if (how === 'drop') { this.dropItem(name); } else if (how === 'give') { this.giveItem(name); } else if (how === 'eat') { rm(); this.player.hp = Math.min(100, this.player.hp + 18); this.say('narrator', `You eat the ${name.toLowerCase()}. It helps.`); }
     else if (how === 'use' && name === 'Bandages') this.useBandage(); else if (how === 'use' && name === 'Batteries') { rm(); this.torchBoost = this.time + 300; this.say('narrator', 'Fresh batteries. The torch burns brighter for a while.'); }
     else if (how === 'equip') this.equip(name === 'Rifle' ? 'rifle' : 'pistol'); else if (how === 'barricade') this.barricadeNearest();
     else if (how === 'fuel') { if (Math.hypot(this.car.x - this.player.x, this.car.z - this.player.z) < 5) { rm(); this.car.fuel = Math.min(1, this.car.fuel + 0.4); this.say('narrator', 'You pour fuel into the tank.'); } else this.say('system', 'Stand next to the car.'); }
@@ -940,6 +1025,7 @@ export class Game {
     const D = this.inCar ? this.camDist + 3.4 : this.camDist, cy = this.camYaw, pit = this.camPitch, hx = Math.sin(cy) * Math.cos(pit) * D, hz = Math.cos(cy) * Math.cos(pit) * D, hy = Math.sin(pit) * D;
     let cx = tx + hx, cz = tz + hz, cyy = ty + hy; const gh = this.world.heightAt(cx, cz) + 0.6; if (cyy < gh) cyy = gh; if (this.underground) cyy = Math.min(cyy, 2.9); cam.position.set(cx, cyy, cz);
     if (this.underground || this.world.placeAt(tx, tz)) for (let t = 1; t > 0.1; t -= 0.1) { const x = tx + (cx - tx) * t, z = tz + (cz - tz) * t; if (!this.world.collide(x, z, 0.35)[2]) { cam.position.set(x, ty + (cyy - ty) * t, z); break; } }
+    { const tf = this.inCar ? 62 + clamp((Math.abs(this.car.v) - 14) * 0.55, 0, 16) : 62; if (Math.abs(cam.fov - tf) > 0.05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 3 + 0.001); cam.updateProjectionMatrix(); } }
     cam.lookAt(tx, ty + (this.inCar ? 0.2 : 0.1), tz);
     if (this.sleeping) cam.position.y += 0;
   }

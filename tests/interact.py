@@ -11,7 +11,7 @@ try:
           g.npcs.forEach(n => { n.override = { pos: [n.x, n.z], until: 1e9 }; });
           const sh = W.places.sheriff; const standAt = (x, z) => { g.inCar = false; g.player.x = x; g.player.z = z; step(2); };
           // 1. door: closed door blocks, open lets the player through
-          const outside = sh.doorOut, inside = sh.doorIn; standAt(outside[0], outside[1]); out.doorLabel = g.interact && g.interact.label;
+          const outside = [sh.door.wx + (sh.doorOut[0] - sh.door.wx) * 0.55, sh.door.wz + (sh.doorOut[1] - sh.door.wz) * 0.55], inside = sh.doorIn; standAt(outside[0], outside[1]); out.doorLabel = g.interact && g.interact.label;
           let blocked = true; const dir = [inside[0]-outside[0], inside[1]-outside[1]], L = Math.hypot(...dir); g.keys.KeyW = false;
           const walk = () => { for (let i = 0; i < 90; i++) { const r = W.collide(g.player.x + dir[0]/L*0.12, g.player.z + dir[1]/L*0.12, 0.38); g.player.x = r[0]; g.player.z = r[1]; } return !!W.placeAt(g.player.x, g.player.z); };
           out.enteredClosed = walk(); standAt(outside[0], outside[1]); g.interact.kind === 'door' && g.pressF(); step(40); out.doorOpen = +sh.door.open.toFixed(2); out.enteredOpen = walk();

@@ -67,17 +67,24 @@ export const pack = {
     { id: 'invertedtree', kind: 'landmark', name: { nl: 'Omgekeerde boom', en: 'Inverted tree' }, at: [330, -310], canon: 'low', hidden: true,
       desc: 'Not in the series as such; Part of this campaign\'s hidden puzzle. Do not reveal on the map.' },
   ],
+  // vehicles that stand in the village; the keys are carried by people (keys: ids of vehicles a cast member owns)
+  vehicles: [
+    { id: 'car_player', label: 'Your car', owner: 'player' },
+    { id: 'truck_sheriff', label: "Sheriff's truck", kind: 'pickup', color: 0x3a5a3a, at: 'sheriff', owner: 'boyd' },
+    { id: 'pickup_colony', label: 'Colony pickup', kind: 'pickup', color: 0x5a3a2a, at: 'colony', owner: 'donna' },
+    { id: 'car_jade', label: "Jade's car", kind: 'car', color: 0x2f4a6a, at: 'house_c', owner: 'jade' },
+  ],
   lake: { at: [-300, 200], r: 120 },
   // ---- people ----
   cast: [
-    { id: 'boyd', veteran: true, intro: 'Sheriff Boyd Stevens. You are a long way from anywhere, and it is getting late. Follow my truck and do not stop for anything. Nobody is on this road after dark.', name: 'Boyd Stevens', role: 'sheriff', armed: 'pistol', home: 'sheriff', canon: 'high', look: { skin: 0.55, shirt: [0.25, 0.3, 0.2], pants: [0.2, 0.22, 0.25], hat: [0.35, 0.28, 0.2], hair: [0.2, 0.15, 0.1] },
+    { id: 'boyd', keys: ['truck_sheriff'], veteran: true, intro: 'Sheriff Boyd Stevens. You are a long way from anywhere, and it is getting late. Follow my truck and do not stop for anything. Nobody is on this road after dark.', name: 'Boyd Stevens', role: 'sheriff', armed: 'pistol', home: 'sheriff', canon: 'high', look: { skin: 0.55, shirt: [0.25, 0.3, 0.2], pants: [0.2, 0.22, 0.25], hat: [0.35, 0.28, 0.2], hair: [0.2, 0.15, 0.1] },
       traits: 'Careful, sceptical, protective. Keeps a notebook of every event. Does not send anyone out without proof. Will not be pushed.',
       day: [['sheriff', 480], ['diner', 720], ['sheriff', 780], ['patrol', 960], ['sheriff', 1020]] },
     { id: 'kenny', veteran: true, intro: 'Deputy Kenny Liu. Keep your hands where I can see them, please. Sorry. We have had bad experiences with people who just show up.', name: 'Kenny Liu', role: 'deputy', armed: 'rifle', home: 'sheriff', canon: 'high', look: { skin: 0.6, shirt: [0.3, 0.32, 0.25], pants: [0.2, 0.22, 0.25], hat: null, hair: [0.05, 0.05, 0.05] },
       traits: 'Young deputy, loyal to Boyd, armed, nervous. Suspicious of strangers who know too much.', day: [['sheriff', 480], ['patrol', 600], ['diner', 720], ['sheriff', 800]] },
-    { id: 'donna', veteran: true, intro: 'Donna Raines. You are on land I am responsible for. Do you work, or do you take?', name: 'Donna Raines', role: 'colony leader', home: 'colony', canon: 'high', look: { skin: 0.5, shirt: [0.55, 0.3, 0.3], pants: [0.2, 0.2, 0.22], hat: null, hair: [0.3, 0.2, 0.15] },
+    { id: 'donna', keys: ['pickup_colony'], veteran: true, intro: 'Donna Raines. You are on land I am responsible for. Do you work, or do you take?', name: 'Donna Raines', role: 'colony leader', home: 'colony', canon: 'high', look: { skin: 0.5, shirt: [0.55, 0.3, 0.3], pants: [0.2, 0.2, 0.22], hat: null, hair: [0.3, 0.2, 0.15] },
       traits: 'Runs Colony House; practical, controlling, protective of her people, offers nothing for free.', day: [['colony', 480], ['diner', 700], ['colony', 800]] },
-    { id: 'jade', veteran: true, intro: "I'm Jade. You came from outside? Tell me exactly how long the drive took you, and what your clock says. It matters more than you think.", name: 'Jade Herrera', role: 'scientist', home: 'house_c', canon: 'high', look: { skin: 0.45, shirt: [0.3, 0.45, 0.5], pants: [0.25, 0.25, 0.28], hat: null, hair: [0.1, 0.07, 0.05] },
+    { id: 'jade', keys: ['car_jade'], veteran: true, intro: "I'm Jade. You came from outside? Tell me exactly how long the drive took you, and what your clock says. It matters more than you think.", name: 'Jade Herrera', role: 'scientist', home: 'house_c', canon: 'high', look: { skin: 0.45, shirt: [0.3, 0.45, 0.5], pants: [0.25, 0.25, 0.28], hat: null, hair: [0.1, 0.07, 0.05] },
       traits: 'Observer, loves hypotheses and data; asks what is rule and what is intention. Keeps notes.', day: [['house_c', 480], ['cemetery', 600], ['diner', 720], ['church', 800]] },
     { id: 'tabitha', veteran: true, intro: "You are real, aren't you? I can tell. Do not go back the way you came; the road only gets longer.", timid: true, name: 'Tabitha Matthews', role: 'villager', home: 'matthews', canon: 'high', look: { skin: 0.5, shirt: [0.4, 0.45, 0.3], pants: [0.25, 0.28, 0.3], hat: null, hair: [0.35, 0.2, 0.1] },
       traits: 'Has died and returned; hears things. Gentle, haunted, can feel when the Boy in White is near.', day: [['matthews', 480], ['church', 620], ['diner', 740], ['matthews', 820]] },
