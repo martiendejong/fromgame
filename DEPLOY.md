@@ -1,6 +1,6 @@
 # Putting FROM online behind a Jengo IAM sign-in
 
-Status: **code and tests are ready; nothing has been deployed.** The steps below need approval (IAM production change, new DNS record and
+Status: **LIVE at https://from.martiendejong.nl since 2026-12-06 (sign-in with a Jengo IAM account required).** The text below is the runbook that was used. The steps below need approval (IAM production change, new DNS record and
 service on the dev server, an OpenAI key on the server). Nobody can open the game anonymously: the Node server refuses to start on a
 non-loopback address unless `AUTH_MODE=iam`, and every route except `/health` and `/auth/*` needs a signed session.
 
