@@ -24,8 +24,8 @@ export class Director {
   }
   note(kind, text) { this.log.push({ t: fmtTime(this.g.clock.min), kind, text: String(text).slice(0, 240) }); if (this.log.length > 60) this.log.shift(); }
   // ---- LLM call ----
-  async ask(mode, text, npcId) {
-    const body = { mode, text, npc: npcId || null, state: this.snapshot(), lang: this.g.lang };
+  async ask(mode, text, npcId, extra) {
+    const body = { mode, text, npc: npcId || null, state: this.snapshot(), lang: this.g.lang, extra: extra || null };
     try {
       const r = await fetch('/api/gm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       if (r.status === 401 && !this.expiredShown) { this.expiredShown = true; this.g.say('system', 'Your sign-in has expired. Reload the page to sign in again (your last saved morning is kept).'); }

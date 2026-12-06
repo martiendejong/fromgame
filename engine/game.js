@@ -109,10 +109,10 @@ export class Game {
   }
   // ---------------------------------------------------------------- messaging
   say(kind, text, who) {
-    if (!text) return; const names = { narrator: '', system: '', you: this.lang === 'nl' ? 'Jij' : 'You', radio: 'Radio', voice: '???', npc: who || '' };
+    if (!text) return; if (this.capture) { this.capture.push({ kind, text: String(text), who }); this.dir.note(kind, (who ? who + ': ' : '') + text); return; } const names = { narrator: '', system: '', you: this.lang === 'nl' ? 'Jij' : 'You', radio: 'Radio', voice: '???', npc: who || '' };
     const nm = kind === 'npc' ? ((this.npcs.find(n => n.id === who) || this.extra.find(n => n.id === who) || { name: who === 'creature' ? 'Creature' : null }).name || who || '') : names[kind] ?? ''; this.ui.addLog(kind, nm, text); this.dir.note(kind, (nm ? nm + ': ' : '') + text);
   }
-  npcSpeak(n, text) { this.say('npc', text, n.id); this.ui.bubble(n.bk || n.id, text, 6000); n.say = 6; if (this.talking === n) this.ui.dlg.querySelector('#dlgtxt').textContent = text; }
+  npcSpeak(n, text) { if (this.capture) { this.say('npc', text, n.id); return; } this.say('npc', text, n.id); this.ui.bubble(n.bk || n.id, text, 6000); n.say = 6; if (this.talking === n) this.ui.dlg.querySelector('#dlgtxt').textContent = text; }
   setObjective(t) { this.objective = t; this.ui.hud.querySelector('#obj').textContent = t ? this.t('objective') + ': ' + t : ''; }
   // ---------------------------------------------------------------- interactions
   pressF() {
@@ -179,6 +179,82 @@ export class Game {
       else { tx = ex; tz = top; }
     }
     return [pl.at[0] + tx * fp.c + tz * fp.s, pl.at[1] - tx * fp.s + tz * fp.c];
+  }
+  // ---------------------------------------------------------------- the dormant village
+  // Far from the village nothing of it is simulated or drawn. Coming back, the time that passed is replayed silently (the story engine's events, nights at the
+  // talismans, arrivals and deaths), people are put where they would be now, and a short report says what you notice. The game master adds its own take afterwards.
+  villageDist() { const P = this.inCar ? this.car : this.player; return Math.hypot(P.x, P.z - 30); }
+  dormancy() {
+    if (this.state !== 'play' || this.dead || this.looping) return; const d = this.villageDist(), far = !this.underground && d > 720, near = this.underground || d < 560;
+    if (!this.away && far) this.goAway(); else if (this.away && near) this.comeBack();
+  }
+  goAway() {
+    this.away = { since: this.clock.abs, day: this.clock.day, min: this.clock.min, ids: this.npcs.map(n => n.id) };
+    for (const n of this.npcs) n.h.group.visible = false;
+    this.creatures = this.creatures.filter(c => { if (c.ug || Math.hypot(c.x, c.z - 30) > 520) return true; this.scene.remove(c.h.group); return false; });
+    for (const e of this.extra) { this.scene.remove(e.h.group); e.dead = true; } this.extra = [];
+    this.dir.note('away', 'left the village; it is out of sight now');
+  }
+  comeBack() {
+    const A = this.away; this.away = null; const mins = Math.max(0, this.clock.abs - A.since);
+    for (const n of this.npcs) n.h.group.visible = !!n.alive;
+    if (mins < 20) { this.snapNpcs(); return; }
+    const rep = this.resolveAbsence(A, mins); this.snapNpcs(); this.reportAbsence(mins, rep);
+    if (this.isNight()) { const near = this.creatures.filter(c => !c.ug && Math.hypot(c.x, c.z - 30) < 400).length; if (near < 5) this.spawnCreature(Math.max(8, this.pack.rules.creature.count) - near); this.flags['sun' + this.clock.day] = true; }
+    this.dirAbsence(mins, rep);
+  }
+  // put everybody where the schedule says they are right now
+  snapNpcs() {
+    const W = this.world, r = Math.random;
+    for (const n of this.npcs) { if (!n.alive) continue; n.wp = []; n.destKey = null; n.say = 0; if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
+      const tg = this.npcTarget(n), p = W.places[tg.place]; if (tg.pos) { n.x = tg.pos[0]; n.z = tg.pos[1]; } else if (p && p.size) { const q = p.interior(r); n.x = q[0]; n.z = q[1]; } else if (p) { n.x = p.at[0] + (r() - 0.5) * 6; n.z = p.at[1] + 4 + (r() - 0.5) * 4; } else { n.x = (r() - 0.5) * 120; n.z = (r() - 0.5) * 8; }
+      n.level = 0; n.destKey = tg.pos ? 'pos:' + tg.pos : tg.place; this.placeNpc(n); }
+  }
+  resolveAbsence(A, mins) {
+    const S = this.story, c = this.pack.clock, real = { min: this.clock.min, abs: this.clock.abs, day: this.clock.day }, lines = [], rep = { mins, nights: 0, dead: [], arrived: [], wearing: [], dark: [], lines }, hp0 = Object.values(this.world.places).filter(q => q.talisman && !q.talisman.taken && q.talisman.hp > 0).map(q => q.id);
+    const before = new Set(this.npcs.map(n => n.id)); this.capture = lines;
+    try {
+      let abs = A.since, min = A.min, day = A.day; const steps = Math.min(Math.floor(mins), 1440 * 4);
+      for (let i = 0; i < steps; i++) {
+        abs += 1; min += 1; if (min >= 1440) { min -= 1440; day++; } this.clock.abs = abs; this.clock.min = min; this.clock.day = day; const m = Math.floor(min);
+        try { S.onMinute(m); } catch (e) { console.warn('absence step failed', e); }
+        if (m === c.sunset) { rep.nights++; this.absenceNight(rep); }
+        if (m === c.sunrise) this.absenceDawn(rep);
+      }
+    } finally { this.clock.abs = real.abs; this.clock.min = real.min; this.clock.day = real.day; this.capture = null; }
+    for (const id of hp0) { const q = this.world.places[id]; if (q.talisman.hp <= 0 && q.protected) rep.dark.push(q.name.en); }
+    for (const n of this.npcs) if (!before.has(n.id) && n.alive) rep.arrived.push(n.name);
+    for (const n of this.npcs) if (n.alive && n.trust) n.trust -= Math.sign(n.trust) * Math.min(Math.abs(n.trust), 0.15 * mins / 1440);   // people drift back to neutral while you are gone
+    this.tension = Math.max(0.15, this.tension - 0.1); this.dir.note('away', `back after ${Math.round(mins)} min: ${rep.dead.length} dead, ${rep.arrived.length} arrived, ${rep.nights} nights`);
+    return rep;
+  }
+  shelterOf(n) { return (n.override && n.override.place && n.override.until > this.clock.abs && n.override.place) || n.cast.home; }
+  // one night without you: creatures wear down the talismans and, where one is weak, somebody does not see the morning
+  absenceNight(rep) {
+    const W = this.world, rnd = Math.random; let killedTonight = 0;
+    for (const id in W.places) { const pl = W.places[id], t = pl.talisman; if (!pl.protected || !t || t.taken || !pl.size) continue; const occ = this.npcs.filter(n => n.alive && this.shelterOf(n) === id); if (!occ.length && rnd() < 0.7) continue;
+      t.hp = Math.max(1, t.hp - (4 + rnd() * 9) * (occ.length ? 1 : 0.5)); if (t.hp < 35 && !rep.wearing.includes(pl.name.en)) rep.wearing.push(pl.name.en);
+      if (killedTonight >= 1 || !occ.length) continue; const risk = t.hp > 45 ? 0.004 : t.hp > 20 ? 0.05 : 0.2, big = rnd() < 0.1 ? 3 : 1;
+      for (const n of occ) { const w = risk * big * (n.cast.veteran ? 0.6 : 1) * (n.cast.canon === 'high' ? 0.5 : 1); if (rnd() < w && killedTonight < 1) { killedTonight++; n.alive = false; n.diedAt = this.clock.abs; n.h.group.visible = false; rep.dead.push(n.name); this.story.note('death', n.name + ' died in the night at ' + pl.name.en + ' while the player was away'); this.flags['died_' + n.id] = true; } }
+    }
+  }
+  absenceDawn(rep) {
+    const W = this.world; for (const id in W.places) { const t = W.places[id].talisman; if (!t || t.taken || t.hp <= 0 || !W.places[id].protected) continue; if (t.hp < 80 && this.npcs.some(n => n.alive && this.shelterOf(n) === id)) t.hp = Math.min(100, t.hp + 15 + Math.random() * 25); }   // the people renew the stones
+  }
+  reportAbsence(mins, rep) {
+    const days = mins / 1440, span = days >= 1.5 ? `${Math.round(days)} days` : mins >= 120 ? `${Math.round(mins / 60)} hours` : `${Math.round(mins)} minutes`, out = [];
+    out.push(`You have been away from the village for about ${span}.`);
+    if (rep.dead.length) out.push(`Word is that ${rep.dead.join(' and ')} did not survive ${rep.nights > 1 ? 'the nights' : 'the night'}.`); else if (rep.nights) out.push(rep.nights > 1 ? 'Everybody seems to have got through the nights.' : 'Everybody seems to have got through the night.');
+    if (rep.arrived.length) out.push(`New faces: ${rep.arrived.join(', ')}.`);
+    if (rep.dark.length) out.push(`The talisman at ${rep.dark.slice(0, 2).join(' and ')} has gone dark. Nobody can sleep safely there now.`);
+    if (rep.wearing.length) out.push(`The talisman at ${rep.wearing.slice(0, 2).join(' and ')} looks worn.`);
+    const nar = rep.lines.filter(l => l.kind === 'narrator' && l.text && l.text.length < 220).slice(-3); for (const l of nar) out.push('(' + l.text.replace(/^\(|\)$/g, '') + ')');
+    for (const t of out) this.say(t.startsWith('(') ? 'system' : 'narrator', t);
+  }
+  async dirAbsence(mins, rep) {
+    if (this.dir.online === false && this.t_ - (this.dir.lastFail || 0) < 90) return; if (this.dir.pending) return; this.dir.pending = true;
+    const r = await this.dir.ask('absence', `The player returns to the village after ${Math.round(mins)} game minutes away.`, null, { minutes: Math.round(mins), nights: rep.nights, dead: rep.dead, arrived: rep.arrived, wornTalismans: rep.wearing, darkTalismans: rep.dark, happened: rep.lines.slice(-8).map(l => l.text.slice(0, 160)) });
+    this.dir.pending = false; if (!r) this.dir.lastFail = this.t_; else this.dir.apply(r);
   }
   // indoor steering: inside a building with rooms, follow an A* path around walls and furniture; from outside go in through the door first
   navGoal(c, gx, gz, dt) {
@@ -369,6 +445,7 @@ export class Game {
   }
   minuteTick() {
     const c = this.pack.clock, m = Math.floor(this.clock.min), G = this;
+    if (this.away) { if (m % 90 === 0) this.heat = Math.max(0, this.heat - 1); return; }   // the village is asleep while you are far away; the time is resolved when you come back
     this.story.onMinute(m); this.checkDoors(m); if (m === c.sunrise + 5) this.storyPlan();
     if (m === c.sunset - 60 && !this.flags['dusk' + this.clock.day]) { this.flags['dusk' + this.clock.day] = true; this.audio.bell(); this.say('radio', this.lang === 'nl' ? 'Boyd: Een uur daglicht. Iedereen naar binnen en de talismans controleren.' : 'Boyd: One hour of daylight. Everybody inside, check the talismans.'); this.dirAsk('dusk'); }
     if (m === c.sunset && !this.flags['sun' + this.clock.day]) { this.flags['sun' + this.clock.day] = true; this.say('narrator', this.t('nightfall')); { const inv = this.flags.invited_to && this.world.places[this.flags.invited_to]; if (inv) { if (inv.inside(this.player.x, this.player.z)) { for (const o of this.story.occupants(inv)) o.trust = Math.min(6, (o.trust || 0) + 1); this.say('narrator', 'You made it. The people inside are glad you came.'); } else for (const o of this.npcs) if (o.alive && (o.trust || 0) >= 2) o.trust -= 0.5; this.flags.invited_to = null; } const leaving = this.wakeNest(); this.spawnCreature(Math.max(8, this.pack.rules.creature.count - leaving)); } this.tension = Math.max(this.tension, 0.5); this.dirAsk('sunset'); }
@@ -672,10 +749,10 @@ export class Game {
     if (this.sleeping && (this.keys.KeyW || this.keys.KeyS || this.keys.KeyA || this.keys.KeyD)) { this.sleeping = false; this.timeMult = 1; }
     const sdt = dt * Math.min(this.timeMult, 6);
     this.world.colLevel = 0; this.stepCar(dt); this.world.colLevel = this.player.level || 0; this.stepPlayer(dt); this.world.colLevel = 0; this.stepVan(dt);
-    for (const n of this.npcs) this.stepNpc(n, sdt);
+    if (!this.away) for (const n of this.npcs) this.stepNpc(n, sdt);
     for (const c of this.creatures) this.stepCreature(c, sdt); this.creatures = this.creatures.filter(c => { if (c.dead) { this.scene.remove(c.h.group); return false; } return true; });
     for (const e of this.extra) { e.life -= dt; const dx = this.player.x - e.x, dz = this.player.z - e.z; e.a = Math.atan2(-dx, -dz); e.h.group.rotation.y = e.a; if (e.life <= 0 || (this.clock.min >= this.pack.clock.sunrise && this.clock.min < this.pack.clock.sunset - 1 && e.life < 38)) { this.scene.remove(e.h.group); e.dead = true; } } this.extra = this.extra.filter(e => !e.dead);
-    this.inside = !!(this.world.placeAt(this.player.x, this.player.z)); if (this.looping === undefined) this.looping = false; this.loopCheck();
+    this.inside = !!(this.world.placeAt(this.player.x, this.player.z)); if (this.looping === undefined) this.looping = false; this.loopCheck(); this.dormancy();
     // first-town beat
     const dc = Math.hypot(this.player.x, this.player.z - 30); if (!this.flags.arrivedTown && dc < 270 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
     if (this.flags.vanDone && !this.flags.turned && this.inCar && Math.cos(this.car.a) < -0.6 && this.car.v > 3) { this.flags.turned = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.turnback : this.pack.beats[2].text); this.setObjective(this.lang === 'nl' ? 'Volg de weg terug en zoek mensen.' : 'Follow the road back and look for people.'); }

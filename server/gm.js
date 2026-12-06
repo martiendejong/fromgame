@@ -38,6 +38,7 @@ You receive a JSON state snapshot (time, player position/inventory, NPC location
 - "talk": the player speaks to NPC "npc". Answer in that NPC's voice, using "say".
 - "action": the player types free text for what they do. Judge it against the world rules; narrate the realistic outcome (including failure); optionally trigger events.
 - "tick": nothing was typed; decide if the world should do something now (dusk, night events, NPC initiative). Often the right answer is NO events (empty arrays). Keep tension rising and falling.
+- "absence": the player was far from the village for a while and has just come back. The village was NOT simulated meanwhile; the engine replayed the time silently (see "extra": minutes, nights, who died, who arrived, worn talismans, what happened). Decide what ELSE the player notices on return and what changed in people and atmosphere: one or two sentences of narration, at most two NPC lines, and optionally events (rel, flag, npc_go, tension) plus up to 3 library_add events that grow out of the absence (a grudge, a rumour, a stranger, supplies running low). Never undo what the engine reported; never contradict the snapshot. Longer absences allow bigger changes.
 Respond with ONLY a JSON object, no markdown:
 {"narration": string|null, "say": [{"id": castId, "text": string}], "events": [ ... up to 4 ... ]}
 Allowed event objects (anything else is ignored):
@@ -70,6 +71,7 @@ export function sanitize(raw, state) {
 function mock(body) {
   const s = body.state || {}, night = s.time && s.time.night;
   if (body.mode === 'plan') return { narration: null, say: [], events: [], library_add: [{ id: 'mock_followup', phase: 'morning', weight: 1.5, once: true, req: { minDay: 2 }, fx: [{ op: 'narrate', text: '[GM mock] Someone left a message under your door.' }, { op: 'flag', key: 'mock_message' }] }] };
+  if (body.mode === 'absence') return { narration: '[GM mock] The village looks a little different after your absence.', say: [], events: [{ type: 'tension', delta: 0.05 }] };
   if (body.mode === 'talk') return { narration: null, say: [{ id: body.npc || 'boyd', text: `[GM mock] ${body.npc || 'boyd'} considers: "${String(body.text).slice(0, 60)}"` }], events: [{ type: 'tension', delta: 0.05 }] };
   if (body.mode === 'action') return { narration: `[GM mock] You try: ${String(body.text).slice(0, 80)}. It mostly works.`, say: [], events: night ? [{ type: 'voice', text: 'Did you hear that?' }] : [] };
   return { narration: null, say: [], events: night && Math.random() < 0.3 ? [{ type: 'knock', place: (s.player || {}).where || 'sheriff' }] : [] };
@@ -93,8 +95,8 @@ export function provider() { return process.env.GM_MOCK ? 'mock' : process.env.O
 export async function handleGm(body) {
   if (process.env.GM_MOCK) return sanitize(mock(body), body.state);
   const prov = provider(); if (prov === 'offline') return { offline: true };
-  if (body.mode === 'tick') { if (Date.now() - lastTick < 12000) return { narration: null, say: [], events: [] }; lastTick = Date.now(); }
-  const user = JSON.stringify({ mode: body.mode, npc: body.npc || null, player_text: String(body.text || '').slice(0, 400), state: body.state });
+  if (body.mode === 'tick' || body.mode === 'absence') { if (body.mode === 'tick' && Date.now() - lastTick < 12000) return { narration: null, say: [], events: [] }; lastTick = Date.now(); }
+  const user = JSON.stringify({ mode: body.mode, npc: body.npc || null, player_text: String(body.text || '').slice(0, 400), extra: body.extra ? JSON.stringify(body.extra).slice(0, 2500) : null, state: body.state });
   let text; try { text = prov === 'openai' ? await callOpenAI(process.env.OPENAI_API_KEY, body.mode === 'talk' ? MODEL_TALK : MODEL_GM, systemPrompt(body.lang, (body.state || {}).cast_extra), user) : await callAnthropic(process.env.ANTHROPIC_API_KEY, process.env.GM_MODEL || 'claude-sonnet-5-5', systemPrompt(body.lang, (body.state || {}).cast_extra), user); } catch { text = null; }
   if (text === null) return { offline: true };
   text = text.replace(/^```(?:json)?|```$/gm, '').trim();

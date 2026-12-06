@@ -113,6 +113,15 @@ export class Story {
   run(fx, slots = {}) { for (const op of fx) { try { this.op(op, slots); } catch (e) { console.warn('story op failed', op, e); } } }
   op(o, slots) {
     const g = this.g, T = t => this.fmt(t, slots), P = g.player;
+    if (g.capture) { // the player is far away: events still change the world, but nothing is seen, heard or spawned in front of them
+      switch (o.op) {
+        case 'knock': { const pl = this.placeOf(o.place, slots); g.capture.push({ kind: 'narrator', text: pl ? `Somebody knocked at ${pl.name.en} in the night.` : 'Somebody knocked at a door in the night.' }); return; }
+        case 'crack': { const pl = this.placeOf(o.place, slots); if (pl && pl.talisman && !pl.talisman.taken) pl.talisman.hp = Math.max(1, pl.talisman.hp - clampN(o.amount, 1, 40)); return; }
+        case 'radio': case 'voice': g.say('radio', T(o.text)); return;
+        case 'burnHouse': if (g.capture.burned) return; g.capture.burned = true; break;   // at most one fire per absence
+        case 'blackout': case 'apparition': case 'creature': case 'openDoor': case 'moveNpcNearPlayer': case 'objective': case 'item': case 'moveRoadPeople': case 'killRoadPeople': return;
+      }
+    }
     switch (o.op) {
       case 'narrate': g.say('narrator', T(o.text)); break;
       case 'say': { const n = this.npcOf(o.who, slots); if (n && n.alive) g.npcSpeak(n, T(o.text)); else g.say('npc', T(o.text), o.who); break; }
