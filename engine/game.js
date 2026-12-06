@@ -168,7 +168,7 @@ export class Game {
     const fp = pl.fp, { sx0, sz0, sz1 } = pl.stairs, dx = c.x - pl.at[0], dz = c.z - pl.at[1], lx = dx * fp.c - dz * fp.s, lz = dx * fp.s + dz * fp.c, ex = sx0 + 1.7, top = sz0 - 0.3; let tx = sx0, tz;
     const col = Math.abs(lx - sx0) < 0.5;
     if (up) {
-      if (col && lz < sz1 + 1.0 && lz > sz0 - 0.2) tz = sz0 - 0.8;                                         // on the flight: keep climbing
+      if (col && lz < sz1 + 1.3 && lz > sz0 - 0.2) tz = sz0 - 0.8;                                         // on the flight: keep climbing
       else if (c.lvl >= 1 && lz < sz0 + 0.1) { tx = ex; tz = Math.abs(lx - ex) > 0.5 ? top : sz1 + 0.8; }  // arrived on a floor: walk round the stairwell
       else if (c.lvl >= 1 && lz < sz1 + 0.4 && lx > sx0 + 1.0) { tx = ex; tz = sz1 + 0.8; }
       else tz = sz1 + 0.7;
@@ -179,6 +179,17 @@ export class Game {
       else { tx = ex; tz = top; }
     }
     return [pl.at[0] + tx * fp.c + tz * fp.s, pl.at[1] - tx * fp.s + tz * fp.c];
+  }
+  // indoor steering: inside a building with rooms, follow an A* path around walls and furniture; from outside go in through the door first
+  navGoal(c, gx, gz, dt) {
+    const W = this.world, here = W.placeAt(c.x, c.z), there = W.placeAt(gx, gz); let goal = [gx, gz];
+    if (!here && there && there.plan && this.wallBetween(c.x, c.z, gx, gz)) { const dOut = Math.hypot(c.x - there.doorOut[0], c.z - there.doorOut[1]); return dOut > 1.6 ? [there.doorOut[0], there.doorOut[1]] : [there.doorIn[0], there.doorIn[1]]; }
+    if (!here || !here.plan) return goal;
+    if (there !== here) goal = [here.doorIn[0], here.doorIn[1]]; if (there !== here && Math.hypot(c.x - here.doorIn[0], c.z - here.doorIn[1]) < 1.2) return [here.doorOut[0], here.doorOut[1]];
+    const lv = c.lvl || 0; if (!this.wallBetween(c.x, c.z, goal[0], goal[1])) { c.nav = null; return goal; }
+    let nv = c.nav; if (!nv || nv.pid !== here.id || nv.lv !== lv || Math.hypot(nv.gx - goal[0], nv.gz - goal[1]) > 0.8 || (nv.t -= dt) <= 0) { const path = W.navPath(here, lv, c.x, c.z, goal[0], goal[1]); nv = c.nav = { pid: here.id, lv, gx: goal[0], gz: goal[1], path: path || [], t: 1.0 }; }
+    const pth = nv.path; while (pth.length > 1 && Math.hypot(pth[0][0] - c.x, pth[0][1] - c.z) < 0.5) pth.shift();
+    return pth.length ? pth[0] : goal;
   }
   jump() { const p = this.player; if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.dead || !p.grounded) return; p.vy = 5.4; p.grounded = false; this.audio.noiseBurst(0.06, 500, 0.05); }
   verticalStep(dt) {
@@ -381,7 +392,7 @@ export class Game {
     return wp;
   }
   stepNpc(n, dt) {
-    n.t += dt; if (n.say > 0) n.say -= dt; if (n.cd > 0) n.cd -= dt; if (!n.alive) return;
+    this.world.colLevel = n.level || 0; n.t += dt; if (n.say > 0) n.say -= dt; if (n.cd > 0) n.cd -= dt; if (!n.alive) return;
     const W = this.world, P = this.player, pcx = this.inCar ? this.car.x : P.x, pcz = this.inCar ? this.car.z : P.z, dP = Math.hypot(n.x - pcx, n.z - pcz); let sp = 0, aiming = false;
     if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
     let arresting = false; if (n.cast.armed && n.hostile && this.heat <= 2 && !n.arrestFail && P.hp > 0 && dP < 32 && !this.inCar && !this.talking && !this.dead) { arresting = true; if (this.arrestStep(n, dt, dP)) sp = 2.8; }
@@ -450,7 +461,7 @@ export class Game {
     for (const o of this.story.occupants(pl)) { const bond = Math.max(0, this.story.relOf(o.id, V.id)) + 0.2 * Math.max(0, o.trust || 0), p = (0.1 + 0.12 * bond + (o.cast.timid ? 0.1 : 0) - (o.cast.armed ? 0.08 : 0)) * (o.cast.veteran ? 0.1 : 1); if (pl.door && !pl.door.target && !pl.barricade && Math.random() < p) { pl.door.target = 1; this.audio.creak(); this.npcSpeak(o, `That's ${V.name}! Open the door!`); this.dir.note('story', `${o.id} opened the door of ${pl.id} for a mimicked ${V.id}`); this.flags.lured_open = true; break; } else if (!(o.say > 0) && Math.random() < 0.3) this.npcSpeak(o, Math.random() < 0.5 ? 'Do not open it. That is not ' + V.name + '.' : 'Nobody move. Nobody answer.'); }
   }
   stepCreature(c, dt) {
-    const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt; if (c.sideT > 0) c.sideT -= dt;
+    this.world.colLevel = c.lvl || 0; const W = this.world, P = this.player, night = this.isNight() || c.ug; c.t += dt; c.think -= dt; if (c.claw > 0) c.claw -= dt; if (c.say > 0) c.say -= dt; if (c.alertT > 0) c.alertT -= dt; if (c.sideT > 0) c.sideT -= dt;
     if (c.down > 0) { c.down -= dt; c.h.group.rotation.x = -1.5 * (c.down > 0.5 ? 1 : Math.max(0, c.down) / 0.5); c.h.group.position.y = W.heightAt(c.x, c.z) + 0.2; if (c.down <= 0) { c.hp = 25; c.h.group.rotation.x = 0; c.angered = c.angered; } return; }
     if (c.sleeping) { const d0 = Math.hypot(P.x - c.x, P.z - c.z), loud = this.underground && d0 < 5 && (P.speed > 3.4 || (this.torchOn && d0 < 2.6)); c.hp = Math.min(40, c.hp + 1.5 * dt); if (c.alertT > 0 || c.stun > 0 || c.angered || loud) this.wakeCreature(c); else { c.state = 'sleep'; c.h.group.rotation.x = -1.5; c.h.group.rotation.y = c.a; c.h.group.position.set(c.x, 0.15, c.z); c.h.pose(c.t, 0, 0); return; } }
     if (c === this.talking || c.calm > 0 || c.stun > 0) { if (c !== this.talking) { if (c.calm > 0) c.calm -= dt; if (c.stun > 0) c.stun -= dt; } c.a += angDiff(c.a, Math.atan2(-(P.x - c.x), -(P.z - c.z))) * Math.min(1, dt * 5); c.h.pose(c.t, 0, c.stun > 0 ? Math.sin(c.t * 30) : Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, W.heightAt(c.x, c.z), c.z); c.h.group.rotation.y = c.a; return; }
@@ -484,12 +495,12 @@ export class Game {
     { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.tgt && !c.ug && (c.state === 'hunt' || c.state === 'investigate') && c.tgt[2] !== 'friend') { const tl = c.tgt[2] === 'player' ? (P.level || 0) : ((c.tgt[2] && c.tgt[2].level) || 0); if (W.placeAt(c.tgt[0], c.tgt[1]) === cpl && tl !== c.lvl) { const g2 = this.stairGoal(cpl, c, tl > c.lvl); gx = g2[0]; gz = g2[1]; stopD = 0.35; c.wantStairs = true; c.wantDown = tl < c.lvl; } else c.wantStairs = c.wantDown = false; } else c.wantStairs = c.wantDown = false; }
     { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.lvl >= 1 && !c.wantStairs && !c.ug && stopD !== 0.35) { const f = cpl.fp, { sx0, sz0, sz1 } = cpl.stairs, ddx = c.x - cpl.at[0], ddz = c.z - cpl.at[1], lx = ddx * f.c - ddz * f.s, lz = ddx * f.s + ddz * f.c;
         if (Math.abs(lx - sx0) < 1.4 && lz > sz0 - 0.9 && lz < sz1 + 0.9) { const ex = sx0 + 1.7, tz = lz < sz0 + 0.3 ? sz0 - 0.3 : lz; gx = cpl.at[0] + ex * f.c + tz * f.s; gz = cpl.at[1] - ex * f.s + tz * f.c; stopD = 0.3; } } }
+    { const g3 = this.navGoal(c, gx, gz, dt); if (g3[0] !== gx || g3[1] !== gz) stopD = Math.min(stopD, 0.35); gx = g3[0]; gz = g3[1]; }
     const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz);
     if (d > stopD) {
       let ta = Math.atan2(-dx, -dz); if (c.sideT > 0) ta += c.side * 1.3; c.a += angDiff(c.a, ta) * Math.min(1, dt * 4); sp = spd; const jit = Math.sin(c.t * 9) > 0.8 ? 0.4 : 1, r = W.collide(c.x - Math.sin(c.a) * sp * jit * dt, c.z - Math.cos(c.a) * sp * jit * dt, 0.45, true);
       if (r[2]) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 0.5 && !(c.sideT > 0)) { c.side = Math.random() < 0.5 ? 1 : -1; c.sideT = 1.1; c.stuck = 0; } } else c.stuck = Math.max(0, (c.stuck || 0) - dt); const ox = c.x, oz = c.z; c.x = r[0]; c.z = r[1];
-      { const cpl = W.placeAt(c.x, c.z); if (cpl && cpl.stairs && c.lvl >= 1 && !c.wantStairs && Math.abs(c.y - (cpl.group.position.y + cpl.levelY(c.lvl) + 0.11)) < 0.35) { const f = cpl.fp, { sx0, sz0, sz1 } = cpl.stairs, inHole = (x, z) => { const a = x - cpl.at[0], b2 = z - cpl.at[1], lx = a * f.c - b2 * f.s, lz = a * f.s + b2 * f.c; return Math.abs(lx - sx0) < 0.9 && lz > sz0 && lz < sz1; };
-          if (inHole(c.x, c.z) && !inHole(ox, oz)) { c.x = ox; c.z = oz; c.stuck = (c.stuck || 0) + dt; } } }
+      if (c.lvl >= 1 && !c.wantDown && !c.ug) { const sn = this.supportAt(c.x, c.z, c.y), mdx = c.x - ox, mdz = c.z - oz, ml = Math.hypot(mdx, mdz) || 1, sn2 = this.supportAt(c.x + mdx / ml * 0.3, c.z + mdz / ml * 0.3, c.y); if (sn < c.y - 0.8 && sn2 < c.y - 0.8) { c.x = ox; c.z = oz; c.stuck = (c.stuck || 0) + dt; if (!(c.sideT > 0)) { c.side = Math.random() < 0.5 ? 1 : -1; c.sideT = 0.6; } } }   // never walk off a floor into the stairwell
     } else { const fx = px - c.x, fz = pz - c.z; if (Math.hypot(fx, fz) < 40) c.a += angDiff(c.a, Math.atan2(-fx, -fz)) * Math.min(1, dt * 2); }
     { const sup = this.supportAt(c.x, c.z, c.y); if (sup < c.y - 0.5) { c.vy = (c.vy || 0) - 15 * dt; c.y = Math.max(sup, c.y + c.vy * dt); } else { c.vy = 0; c.y += (sup - c.y) * Math.min(1, dt * 12); } }
     c.h.pose(c.t, sp, Math.sin(c.t * 2.3) * 0.5); c.h.group.position.set(c.x, c.y, c.z); c.h.group.rotation.y = c.a;
@@ -614,8 +625,11 @@ export class Game {
   }
   loopCheck() {
     const px = this.inCar ? this.car.x : this.player.x, pz = this.inCar ? this.car.z : this.player.z, d = Math.hypot(px, pz), road = this.pack.road, near = polyDist(this.world.roadPath, px, pz);
-    this.edge = smoothstep(4300, 5200, d); if (d > 4350 && !this.flags.edgeWarn) { this.flags.edgeWarn = true; this.say('narrator', this.t('edgeWarn')); } if (d < 4000) this.flags.edgeWarn = false;
-    if (d > 5200 && !this.looping) {
+    // the road loop: the land before the seam is an exact copy of the land after it, so moving everything LP.P back changes nothing on screen
+    { const LP = this.world.loop; if (pz > LP.zb && !this.looping && !this.underground) { const P = LP.P; if (this.inCar) { this.car.z -= P; this.player.z = this.car.z; } else { this.player.z -= P; } this.player.lz = this.player.z; for (const c of this.creatures) if (c.z > LP.zc) c.z -= P; for (const n of this.npcs) if (n.z > LP.zc) n.z -= P; for (const e of this.extra) if (e.z > LP.zc) e.z -= P; for (const w of this.wards) if (w.z > LP.zc) w.z -= P; this.flags.looped = true; this.dir.note('loop', 'the road looped back to the arrival road'); this.world.updateForest(this.camera.position.x, this.camera.position.z - P); this.updateCamera(0); this.world.updateForest(this.camera.position.x, this.camera.position.z); return; } }
+    const seamZone = pz > 2500 && Math.abs(px) < 900;
+    this.edge = seamZone ? 0 : smoothstep(4300, 5200, d); if (!seamZone && d > 4350 && !this.flags.edgeWarn) { this.flags.edgeWarn = true; this.say('narrator', this.t('edgeWarn')); } if (d < 4000) this.flags.edgeWarn = false;
+    if (d > 5200 && !this.looping && !seamZone) {
       this.looping = true; this.fadeColor = '#b9c2be'; this.ui.fade.style.background = this.fadeColor; this.ui.fade.style.transition = 'opacity 1.8s'; this.ui.fade.style.opacity = 1;
       setTimeout(() => { const fromCar = this.inCar; const [x, z] = this.pathAt(this.cum[this.cum.length - 1] - 260); if (fromCar) { this.car.x = x; this.car.z = z; this.car.a = Math.PI; this.car.v = 8; } else { this.player.x = x + 3; this.player.z = z; } this.clock.min += fromCar ? 20 : 90; this.clock.abs += fromCar ? 20 : 90; this.say('narrator', fromCar ? this.t('edgeCar') : this.t('edgeFoot')); this.flags.looped = true; this.world.updateForest(x, z); this.edge = 0; this.ui.fade.style.opacity = 0; setTimeout(() => { this.looping = false; this.fadeColor = null; }, 1900); }, 2000);
     }
@@ -657,13 +671,13 @@ export class Game {
     if (this.sleeping && Math.floor(this.clock.min) === this.pack.clock.sunrise) { this.sleeping = false; this.timeMult = 1; }
     if (this.sleeping && (this.keys.KeyW || this.keys.KeyS || this.keys.KeyA || this.keys.KeyD)) { this.sleeping = false; this.timeMult = 1; }
     const sdt = dt * Math.min(this.timeMult, 6);
-    this.stepCar(dt); this.stepPlayer(dt); this.stepVan(dt);
+    this.world.colLevel = 0; this.stepCar(dt); this.world.colLevel = this.player.level || 0; this.stepPlayer(dt); this.world.colLevel = 0; this.stepVan(dt);
     for (const n of this.npcs) this.stepNpc(n, sdt);
     for (const c of this.creatures) this.stepCreature(c, sdt); this.creatures = this.creatures.filter(c => { if (c.dead) { this.scene.remove(c.h.group); return false; } return true; });
     for (const e of this.extra) { e.life -= dt; const dx = this.player.x - e.x, dz = this.player.z - e.z; e.a = Math.atan2(-dx, -dz); e.h.group.rotation.y = e.a; if (e.life <= 0 || (this.clock.min >= this.pack.clock.sunrise && this.clock.min < this.pack.clock.sunset - 1 && e.life < 38)) { this.scene.remove(e.h.group); e.dead = true; } } this.extra = this.extra.filter(e => !e.dead);
     this.inside = !!(this.world.placeAt(this.player.x, this.player.z)); if (this.looping === undefined) this.looping = false; this.loopCheck();
     // first-town beat
-    const dc = Math.hypot(this.player.x, this.player.z); if (!this.flags.arrivedTown && dc < 130 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
+    const dc = Math.hypot(this.player.x, this.player.z - 30); if (!this.flags.arrivedTown && dc < 270 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
     if (this.flags.vanDone && !this.flags.turned && this.inCar && Math.cos(this.car.a) < -0.6 && this.car.v > 3) { this.flags.turned = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.turnback : this.pack.beats[2].text); this.setObjective(this.lang === 'nl' ? 'Volg de weg terug en zoek mensen.' : 'Follow the road back and look for people.'); }
     this.weatherUpdate(dt); this.stepWorldBits(dt);
     if (this.sleeping && this.sleepUntil && this.clock.abs >= this.sleepUntil) { this.sleeping = false; this.timeMult = 1; this.sleepUntil = 0; }
@@ -681,7 +695,7 @@ export class Game {
     const nc = this.nearestCreature(px, pz, 45); if (nc) { nc.say = 5; this.npcSpeak(nc, pick(L.shoutReply)); return; }
     let nn = null, bd = 25; for (const n of this.npcs) if (n.alive && !n.hostile) { const d = Math.hypot(n.x - px, n.z - pz); if (d < bd) { bd = d; nn = n; } } if (nn) this.npcSpeak(nn, pick(L.hearShout));
   }
-  wallBetween(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az); for (let t = 0.3; t < d - 0.2; t += 0.25) { if (this.world.collide(ax + (bx - ax) * t / d, az + (bz - az) * t / d, 0.05)[2]) return true; } return false; }
+  wallBetween(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az); for (let t = 0.3; t < d - 0.2; t += 0.14) { if (this.world.collide(ax + (bx - ax) * t / d, az + (bz - az) * t / d, 0.09)[2]) return true; } return false; }
   doorAlertText() { const P = this.player, pl = this.world.placeAt(P.x, P.z); if (pl && pl.protected && pl.door && !this.inCar && this.isNight() && (pl.door.target || pl.door.open > 0.3) && !pl.barricade) return 'THE DOOR IS OPEN! Anything outside can walk in. Go to the door and press F to close it.'; return ''; }
   // from dusk: people shut their doors; if only you are inside you get a loud warning
   checkDoors(m) {
@@ -817,7 +831,7 @@ export class Game {
     setTimeout(() => { const b = this.npcs.find(n => n.id === 'boyd'); if (b && b.alive) this.npcSpeak(b, this.lang === 'nl' ? 'Jullie moeten naar binnen. Nu. We hebben niet veel tijd meer.' : 'You need to get inside. Now. We do not have much time left.'); }, 6000);
   }
   updateCamera(dt) {
-    const cam = this.camera, tx = this.inCar ? this.car.x : this.player.x, tz = this.inCar ? this.car.z : this.player.z, ty = (this.inCar ? this.car.g.position.y : this.player.y || 0) + (this.inCar ? 1.7 : 1.55);
+    this.world.colLevel = this.player.level || 0; const cam = this.camera, tx = this.inCar ? this.car.x : this.player.x, tz = this.inCar ? this.car.z : this.player.z, ty = (this.inCar ? this.car.g.position.y : this.player.y || 0) + (this.inCar ? 1.7 : 1.55);
     if (this.inCar && Math.abs(this.car.v) > 2 && this.camAuto <= 0) this.camYaw += angDiff(this.camYaw, this.car.a) * Math.min(1, dt * 1.6); if (this.camAuto > 0) this.camAuto -= dt;
     const k = this.keys; if (k.KeyQ) this.camYaw += 1.8 * dt; if (k.KeyE) this.camYaw -= 1.8 * dt; this.camAuto = Math.max(this.camAuto, k.KeyQ || k.KeyE ? 0.5 : 0);
     const D = this.inCar ? this.camDist + 3.4 : this.camDist, cy = this.camYaw, pit = this.camPitch, hx = Math.sin(cy) * Math.cos(pit) * D, hz = Math.cos(cy) * Math.cos(pit) * D, hy = Math.sin(pit) * D;
