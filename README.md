@@ -30,3 +30,8 @@ The server refuses to listen on anything but loopback unless `AUTH_MODE=iam` (si
 `python tests/story.py`, `logic.py`, `interact.py`, `rampage.py`, `night_rules.py`, `weapons.py`, `witness.py`, `world.py`, `access.py`, `shot.py` (screenshots).
 
 See `DESIGN.md` for architecture and roadmap. License: MIT (see `LICENSE`); `lib/` contains three.js (MIT).
+
+
+## Credits (open-source assets)
+The cars, characters and vegetation use CC0 (public domain) models by Kenney (https://kenney.nl): Car Kit 3.1, Blocky Characters 2.0 and Nature Kit 2.1, in `assets/models/` (licence files next to the models).
+They are loaded by `engine/assets.js` with three.js' `GLTFLoader` (MIT, `lib/loaders`, `lib/utils`); the procedural models in `engine/models.js` are the fallback when the files are missing.

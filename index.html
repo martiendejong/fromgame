@@ -39,6 +39,8 @@ button{background:#23262b;color:var(--ink);border:1px solid #555;border-radius:6
 <script type="module">
 import pack from './worlds/from/pack.js';
 import { Game } from './engine/game.js';
+import { preload } from './engine/assets.js';
+await preload();   // open-source models (CC0); the game falls back to the procedural ones if they are missing
 const g = new Game(document.getElementById('c'), pack);
 window.__game = g;
 const q = new URLSearchParams(location.search);

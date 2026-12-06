@@ -65,7 +65,7 @@ export class Game {
     this.car.id = 'car_player'; this.car.label = 'Your car'; this.car.owner = 'player'; this.initVehicles(); this.initDrops();
   }
   makeNpc(cs, x, z) {
-    const h = M.makeHuman(cs.look, { armed: cs.armed }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
+    const h = M.makeHuman(cs.look, { armed: cs.armed, char: { boyd: 12, kenny: 15, donna: 10, jade: 4, tabitha: 1, victor: 2, sara: 5, jim: 9, thomas: 8 }[cs.id] }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
   }
   placeNpc(n) { const pl = this.world.placeAt(n.x, n.z), ty = pl ? pl.group.position.y + 0.09 : this.world.heightAt(n.x, n.z); n.gy = n.gy === undefined || Math.abs(n.gy - ty) > 1.5 ? ty : n.gy + (ty - n.gy) * 0.4; n.h.group.position.set(n.x, n.gy, n.z); n.h.group.rotation.y = n.a; }
   newGame() {
@@ -369,7 +369,7 @@ export class Game {
   equip(w, quiet) {
     if (w !== 'fists' && !this.items.includes(w === 'rifle' ? 'Rifle' : 'Pistol')) { if (!quiet) this.say('system', `You have no ${w}.`); return; }
     this.weapon = w; const arm = this.player.h.parts.armR; if (this.heldGun) { arm.remove(this.heldGun); this.heldGun = null; }
-    if (w !== 'fists') { const L = w === 'rifle' ? 0.8 : 0.28, gm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, L), new THREE.MeshLambertMaterial({ color: 0x1b1b1d })); gm.position.set(0, -0.6, -L / 2 + 0.05); arm.add(gm); this.heldGun = gm; }
+    if (w !== 'fists') { const L = w === 'rifle' ? 0.8 : 0.28, gm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, L), new THREE.MeshLambertMaterial({ color: 0x1b1b1d })); const sc = arm.userData.glbScale; if (sc) { gm.scale.setScalar(1 / sc); gm.position.set(0, -0.32 / sc, (-L / 2 + 0.05) / sc * 0.9); } else gm.position.set(0, -0.6, -L / 2 + 0.05); arm.add(gm); this.heldGun = gm; }
     if (!quiet) this.say('system', w === 'fists' ? 'Fists.' : `${w === 'rifle' ? 'Rifle' : 'Pistol'} equipped (${this.ammos[w]} rounds).`);
   }
   attack() { if (this.weapon && this.weapon !== 'fists') this.shootGun(); else this.punch(); }

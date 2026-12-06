@@ -2,6 +2,7 @@
 // geometry pieces with vertex colours are merged into one mesh per object.
 import * as THREE from 'three';
 import { rng } from './util.js';
+import * as A from './assets.js';
 
 export const col = hex => new THREE.Color(hex).toArray().slice(0, 3);
 export const matLit = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -33,18 +34,18 @@ export class Builder {
 }
 
 // ---- trees ----
-export function pineGeometry() {
+function pineGeometry_proc() {
   const b = new Builder(), bark = col(0x3a2a1c), g1 = col(0x1d3a24), g2 = col(0x244a2c), g3 = col(0x2b5632);
   b.cyl(0.18, 0.3, 3, 5, 0, 1.5, 0, bark);
   b.cone(2.1, 3.2, 6, 0, 3.0, 0, g1); b.cone(1.6, 3.0, 6, 0, 4.9, 0, g2); b.cone(1.05, 2.6, 6, 0, 6.7, 0, g3);
   return b.geometry();
 }
-export function oakGeometry() {
+function oakGeometry_proc() {
   const b = new Builder(), bark = col(0x4a3826), l1 = col(0x3b5a2a), l2 = col(0x4d6c31);
   b.cyl(0.25, 0.42, 3.4, 6, 0, 1.7, 0, bark); b.ball(2.2, 0, 4.6, 0, l1, 1, 0.85, 1); b.ball(1.5, 1.3, 5.3, 0.5, l2); b.ball(1.4, -1.2, 4.3, -0.6, l2);
   return b.geometry();
 }
-export function deadTreeGeometry() {
+function deadTreeGeometry_proc() {
   const b = new Builder(), bark = col(0x4b4540);
   b.cyl(0.12, 0.34, 7, 5, 0, 3.5, 0, bark);
   for (let i = 0; i < 5; i++) { const a = i * 1.3; b.cyl(0.03, 0.1, 2.4, 4, Math.cos(a) * 0.9, 4 + i * 0.7, Math.sin(a) * 0.9, bark, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); }
@@ -53,7 +54,7 @@ export function deadTreeGeometry() {
 
 // ---- people ----
 // Returns { group, parts, pose(t, speed) }; faces -z; ~1.75 m tall (0.8 for small).
-export function makeHuman(look = {}, opts = {}) {
+function makeHuman_proc(look = {}, opts = {}) {
   const skinT = look.skin ?? 0.5, skin = [0.55 + skinT * 0.3, 0.38 + skinT * 0.25, 0.28 + skinT * 0.2];
   const lin = c => new THREE.Color(c[0], c[1], c[2]).convertSRGBToLinear().toArray();
   const sk = lin(opts.pale ? [0.82, 0.8, 0.76] : skin), shirt = lin(look.shirt || [0.4, 0.4, 0.4]), pants = lin(look.pants || [0.2, 0.2, 0.25]), hair = lin(look.hair || [0.15, 0.1, 0.08]);
@@ -84,7 +85,7 @@ export function makeHuman(look = {}, opts = {}) {
 }
 
 // ---- vehicles ----
-export function makeCar(opts = {}) {
+function makeCar_proc(opts = {}) {   // procedural fallback
   const g = new THREE.Group(), b = new Builder(), body = col(opts.body ?? 0x8a2f2a), glass = col(0x1a2530), dark = col(0x151515), chrome = col(0xb0b0b0);
   b.box(1.9, 0.7, 4.3, 0, 0.75, 0, body); b.box(1.7, 0.6, 2.3, 0, 1.35, 0.3, body); b.box(1.62, 0.5, 2.1, 0, 1.38, 0.3, glass); b.box(1.9, 0.2, 0.2, 0, 0.5, -2.2, dark); b.box(1.9, 0.2, 0.2, 0, 0.5, 2.2, dark);
   b.box(0.35, 0.18, 0.06, -0.65, 0.85, -2.16, chrome); b.box(0.35, 0.18, 0.06, 0.65, 0.85, -2.16, chrome);
@@ -97,7 +98,7 @@ export function makeCar(opts = {}) {
   for (const x of [-0.65, 0.65]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.05), lamp); l.position.set(x, 0.85, -2.19); g.add(l); }
   g.userData.wheels = wheels; g.userData.lampMat = lamp; return g;
 }
-export function makeVan() {
+function makeVan_proc() {
   const g = new THREE.Group(), b = new Builder(), w = col(0xe6e6e0), dark = col(0x1a1f26);
   b.box(2.1, 1.9, 5.2, 0, 1.3, 0.2, w); b.box(2.0, 0.8, 1.2, 0, 1.6, -2.2, dark); b.box(2.12, 0.15, 5.2, 0, 0.45, 0.2, col(0x777777));
   g.add(b.mesh());
@@ -167,13 +168,13 @@ export function makeCrows(n = 9) {
 }
 
 // ---- wilderness props (instanced undergrowth + points of interest) ----
-export function bushGeometry() { const b = new Builder(), l = col(0x35502a), l2 = col(0x486a30); b.ball(0.7, 0, 0.5, 0, l, 1, 0.8, 1, 6); b.ball(0.5, 0.5, 0.4, 0.2, l2, 1, 0.8, 1, 6); b.ball(0.45, -0.4, 0.35, -0.3, l2, 1, 0.8, 1, 6); return b.geometry(); }
-export function rockGeometry() { const b = new Builder(), r = col(0x6c6c68); b.add(new THREE.IcosahedronGeometry(0.8, 0), r, 0, 0.4, 0, 0.3, 0.5, 0.1, 1, 0.7, 0.9); b.add(new THREE.IcosahedronGeometry(0.45, 0), col(0x5e5e5a), 0.7, 0.2, 0.3, 0.2, 0.9, 0.3); return b.geometry(); }
-export function logGeometry() { const b = new Builder(), bark = col(0x4a3a2c); b.cyl(0.28, 0.32, 4.2, 6, 0, 0.3, 0, bark, 0, 0, Math.PI / 2); b.cyl(0.29, 0.29, 0.05, 6, 2.12, 0.3, 0, col(0x8a6e4a), 0, 0, Math.PI / 2); return b.geometry(); }
-export function stumpGeometry() { const b = new Builder(); b.cyl(0.4, 0.5, 0.7, 7, 0, 0.35, 0, col(0x4a3a2c)); b.cyl(0.38, 0.38, 0.04, 7, 0, 0.71, 0, col(0x8a6e4a)); return b.geometry(); }
-export function fernGeometry() { const b = new Builder(), g = col(0x3f6a35); for (let i = 0; i < 6; i++) { const a = i * 1.05; b.cone(0.12, 0.9, 3, Math.cos(a) * 0.35, 0.35, Math.sin(a) * 0.35, g, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); } return b.geometry(); }
+function bushGeometry_proc() { const b = new Builder(), l = col(0x35502a), l2 = col(0x486a30); b.ball(0.7, 0, 0.5, 0, l, 1, 0.8, 1, 6); b.ball(0.5, 0.5, 0.4, 0.2, l2, 1, 0.8, 1, 6); b.ball(0.45, -0.4, 0.35, -0.3, l2, 1, 0.8, 1, 6); return b.geometry(); }
+function rockGeometry_proc() { const b = new Builder(), r = col(0x6c6c68); b.add(new THREE.IcosahedronGeometry(0.8, 0), r, 0, 0.4, 0, 0.3, 0.5, 0.1, 1, 0.7, 0.9); b.add(new THREE.IcosahedronGeometry(0.45, 0), col(0x5e5e5a), 0.7, 0.2, 0.3, 0.2, 0.9, 0.3); return b.geometry(); }
+function logGeometry_proc() { const b = new Builder(), bark = col(0x4a3a2c); b.cyl(0.28, 0.32, 4.2, 6, 0, 0.3, 0, bark, 0, 0, Math.PI / 2); b.cyl(0.29, 0.29, 0.05, 6, 2.12, 0.3, 0, col(0x8a6e4a), 0, 0, Math.PI / 2); return b.geometry(); }
+function stumpGeometry_proc() { const b = new Builder(); b.cyl(0.4, 0.5, 0.7, 7, 0, 0.35, 0, col(0x4a3a2c)); b.cyl(0.38, 0.38, 0.04, 7, 0, 0.71, 0, col(0x8a6e4a)); return b.geometry(); }
+function fernGeometry_proc() { const b = new Builder(), g = col(0x3f6a35); for (let i = 0; i < 6; i++) { const a = i * 1.05; b.cone(0.12, 0.9, 3, Math.cos(a) * 0.35, 0.35, Math.sin(a) * 0.35, g, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); } return b.geometry(); }
 export function makeTent() { const g = new THREE.Group(), b = new Builder(); b.cone(1.6, 1.5, 4, 0, 0.75, 0, col(0x8a7a4a), 0, Math.PI / 4, 0.12); b.cyl(0.5, 0.55, 0.15, 8, 3, 0.07, 0.5, col(0x2a2622)); b.cyl(0.18, 0.2, 0.3, 6, 3, 0.2, 0.5, col(0x1a1a1a)); b.box(0.5, 0.35, 0.5, 2.2, 0.17, -1.2, col(0x5a4a3a)); g.add(b.mesh()); return g; }
-export function makeWreck() { const g = makeCar({ body: 0x5a4a3a }); g.rotation.z = 0.12; g.userData.lampMat.color.setHex(0x222222); return g; }
+export function makeWreck() { const g = makeCar({ body: 0x5a4a3a, wreck: true }); g.rotation.z = 0.12; g.userData.lampMat.color.setHex(0x222222); return g; }
 export function makeStones(n = 7, r = 5) { const g = new THREE.Group(), b = new Builder(); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; b.box(0.9, 1.6 + (i % 3) * 0.3, 0.7, Math.cos(a) * r, 0.85, Math.sin(a) * r, col(0x6e6e66), 0.05, a, 0.04); } b.box(2.2, 0.5, 1.4, 0, 0.25, 0, col(0x5a5a54)); g.add(b.mesh()); return g; }
 export function makeShack() { const g = new THREE.Group(), b = new Builder(); b.box(3.4, 2.3, 3, 0, 1.15, 0, col(0x5c4a38)); b.box(1.0, 1.8, 0.1, 0, 0.9, 1.52, col(0x2a1f18)); b.box(0.8, 0.7, 0.1, 1.1, 1.4, 1.52, col(0x1a2230)); g.add(b.mesh()); const r = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 3.6, 3).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); r.scale.set(1, 0.4, 1); r.position.y = 2.3 + 0.5; r.rotation.y = 0; g.add(r); return g; }
 export function makeGrave() { const g = new THREE.Group(), b = new Builder(), w = col(0x5a4630); b.box(0.12, 1.3, 0.12, 0, 0.65, 0, w); b.box(0.7, 0.12, 0.12, 0, 1.0, 0, w); b.box(0.9, 0.25, 1.8, 0, 0.12, 1, col(0x3a2d22)); b.box(0.2, 0.1, 0.2, 0.2, 0.3, 1.6, col(0xd8d0e0)); g.add(b.mesh()); return g; }
@@ -181,10 +182,43 @@ export function makeRuin() { const g = new THREE.Group(), b = new Builder(), st 
 export function makeRV() { const g = new THREE.Group(), b = new Builder(); b.box(2.5, 2.7, 7.6, 0, 1.9, 0, col(0xd8d4c4)); b.box(2.5, 1.6, 1.8, 0, 1.3, -4.4, col(0xc8c4b4)); b.box(2.55, 0.5, 7.7, 0, 0.9, 0, col(0x4a5a7a)); b.box(0.1, 0.9, 1.2, 1.28, 2.1, 1.0, col(0x1a2230)); b.box(0.1, 0.9, 1.2, -1.28, 2.1, 1.0, col(0x1a2230)); g.add(b.mesh()); for (const [x, z] of [[-1.2, -2.2], [1.2, -2.2], [-1.2, 2.4], [1.2, 2.4]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x151515 })); w.position.set(x, 0.5, z); g.add(w); } return g; }
 export function makeWaterTower() { const g = new THREE.Group(), b = new Builder(), st = col(0x7a7a76); for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) b.cyl(0.15, 0.2, 14, 5, x, 7, z, st, z * 0.01, 0, -x * 0.01); b.cyl(4, 4, 5, 12, 0, 16.5, 0, col(0x8a8a82)); b.cone(4.3, 2, 12, 0, 20, 0, col(0x55554f)); g.add(b.mesh()); return g; }
 
-export function makePickup(color = 0x3a5a3a) {
+function makePickup_proc(color = 0x3a5a3a) {
   const g = new THREE.Group(), b = new Builder(), body = col(color), dark = col(0x14181c);
   b.box(2.0, 0.9, 5.0, 0, 0.9, 0.3, body); b.box(1.9, 0.9, 1.7, 0, 1.75, -1.2, body); b.box(1.7, 0.6, 1.5, 0, 1.8, -1.25, dark); b.box(1.9, 0.5, 2.3, 0, 1.2, 1.5, col(0x2a3a2a)); b.box(0.3, 0.3, 0.05, -0.9, 1.3, -2.25, col(0xd8c060));
   g.add(b.mesh()); const wheels = [];
   for (const [x, z] of [[-0.95, -1.6], [0.95, -1.6], [-0.95, 1.8], [0.95, 1.8]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x161616 })); w.position.set(x, 0.42, z); g.add(w); wheels.push(w); }
   g.userData.wheels = wheels; return g;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Open-source models (CC0, Kenney) are used when they are loaded; the procedural versions above stay as the fallback.
+const hashStr = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; };
+const tintMaterials = (obj, color, mix = 1) => { const t = new THREE.Color(color); obj.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); o.material.color.copy(new THREE.Color(1, 1, 1).lerp(t, mix)); }); };
+const tree = (name, h, omit) => (A.has(name) ? A.geometry(name, h, [1, 1, 1], omit ? { omit } : {}) : null);
+export function pineGeometry() { return tree('tree_pineTallA', 12.5) || pineGeometry_proc(); }
+export function oakGeometry() { return tree('tree_oak_dark', 9.5) || oakGeometry_proc(); }
+export function deadTreeGeometry() { return tree('tree_thin_dark', 8, /leaf/i) || deadTreeGeometry_proc(); }
+export function bushGeometry() { return (A.has('plant_bushLarge') && A.geometry('plant_bushLarge', 1.5)) || bushGeometry_proc(); }
+export function rockGeometry() { return (A.has('rock_largeA') && A.geometry('rock_largeA', 1.3)) || rockGeometry_proc(); }
+export function logGeometry() { return (A.has('log_large') && A.geometry('log_large', 4.2, [1, 1, 1], { long: true })) || logGeometry_proc(); }
+export function stumpGeometry() { return (A.has('stump_old') && A.geometry('stump_old', 0.8)) || stumpGeometry_proc(); }
+export function fernGeometry() { return (A.has('grass_large') && A.geometry('grass_large', 0.9)) || fernGeometry_proc(); }
+const HUMANS = [0, 1, 2, 4, 5, 8, 9, 10, 12, 15, 16];   // the human-looking characters of the Blocky Characters pack (the others are robots, armour, a hazmat suit)
+const CAR_MODELS = ['sedan', 'hatchback-sports', 'suv', 'taxi'];
+export function makeCar(opts = {}) {
+  if (A.has('sedan')) { const g = A.car(CAR_MODELS[hashStr(String(opts.body ?? 'x')) % CAR_MODELS.length], 4.4); if (g) { if (opts.wreck) tintMaterials(g, 0x4a4036, 0.9); return g; } }
+  return makeCar_proc(opts);
+}
+export function makePickup(color = 0x3a5a3a) { if (A.has('truck')) { const g = A.car('truck', 5.2); if (g) { tintMaterials(g, color, 0.4); return g; } } return makePickup_proc(color); }
+export function makeVan() { if (A.has('van')) { const g = A.car('van', 5.0); if (g) return g; } return makeVan_proc(); }
+export function makeHuman(look = {}, opts = {}) {
+  if (!A.has('character-a')) return makeHuman_proc(look, opts);
+  const yellow = look.shirt && look.shirt[0] > 0.9 && look.shirt[1] > 0.75 && look.shirt[2] < 0.3, idx = opts.char ?? (opts.pale ? 16 : yellow ? 3 : HUMANS[hashStr(JSON.stringify([look.shirt, look.pants, look.hair, look.hat])) % HUMANS.length]), c = A.character(idx, look.small ? 1.3 : 1.78); if (!c) return makeHuman_proc(look, opts);
+  if (opts.pale) tintMaterials(c.group, 0xc9d2cc, 0.75);
+  if (look.hat && !opts.pale) { /* the model has its own clothes; the cast colours only choose which model */ }
+  const act = c.act, idle = act.idle || Object.values(act)[0], walk = act.walk || idle, run = act.sprint || walk; let cur = null, last = null; const fade = (to) => { if (cur === to) return; if (cur) cur.fadeOut(0.18); to.reset().fadeIn(0.18).play(); cur = to; };
+  fade(idle); c.mixer.update(Math.random() * 2);
+  const pose = (t, speed = 0, jerk = 0) => { const next = speed > 2.6 && !opts.pale ? run : speed > 0.25 ? walk : idle; fade(next); if (next === walk) walk.timeScale = Math.max(0.5, Math.min(1.6, speed / 1.5)); const dt = last === null ? 0.016 : Math.max(0, Math.min(0.1, t - last)); last = t; c.mixer.update(dt || 0.016); if (opts.pale && jerk) c.inner.rotation.z = jerk * 0.08; };
+  c.parts.armR && (c.parts.armR.userData.glbScale = c.inner.scale.x);
+  return { group: c.group, parts: c.parts, pose, glb: true };
 }

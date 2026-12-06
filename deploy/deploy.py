@@ -29,7 +29,7 @@ ALLOWED_EMAILS = os.environ.get("FROM_ALLOWED_EMAILS", "")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.environ.get("JENGO_TOOLS", r"F:\projects\jengo\jengo-system-private\tools")
-CODE_DIRS = ["server", "engine", "worlds", "lib"]
+CODE_DIRS = ["server", "engine", "worlds", "lib", 'assets']
 CODE_FILES = ["index.html"]
 
 
