@@ -471,6 +471,7 @@ export class Game {
     return wp;
   }
   stepNpc(n, dt) {
+    if (n.inVan) { n.h.group.visible = false; return; }
     this.world.colLevel = n.level || 0; n.t += dt; if (n.say > 0) n.say -= dt; if (n.cd > 0) n.cd -= dt; if (!n.alive) return;
     const W = this.world, P = this.player, pcx = this.inCar ? this.car.x : P.x, pcz = this.inCar ? this.car.z : P.z, dP = Math.hypot(n.x - pcx, n.z - pcz); let sp = 0, aiming = false;
     if (n.hostile && !n.permHostile && n.hostileUntil && this.clock.abs > n.hostileUntil) { n.hostile = false; n.anger = 0; n.mood = 'neutral'; }
@@ -628,6 +629,13 @@ export class Game {
   // ---------------------------------------------------------------- van (Thomas)
   pathAt(s) { const rp = this.world.roadPath; if (!this.cum) { this.cum = [0]; for (let i = 1; i < rp.length; i++) this.cum.push(this.cum[i - 1] + Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1])); }
     s = clamp(s, 0, this.cum[this.cum.length - 1]); let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const u = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1), a = rp[i - 1], b = rp[i]; return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]))]; }
+  // the road the opening vehicle drives: the arrival road, continued along the village road to the sheriff's station
+  leadAt(s) {
+    if (!this._lead) { const W = this.world, rp = W.roadPath, main = W.streets[0], sh = W.places.sheriff; let k = 1, bd = 1e9; for (let i = 0; i < main.join; i++) { const d = Math.hypot(main.pts[i][0] - sh.doorOut[0], main.pts[i][1] - sh.doorOut[1]); if (d < bd) { bd = d; k = i; } }
+      const pts = rp.concat(main.pts.slice(1, k + 1)), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); this._lead = { pts, cum }; }
+    const { pts, cum } = this._lead; s = clamp(s, 0, cum[cum.length - 1]); let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const u = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), a = pts[i - 1], b = pts[i];
+    return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]))];
+  }
   // The opening is rolled by the story engine (who arrives, how, with whom). This runs that scenario on the arrival road.
   stepVan(dt) {
     const S = this.story, sc = S.scenario, A = this.arr; if (!sc || !A || A.stage === 'done') return; const car = this.car, rp = this.world.roadPath, tree = this.pack.road.fallenTree.at; if (!this.cum) this.pathAt(0);
@@ -646,10 +654,26 @@ export class Game {
     if (v) {
       if (v.state === 'approach') { const gap = v.s - pr.t; v.v = gap > 70 ? 15 : Math.max(0, (gap - 28) * 1.2); v.s -= v.v * dt; if (gap < 29) { v.state = 'parked'; this.spawnScenarioPeople(v); A.stage = 'people'; } }
       if (v.state === 'parked' && !v.obb) v.obb = this.world.addObb(v.x, v.z, 1.1, 2.7, v.g.rotation.y);
-      if (v.state === 'approach' || v.state === 'parked') { const [x, z, a] = this.pathAt(v.s), ox = Math.cos(a) * 1.9, oz = -Math.sin(a) * 1.9; v.g.position.set(x + ox, this.world.heightAt(x, z), z + oz); v.g.rotation.y = a; v.x = x + ox; v.z = z + oz; }
+      if (v.state === 'parked' && S.follow) { A.parkT = (A.parkT || 0) + dt; const moved = Math.hypot(this.player.x - (A.ox ?? this.player.x), this.player.z - (A.oz ?? this.player.z)) > 40; if (A.parkT > 26 || moved || this.flags.turned) this.vanDepart(); }
+      if (v.state === 'turning') { v.turnT += dt; const u = clamp(v.turnT / 3.6, 0, 1), e = u * u * (3 - 2 * u); v.lat = lerp(1.9, -1.9, e); v.yawOff = lerp(Math.PI, 2 * Math.PI, e); v.v = 2.5 * Math.sin(u * Math.PI); if (u >= 1) { v.state = 'lead'; v.v = 0; v.leadT = 0; } }
+      if (v.state === 'lead') { // drive to town; keep ahead of the player, wait for them when they fall far behind
+        const lp = this._lead, endS = lp.cum[lp.cum.length - 1], pt = polyDist(lp.pts, this.inCar ? car.x : this.player.x, this.inCar ? car.z : this.player.z).t; v.leadT += dt; const behind = v.s - pt, want = (behind > 110 && v.leadT < 70) ? 0 : behind > 70 ? 6 : 13;
+        v.v += clamp(want - v.v, -9 * dt, 4 * dt); v.s = Math.min(endS, v.s + v.v * dt); if (v.s >= endS - 0.5) this.vanArrive();
+      }
+      if (v.state === 'approach' || v.state === 'parked' || v.state === 'turning' || v.state === 'lead' || v.state === 'arrived') { const [x, z, a] = this.leadAt(v.s), lat = v.lat ?? 1.9, ox = Math.cos(a) * lat, oz = -Math.sin(a) * lat; v.g.position.set(x + ox, this.world.heightAt(x, z), z + oz); v.g.rotation.y = a + (v.yawOff ?? Math.PI); v.x = x + ox; v.z = z + oz; }
       if (v.g.userData.wheels) { if (v.state === 'parked') for (const w of v.g.userData.wheels) w.rotation.x = 0; else for (const w of v.g.userData.wheels) w.rotation.x += v.v * dt * 2.4; }
     }
-    if (A.stage === 'people') { const far = Math.hypot(this.player.x - (A.ox ?? this.player.x), this.player.z - (A.oz ?? this.player.z)) > 160 && Math.hypot(car.x, car.z) < 220; if (far || this.flags.arrivedTown) this.resolveArrival(); }
+    if (A.stage === 'people') { const leading = v && (v.state === 'turning' || v.state === 'lead'); const far = Math.hypot(this.player.x - (A.ox ?? this.player.x), this.player.z - (A.oz ?? this.player.z)) > 160 && Math.hypot(car.x, car.z) < 220; if (!leading && (far || this.flags.arrivedTown)) this.resolveArrival(); if (leading && (v.leadT || 0) > 400) this.vanArrive(); }
+  }
+  vanDepart() {
+    const v = this.van, S = this.story; if (!v || v.state !== 'parked') return; v.state = 'turning'; v.turnT = 0; if (v.obb) v.obb.off = true;
+    for (const n of S.peopleNpcs()) if (n.alive) { n.inVan = true; n.override = null; n.wp = []; n.h.group.visible = false; }
+    this.say('narrator', this.lang === 'nl' ? 'De wagen keert om en rijdt naar het dorp. Volg hem.' : 'The truck turns around and heads for town. Follow it.'); this.dir.note('story', 'the opening people board their vehicle and drive to town; follow them');
+  }
+  vanArrive() {
+    const v = this.van, S = this.story, sh = this.world.places.sheriff; if (!v || v.state === 'arrived' || v.state === 'town') return; v.state = 'arrived'; v.v = 0; v.obb = this.world.addObb(v.x, v.z, 1.1, 2.7, v.g.rotation.y); let i = 0;
+    for (const n of S.peopleNpcs()) if (n.alive) { n.inVan = false; n.inScenario = false; n.override = null; n.destKey = null; n.wp = []; n.h.group.visible = true; n.x = v.x + Math.cos(v.g.rotation.y) * (2.6 + i * 1.0); n.z = v.z - Math.sin(v.g.rotation.y) * (2.6 + i * 1.0); n.x += 0; this.placeNpc(n); i++; }
+    this.flags.followed_to_town = true; this.arr.stage = 'done'; this.dir.note('story', 'the opening vehicle arrived at the sheriff station');
   }
   spawnScenarioPeople(v, roadS) {
     const S = this.story, px = this.inCar ? this.car.x : this.player.x, pz = this.inCar ? this.car.z : this.player.z; let i = 0; this.flags.vanDone = true;
