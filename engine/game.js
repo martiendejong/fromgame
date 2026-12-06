@@ -67,7 +67,7 @@ export class Game {
   makeNpc(cs, x, z) {
     const h = M.makeHuman(cs.look, { armed: cs.armed }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
   }
-  placeNpc(n) { n.h.group.position.set(n.x, this.world.heightAt(n.x, n.z), n.z); n.h.group.rotation.y = n.a; }
+  placeNpc(n) { const pl = this.world.placeAt(n.x, n.z), ty = pl ? pl.group.position.y + 0.09 : this.world.heightAt(n.x, n.z); n.gy = n.gy === undefined || Math.abs(n.gy - ty) > 1.5 ? ty : n.gy + (ty - n.gy) * 0.4; n.h.group.position.set(n.x, n.gy, n.z); n.h.group.rotation.y = n.a; }
   newGame() {
     this.audio.start(); const c = this.pack.clock; this.items = [...this.pack.start.items, this.keyName('car_player')]; this.flags = {}; this.tension = 0.1; this.dir.log = [];
     this.story.startRun(this.forceSeed, this.forceScenario); this.initEntities(c.start.h * 60 + c.start.m, c.start.day);
@@ -157,7 +157,7 @@ export class Game {
   }
   // ---- vertical movement: walk up and down stairs, step onto floors, jump, fall
   supportAt(x, z, y) {
-    const W = this.world, ground = W.heightAt(x, z), pl = W.placeAt(x, z); if (!pl || !pl.stairs) return ground;
+    const W = this.world, pl = W.placeAt(x, z), ground = pl ? pl.group.position.y + 0.09 : W.heightAt(x, z); if (!pl || !pl.stairs) return ground;   // inside a building the ground is its floor, not the terrain
     const fp = pl.fp, dx = x - pl.at[0], dz = z - pl.at[1], lx = dx * fp.c - dz * fp.s, lz = dx * fp.s + dz * fp.c, g0 = pl.group.position.y, lv = pl.levels, { sx0, sz0, sz1 } = pl.stairs, cand = [ground];
     for (let k = 1; k < lv.length; k++) {
       if (!(Math.abs(lx - sx0) < 0.9 && lz > sz0 && lz < sz1)) cand.push(g0 + pl.levelY(k) + 0.11);
