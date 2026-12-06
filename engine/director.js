@@ -5,7 +5,7 @@
 // The hidden truth of the world lives only on the server side (pack.hiddenTruth), never in the client UI.
 import { fmtTime } from './util.js';
 
-export const EVENT_TYPES = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give'];
+export const EVENT_TYPES = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give', 'damage', 'project'];
 
 export class Director {
   constructor(game) { this.g = game; this.log = []; this.pending = false; this.lastCall = -1e9; this.nightFired = new Set(); this.online = null; this.queue = []; }
@@ -16,7 +16,7 @@ export class Director {
       time: { day: g.clock.day, min: Math.round(g.clock.min), text: fmtTime(g.clock.min), sunset: g.pack.clock.sunset, sunrise: g.pack.clock.sunrise, night: g.isNight() },
       player: { where: g.underground ? 'tunnels:' + ((g.world.tunnels.roomAt(p.x, p.z) || {}).name || 'tunnel') : pl ? pl.id : g.world.roadDist(p.x, p.z) < 3 ? 'road' : 'outside', pos: [Math.round(p.x), Math.round(p.z)], inCar: g.inCar, hp: Math.round(p.hp), inside_protected: !!(pl && pl.protected), items: g.items.slice(0, 20) },
       tension: Math.round(g.tension * 100) / 100, creatureFavor: Math.round(g.favor * 10) / 10, creatures: g.creatures.length, nearNpcs: near, flags: g.flags,
-      story: g.story.summary(), cast_extra: g.story.castExtra(),
+      story: g.story.summary(), village: g.settlement.summary(), cast_extra: g.story.castExtra(),
       npcs: g.npcs.map(n => ({ items: (n.items || []).slice(0, 6), trust: Math.round((n.trust || 0) * 10) / 10, name: n.name, id: n.id, alive: n.alive, at: (g.world.placeAt(n.x, n.z) || {}).id || 'outside', mood: n.hostile ? (n.afraid ? 'afraid' : 'hostile') : n.mood, saw: (n.saw || []).slice(-4) })),
       talismans: g.world.talismans.map(t => ({ place: t.place, hp: Math.round(t.hp) })).filter(t => t.hp > 0),
       recent: this.log.slice(-14),
@@ -55,6 +55,8 @@ export class Director {
       case 'tension': g.tension = Math.max(0, Math.min(1, g.tension + (+e.delta || 0))); break;
       case 'item': if (e.name && !g.items.includes(e.name)) { g.items.push(e.name); g.say('system', '+ ' + e.name); } break;
       case 'blackout': g.blackout(+e.seconds || 8); break;
+      case 'damage': if (e.place) g.settlement.damage(e.place, Math.min(60, +e.amount || 20)); break;
+      case 'project': g.settlement.startProject(['greenhouse', 'watchtower', 'woodshed'].includes(e.kind) ? e.kind : undefined); break;
       case 'give': { const n = g.npcs.find(n => n.id === e.id); if (n && n.alive && e.name) g.transfer(n, String(e.name), e.to); break; }
       case 'npc_go': { const n = g.npcs.find(n => n.id === e.id); if (n) n.override = { place: e.place, until: g.clock.abs + (+e.minutes || 30) }; break; }
     }

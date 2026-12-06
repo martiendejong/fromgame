@@ -6,6 +6,8 @@ import { clamp, lerp, smoothstep, polyDist, fmtTime, rng, fbm } from './util.js'
 import { Director } from './director.js';
 import { Story } from './story.js';
 import { inUG } from './tunnels.js';
+import { Settlement, skillOf } from './settlement.js';
+import { handleRequest, shoutRequest, holderOf } from './requests.js';
 import { POOLS } from '../worlds/from/events.js';
 import { buildUI, makeAudio, STR } from './ui.js';
 import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
@@ -37,7 +39,7 @@ export class Game {
     this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
-    this.vehicles = []; this.drops = []; this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
+    this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
     this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
@@ -62,9 +64,10 @@ export class Game {
     }
     if (!this.player) { this.player = { x: 0, z: 0, y: 0, a: 0, hp: 100, h: M.makeHuman({ skin: 0.45, shirt: [0.35, 0.4, 0.5], pants: [0.2, 0.22, 0.3], hair: [0.12, 0.09, 0.07] }), t: 0, speed: 0 }; this.scene.add(this.player.h.group); }
     if (!this.car) { this.car = { x: 0, z: 0, a: 0, v: 0, fuel: this.pack.start.car.fuel, g: M.makeCar() }; this.scene.add(this.car.g); }
-    this.car.id = 'car_player'; this.car.label = 'Your car'; this.car.owner = 'player'; this.initVehicles(); this.initDrops();
+    this.car.id = 'car_player'; this.car.label = 'Your car'; this.car.owner = 'player'; this.initVehicles(); this.initDrops(); this.settlement.init();
   }
   makeNpc(cs, x, z) {
+    if (cs.skill === undefined) cs.skill = ({ donna: 'farming', sara: 'cooking', jim: 'repair', thomas: 'mechanic', boyd: 'guard', kenny: 'guard' })[cs.id] ?? skillOf(cs.role);
     const h = M.makeHuman(cs.look, { armed: cs.armed, char: { boyd: 12, kenny: 15, donna: 10, jade: 4, tabitha: 1, victor: 2, sara: 5, jim: 9, thomas: 8 }[cs.id] }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
   }
   placeNpc(n) { const pl = this.world.placeAt(n.x, n.z), ty = pl ? pl.group.position.y + 0.09 : this.world.heightAt(n.x, n.z); n.gy = n.gy === undefined || Math.abs(n.gy - ty) > 1.5 ? ty : n.gy + (ty - n.gy) * 0.4; n.h.group.position.set(n.x, n.gy, n.z); n.h.group.rotation.y = n.a; }
@@ -119,7 +122,7 @@ export class Game {
   pressF() {
     if (this.talking) return; const it = this.interact; if (!it) return;
     switch (it.kind) {
-      case 'exitcar': this.exitCar(); break; case 'entercar': this.enterCar(); break; case 'entervehicle': this.enterVehicle(it.target); break; case 'locked': this.say('system', `${it.target.label} is locked.`); break; case 'pickup': this.pickUpDrop(it.target); break;
+      case 'exitcar': this.exitCar(); break; case 'entercar': this.enterCar(); break; case 'entervehicle': this.enterVehicle(it.target); break; case 'locked': this.say('system', `${it.target.label} is locked.`); break; case 'pickup': this.pickUpDrop(it.target); break; case 'plot': this.tendPlot(it.target); break; case 'repairplace': this.repairPlace(it.target); break;
       case 'talk': case 'talkc': this.openDialog(it.target); break;
       case 'sleep': this.trySleep(true); break;
       case 'door': this.toggleDoor(it.target); break; case 'barricade': this.barricade(it.target); break; case 'bury': this.bury(it.target); break;
@@ -143,7 +146,9 @@ export class Game {
     for (const n of this.extra) if (n.talk) { const d = Math.hypot(n.x - cx, n.z - cz); if (d < 3.6) cand(d, { kind: 'talk', target: n, label: `${this.t('talkTo')} ${n.name} (F)` }); }
     const inside = !!W.placeAt(cx, cz); for (const c of this.creatures) { const d = Math.hypot(c.x - cx, c.z - cz); if (d < (inside ? 8 : 5) && !(c.down > 0)) cand(d + 0.4, { kind: 'talkc', target: c, label: this.t('talkTo') + ' the creature' + (inside ? ' through the door' : '') + ' (F) · click: punch' }); }
     const dc = Math.hypot(this.car.x - cx, this.car.z - cz); if (dc < 5) cand(dc + 1, { kind: 'entercar', label: this.t('enterCar') + ' (F)' });
-    for (const v of this.vehicles) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 4.5 && !v.driver) cand(d + 1, this.hasKey(v) ? { kind: 'entervehicle', target: v, label: `Drive ${v.label} (F)` } : { kind: 'locked', target: v, label: `${v.label} is locked. You need its keys.` }); }
+    for (const pt of this.settlement.plots) { const d = Math.hypot(pt.x - cx, pt.z - cz); if (d < 4.2) cand(d + 0.5, { kind: 'plot', target: pt, label: pt.growth >= 100 ? 'Harvest the crops (F)' : `Tend the crops (F) · ${Math.round(pt.growth)}% grown` }); }
+    if (this.items.includes('Planks')) for (const id in W.places) { const pl = W.places[id]; if (pl.size && (pl.integrity ?? 100) < 90) { const d = Math.hypot(pl.doorOut[0] - cx, pl.doorOut[1] - cz); if (d < 6) cand(d + 0.4, { kind: 'repairplace', target: pl, label: `Repair ${pl.name.en} with planks (F) · ${Math.round(pl.integrity)}%` }); } }
+    for (const v of this.vehicles) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 4.5 && !v.driver) cand(d + 1, this.hasKey(v) ? { kind: 'entervehicle', target: v, label: `Drive ${v.label} (F)` } : { kind: 'locked', target: v, label: `${v.label} is locked.` + (holderOf(this, v) ? ` ${holderOf(this, v).name} has the keys (ask for them).` : ' Nobody has the keys.') }); }
     for (const d of this.drops) { const dd = Math.hypot(d.x - cx, d.z - cz); if (dd < 2.2) cand(dd - 0.2, { kind: 'pickup', target: d, label: `Pick up ${d.name} (F)` }); }
     for (const id in W.places) { const pl = W.places[id]; if (pl.door) { const d = Math.hypot(pl.door.wx - cx, pl.door.wz - cz); if (d < 2.4) { cand(d + 0.3, { kind: 'door', target: pl, label: pl.barricade ? 'Remove the barricade (F)' : (pl.door.target ? 'Close' : 'Open') + ' the door (F)' }); if (!pl.barricade && this.items.includes('Planks')) cand(d + 0.6, { kind: 'barricade', target: pl, label: 'Barricade the door with planks (F)' }); } } }
     for (const n of this.npcs) if (!n.alive && !n.buried && n.h.group.visible && Math.hypot(n.x - cx, n.z - cz) < 2.4) cand(0.8, { kind: 'bury', target: n, label: `Bury ${n.name} (F)` });
@@ -227,6 +232,7 @@ export class Game {
     } finally { this.clock.abs = real.abs; this.clock.min = real.min; this.clock.day = real.day; this.capture = null; }
     for (const id of hp0) { const q = this.world.places[id]; if (q.talisman.hp <= 0 && q.protected) rep.dark.push(q.name.en); }
     for (const n of this.npcs) if (!before.has(n.id) && n.alive) rep.arrived.push(n.name);
+    this.settlement.simulate(mins);
     for (const n of this.npcs) if (n.alive && n.trust) n.trust -= Math.sign(n.trust) * Math.min(Math.abs(n.trust), 0.15 * mins / 1440);   // people drift back to neutral while you are gone
     this.tension = Math.max(0.15, this.tension - 0.1); this.dir.note('away', `back after ${Math.round(mins)} min: ${rep.dead.length} dead, ${rep.arrived.length} arrived, ${rep.nights} nights`);
     return rep;
@@ -312,6 +318,7 @@ export class Game {
     if (it.kind === 'radio') return this.act('I use the radio on the desk: I listen, then I try to call out.');
     if (it.kind === 'read') return this.act("I read Boyd's notebook on the desk.");
     if (it.kind === 'altar') return this.act('I kneel at the chapel altar and pray.');
+    if (it.kind === 'food') { const S = this.settlement; if (S.meals >= 1) { S.meals -= 1; this.items.push('Hot meal'); this.say('narrator', 'You take a hot meal from the counter.'); } else this.say('narrator', 'The counter is empty. Nothing is ready yet.'); return; }
     const key = 'used_' + it.id; if (this.flags[key] === this.clock.day) { this.say('narrator', 'You already searched here today.'); return; } this.flags[key] = this.clock.day;
     const pool = { search: ['Canned food', 'Batteries', 'Matches', 'Bandages', 'Rope', 'Old photograph', 'Candle', 'Planks', 'Planks', 'Fuel can', 'Kitchen knife'], food: ['Sandwich', 'Canned soup', 'Coffee thermos'] }[it.kind] || ['Dust'];
     const h = Math.abs(Math.sin(it.x * 12.9898 + it.z * 78.233 + this.clock.day * 3.1)), item = pool[Math.floor(h * pool.length) % pool.length]; this.items.push(item); this.say('narrator', `You find: ${item}.`); this.dir.note('item', item);
@@ -415,6 +422,7 @@ export class Game {
   closeDialog() { if (this.talking && this.talking.id === 'creature') this.talking.calm = 6; this.talking = null; this.ui.dlg.hidden = true; this.canvas.focus(); }
   async talk(text, silent) {
     const n = this.talking; if (!n) return; this.story.sentiment(n, text); if (!silent) this.say('you', text); this.dir.note('talk', `to ${n.id}: ${text}`); this.ui.dlg.querySelector('#dlgtxt').textContent = '...';
+    { const rq = handleRequest(this, n, text); if (rq) { this.ui.dlg.querySelector('#dlgtxt').textContent = ''; this.npcSpeak(n, rq); return; } }
     const res = await this.dir.ask('talk', text, n.id); if (res && (res.say?.length || res.narration)) { if (!(res.say || []).some(s => s.id === n.id) && res.narration) this.ui.dlg.querySelector('#dlgtxt').textContent = ''; this.dir.apply(res); }
     else this.npcSpeak(n, npcReply(this, n, text));
   }
@@ -433,6 +441,7 @@ export class Game {
     const c = this.nearestCreature(p.doorOut[0], p.doorOut[1], 400); if (c) c.spot = [p.doorOut[0] + (Math.random() - 0.5) * 1.5, p.doorOut[1] + 1.6 * Math.cos(p.a) + 1.0]; this.tension = Math.min(1, this.tension + 0.1);
   }
   crackTalisman(placeId, amt) {
+    if (amt >= 12) this.settlement.damage(placeId, amt * 0.3);
     const p = this.world.places[placeId]; if (!p || !p.talisman || p.talisman.hp <= 0) return; this.sleeping = false; this.timeMult = 1; const t = p.talisman; t.hp = Math.max(0, t.hp - amt); this.audio.thump(0.5, 50);
     if (t.hp <= 0) { if (p.barrier) p.barrier.off = true; this.say('narrator', this.t('crackBad')); this.tension = 1; } else this.say('narrator', this.t('crack'));
   }
@@ -455,7 +464,7 @@ export class Game {
   minuteTick() {
     const c = this.pack.clock, m = Math.floor(this.clock.min), G = this;
     if (this.away) { if (m % 90 === 0) this.heat = Math.max(0, this.heat - 1); return; }   // the village is asleep while you are far away; the time is resolved when you come back
-    this.story.onMinute(m); this.checkDoors(m); if (m === c.sunrise + 5) this.storyPlan();
+    this.story.onMinute(m); this.settlement.tick(m); this.checkDoors(m); if (m === c.sunrise + 5) this.storyPlan();
     if (m === c.sunset - 60 && !this.flags['dusk' + this.clock.day]) { this.flags['dusk' + this.clock.day] = true; this.audio.bell(); this.say('radio', this.lang === 'nl' ? 'Boyd: Een uur daglicht. Iedereen naar binnen en de talismans controleren.' : 'Boyd: One hour of daylight. Everybody inside, check the talismans.'); this.dirAsk('dusk'); }
     if (m === c.sunset && !this.flags['sun' + this.clock.day]) { this.flags['sun' + this.clock.day] = true; this.say('narrator', this.t('nightfall')); { const inv = this.flags.invited_to && this.world.places[this.flags.invited_to]; if (inv) { if (inv.inside(this.player.x, this.player.z)) { for (const o of this.story.occupants(inv)) o.trust = Math.min(6, (o.trust || 0) + 1); this.say('narrator', 'You made it. The people inside are glad you came.'); } else for (const o of this.npcs) if (o.alive && (o.trust || 0) >= 2) o.trust -= 0.5; this.flags.invited_to = null; } const leaving = this.wakeNest(); this.spawnCreature(Math.max(8, this.pack.rules.creature.count - leaving)); } this.tension = Math.max(this.tension, 0.5); this.dirAsk('sunset'); }
     if (m === c.sunrise + 30) this.spawnNest();
@@ -652,6 +661,8 @@ export class Game {
       const v = { id: d.id, label: d.label, owner: d.owner, x, z, a, v: 0, fuel: 0.8, g, home: { x, z, a }, driver: null }; g.position.set(x, W.heightAt(x, z), z); g.rotation.y = a; this.vehicles.push(v); }
   }
   initDrops() { for (const d of this.drops || []) this.scene.remove(d.g); this.drops = []; }
+  tendPlot(pt) { const S = this.settlement; if (pt.growth >= 100) { const y = 8 + Math.floor(Math.random() * 5); S.food += y; pt.growth = 12; S.paintPlot(pt); this.say('narrator', `You harvest ${y} portions of vegetables. They go to the common stock.`); for (const n of this.npcs) if (n.alive && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 30) n.trust = (n.trust || 0) + 0.3; } else { pt.growth = Math.min(100, pt.growth + 5); S.paintPlot(pt); this.say('system', 'You weed and water the crops.'); } }
+  repairPlace(pl) { const i = this.items.indexOf('Planks'); if (i < 0) return; this.items.splice(i, 1); pl.integrity = Math.min(100, (pl.integrity ?? 100) + 25); this.settlement.paintDamage(pl); this.audio.thump(0.4, 120); this.say('narrator', `You nail planks over the damage at ${pl.name.en}. It is ${Math.round(pl.integrity)}% sound now.`); for (const n of this.npcs) if (n.alive && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 40) n.trust = (n.trust || 0) + 0.25; }
   // you can drive any vehicle whose keys you carry; your old car stays where you leave it
   enterVehicle(v) {
     if (v.driver) { this.say('system', 'Somebody is driving it.'); return; } const old = this.car; old.v = 0; this.vehicles = this.vehicles.filter(o => o !== v); this.vehicles.push(old); this.car = v; v.v = 0; v.home = null; this.enterCar(); this.say('system', 'You get into ' + v.label + '.');
@@ -892,6 +903,7 @@ export class Game {
     if (this.state !== 'play' || this.dead) return; const L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en, P = this.player, t = (text || '').trim() || L.shoutDefault, px = this.inCar ? this.car.x : P.x, pz = this.inCar ? this.car.z : P.z, pl = this.world.placeAt(px, pz), pick = a => a[Math.floor(Math.random() * a.length)];
     this.say('you', `(shouting) ${t}`); this.audio.voice(); this.dir.note('act', `shouted: ${t}`);
     for (const c of this.creatures) if (!(c.down > 0) && Math.hypot(c.x - px, c.z - pz) < 80) { c.alertT = 10; c.alertPos = pl && pl.protected ? [pl.doorOut[0], pl.doorOut[1]] : [px, pz]; }
+    if (shoutRequest(this, t)) return;
     const res = await this.dir.ask('action', `I shout out loud: "${t}"`); if (res) { this.dir.apply(res); return; }
     const nc = this.nearestCreature(px, pz, 45); if (nc) { nc.say = 5; this.npcSpeak(nc, pick(L.shoutReply)); return; }
     let nn = null, bd = 25; for (const n of this.npcs) if (n.alive && !n.hostile) { const d = Math.hypot(n.x - px, n.z - pz); if (d < bd) { bd = d; nn = n; } } if (nn) this.npcSpeak(nn, pick(L.hearShout));
@@ -1006,7 +1018,7 @@ export class Game {
     const line = (pts, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); let pen = false; for (const [x, z] of pts) { if (known(x, z)) { if (!pen) ctx.moveTo(sx(x), sz(z)); else ctx.lineTo(sx(x), sz(z)); pen = true; } else pen = false; } ctx.stroke(); };
     line(W.roadPath, '#b9a47a', 3); for (const st of W.streets) line(st.pts, '#a08e68', 2);
     ctx.font = '12px Georgia'; ctx.textAlign = 'center';
-    const wide = span > 1700; let townLabel = false; for (const pl of this.pack.places) { if (pl.hidden || pl.id.startsWith('house_')) continue; if (!known(pl.at[0], pl.at[1])) continue; if (wide && Math.hypot(pl.at[0], pl.at[1]) < 170 && pl.id !== 'colony') { if (!townLabel) { townLabel = true; ctx.fillStyle = '#f0d9a0'; ctx.beginPath(); ctx.arc(sx(0), sz(0), 5, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText('Town', sx(0), sz(0) - 10); } continue; } const x = sx(pl.at[0]), z = sz(pl.at[1]); if (x < 0 || z < 0 || x > S || z > S) continue; ctx.fillStyle = pl.protected ? '#f0d9a0' : '#d0d0c0'; ctx.beginPath(); ctx.arc(x, z, 4, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(pl.name[this.lang] || pl.name.en, x, z - 8); }
+    const wide = span > 1700; let townLabel = false; for (const pl of this.pack.places) { if (pl.hidden || pl.id.startsWith('house_')) continue; if (!known(pl.at[0], pl.at[1]) && pl.canon !== 'high' && pl.canon !== 'med') continue; if (wide && Math.hypot(pl.at[0], pl.at[1]) < 170 && pl.id !== 'colony') { if (!townLabel) { townLabel = true; ctx.fillStyle = '#f0d9a0'; ctx.beginPath(); ctx.arc(sx(0), sz(0), 5, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText('Town', sx(0), sz(0) - 10); } continue; } const x = sx(pl.at[0]), z = sz(pl.at[1]); if (x < 0 || z < 0 || x > S || z > S) continue; ctx.fillStyle = pl.protected ? '#f0d9a0' : '#d0d0c0'; ctx.beginPath(); ctx.arc(x, z, 4, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(pl.name[this.lang] || pl.name.en, x, z - 8); }
     for (const o of W.allPois()) { if (!this.knownPois.has(o.id + ':' + Math.round(o.x)) || !known(o.x, o.z)) continue; ctx.fillStyle = '#d8a060'; ctx.beginPath(); ctx.arc(sx(o.x), sz(o.z), 3, 0, 7); ctx.fill(); if (span < 3500) { ctx.fillStyle = '#e8d8b0'; ctx.fillText(o.name.en, sx(o.x), sz(o.z) - 6); } }
     ctx.save(); ctx.translate(S / 2, S / 2); ctx.rotate(-P.a + Math.PI); ctx.fillStyle = '#ff5a3a'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.restore();
     this.ui.map.querySelector('#maplegend').textContent = `Explored: ${this.discovered.size} areas · view ${(span / 1000).toFixed(1)} km · + / - zoom · M or Esc close · the woods never end`;

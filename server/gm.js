@@ -2,7 +2,7 @@
 // calls the LLM, and returns a VALIDATED, whitelisted action list. The engine never trusts free text from the model.
 import pack from '../worlds/from/pack.js';
 
-const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give'];
+const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give', 'damage', 'project'];
 let lastTick = 0;
 
 export function systemPrompt(lang, extra) {
@@ -34,6 +34,8 @@ MODE "plan" (at dawn): review the run and optionally return up to 3 NEW events i
 
 THINGS: each npc in the state lists the items it carries (for example the keys of the Sheriff's truck). People can give things to the player or to each other with the give event, but only items they really carry and only when it fits who they are and how they feel about the player (trust). Car keys let someone drive that vehicle; people may lend them to someone they trust, refuse everyone else, or want them back.
 
+THE LIVING VILLAGE: state.village shows food, meals, materials, damaged buildings, building projects and who has which skill (farming, repair, mechanic, medicine, cooking, fishing, guard, teaching, faith). People with skills really work: farmers grow food, carpenters repair damage and build (greenhouse, watchtower, woodshed), mechanics refuel vehicles, nurses make bandages, cooks make meals. Newcomers arrive with skills of their own: let them matter in what you narrate. You may damage a building (damage event, after a storm, an attack, a fire) or start a building project; people react to hunger. Do not invent skills the state does not list.
+
 PLACES: ${places}
 
 You receive a JSON state snapshot (time, player position/inventory, NPC locations and moods, talisman health, creatures, recent events) plus a "mode":
@@ -46,7 +48,7 @@ Respond with ONLY a JSON object, no markdown:
 Allowed event objects (anything else is ignored):
  {"type":"narrate","text"} {"type":"say","id","text"} {"type":"knock","place","who?","text?"} {"type":"voice","text","who?"} {"type":"apparition","kind":"girl"|"creature","place?"}
  {"type":"crack","place","amount":1-40} {"type":"radio","text"} {"type":"flag","key","value"} {"type":"objective","text"} {"type":"tension","delta":-0.3..0.3}
- {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"} {"type":"give","id":npcId,"name":item,"to":"player"|npcId}
+ {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"} {"type":"give","id":npcId,"name":item,"to":"player"|npcId} {"type":"damage","place","amount":1-60} {"type":"project","kind":"greenhouse"|"watchtower"|"woodshed"}
 Use place ids from PLACES. Never kill the player directly; the engine decides physical danger. Never contradict the snapshot (e.g. do not move a character who is dead).`;
 }
 

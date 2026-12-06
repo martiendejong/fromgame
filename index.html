@@ -42,7 +42,7 @@ import { Game } from './engine/game.js';
 import { preload } from './engine/assets.js';
 await preload();   // open-source models (CC0); the game falls back to the procedural ones if they are missing
 const g = new Game(document.getElementById('c'), pack);
-window.__game = g;
+window.__game = g; import('./engine/requests.js').then(m => { window.__req = m; });
 const q = new URLSearchParams(location.search);
 if (q.get('scenario')) g.forceScenario = q.get('scenario'); if (q.get('seed')) g.forceSeed = +q.get('seed');
 if (q.has('auto')) { g.newGame(); if (q.get('t')) { const m = +q.get('t'); g.clock.min = m; g.lastMinute = Math.floor(m); } if (q.get('at') === 'town') { g.inCar = false; g.player.x = 0; g.player.z = 12; g.car.x = 6; g.car.z = 8; g.car.a = 1.57; g.flags.arrivedTown = true; } }

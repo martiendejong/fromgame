@@ -5,9 +5,11 @@
 //    requirements and weights. Events set FLAGS and change RELATIONS; later events require or boost on those, so early choices ripple.
 //  - Everything is deterministic from the run seed (saved), and every effect is a whitelisted op the engine executes.
 import { rng } from './util.js';
+import { skillOf } from './settlement.js';
 import { POOLS, SCENARIOS, EVENTS, CAPACITY } from '../worlds/from/events.js';
 
 export const OP_FIELDS = {
+  damage: ['place', 'amount'], project: ['kind'],
   narrate: ['text'], say: ['who', 'text'], radio: ['text'], voice: ['text'], flag: ['key', 'value'], rel: ['who', 'trust', 'fear', 'trustAll'], relNpc: ['a', 'b', 'delta'], mood: ['who', 'mood'],
   kill: ['who'], knock: ['place', 'who', 'text'], crack: ['place', 'amount'], blackout: ['seconds'], apparition: ['kind', 'place'], creature: ['count', 'near', 'place'], openDoor: ['place'],
   item: ['name'], objective: ['text'], tension: ['delta'], revealPoi: ['kind', 'place'], schedule: ['event', 'afterMin'], spawnStranger: ['where', 'walkTo', 'count', 'local'], moveRoadPeople: ['place'], killRoadPeople: [],
@@ -34,7 +36,7 @@ export class Story {
   // ---------------------------------------------------------------- characters
   // a long-time resident (veteran): lives in a house, knows the rules, has a routine
   genLocal() {
-    const e = this.genNpc({ adult: true }), P = POOLS; e.stranger = false; e.veteran = true; e.spawn = 'local'; e.role = this.pick(P.localRoles); const homes = Object.values(this.g.world.places).filter(p => p.size && p.kind === 'house' && !/^cabin$/.test(p.id)); const h = homes.length ? this.pick(homes) : null; e.home = h ? h.id : 'diner';
+    const e = this.genNpc({ adult: true }), P = POOLS; e.stranger = false; e.veteran = true; e.spawn = 'local'; e.role = this.pick(P.localRoles); e.skill = skillOf(e.role); const homes = Object.values(this.g.world.places).filter(p => p.size && p.kind === 'house' && !/^cabin$/.test(p.id)); const h = homes.length ? this.pick(homes) : null; e.home = h ? h.id : 'diner';
     const day = this.pick([[[e.home, 480], ['diner', 720], [e.home, 800]], [[e.home, 480], ['patrol', 600], ['diner', 740], [e.home, 860]], [['church', 540], ['diner', 720], [e.home, 840]]]); e.day = day;
     e.traits = this.pick(P.traits) + '. A long-time resident, a veteran of the nights. Secret: ' + e.secret + '.'; e.intro = `${e.name}. ${e.role}. I have been here a long time. You are new; I can tell by how you look at the trees.`; return e;
   }
@@ -42,7 +44,7 @@ export class Story {
   genNpc(o = {}) {
     const P = POOLS; let name; for (let i = 0; i < 20; i++) { name = this.pick(P.names); if (!this.names.has(name) && !this.g.pack.cast.some(c => c.name.startsWith(name))) break; } this.names.add(name);
     const kid = !!o.kid, role = kid ? 'child' : this.pick(P.roles), trait = kid ? 'child, scared, curious, asks too many questions' : this.pick(P.traits), secret = this.pick(P.secrets), look = this.pick(P.looks), hair = this.pick(P.hair);
-    const e = { id: 'g' + (this.cast.length + 1), name, role, stranger: true, spawn: 'story', home: 'diner', canon: 'generated', traits: `${trait}. Secret: ${secret}.`, trait, secret, look: { skin: 0.15 + this.r() * 0.7, shirt: look.shirt, pants: look.pants, hair, hat: null, small: kid }, day: [['diner', 480]],
+    const e = { id: 'g' + (this.cast.length + 1), name, role, skill: skillOf(role), stranger: true, spawn: 'story', home: 'diner', canon: 'generated', traits: `${trait}. Secret: ${secret}.`, trait, secret, look: { skin: 0.15 + this.r() * 0.7, shirt: look.shirt, pants: look.pants, hair, hat: null, small: kid }, day: [['diner', 480]],
       timid: kid || /panicky|naive|scared|kind/.test(trait), armed: null, hurt: !!o.hurt, intro: kid ? `I'm ${name}. Are you here to help us? Can we go home now?` : `I'm ${name}. I'm a ${role}. My GPS died and I think we are lost. Where is this?` };
     this.cast.push(e); return e;
   }
@@ -145,6 +147,8 @@ export class Story {
       case 'sleepwalk': this.sleepwalk(this.npcOf(o.who, slots)); break;
       case 'stayOutside': { const n = this.npcOf(o.who, slots); if (n) { n.wp = []; n.override = { pos: [n.x, n.z], until: this.nextSunriseAbs() }; n.destKey = null; } break; }
       case 'burnHouse': this.burnHouse(this.placeOf(o.place, slots)); break;
+      case 'damage': { const pl = this.placeOf(o.place, slots); if (pl) g.settlement.damage(pl.id, clampN(o.amount || 20, 1, 90)); break; }
+      case 'project': g.settlement.startProject(o.kind && ['greenhouse', 'watchtower', 'woodshed'].includes(o.kind) ? o.kind : undefined); break;
       case 'moveNpcNearPlayer': { const n = this.npcOf(o.who, slots); if (n) { const a = this.r() * 6.283; n.x = P.x + Math.cos(a) * 14; n.z = P.z + Math.sin(a) * 14; n.wp = []; n.destKey = null; n.override = { pos: [P.x, P.z], until: g.clock.abs + 40 }; g.placeNpc(n); } break; }
     }
   }
