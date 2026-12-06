@@ -6,6 +6,7 @@
 //   boost : weight multipliers when the world is in a certain state
 // Phases: morning, day, dusk, night, roam (forest encounters), arrival (new strangers). Opening scenarios are chosen once per run.
 
+import { SERIES } from './events_series.js';
 export const POOLS = {
   names: ['Marlene', 'Ruth', 'Dale', 'Priya', 'Oscar', 'Lena', 'Tomasz', 'Ines', 'Cal', 'Wren', 'Hector', 'Nadia', 'Bram', 'Yuki', 'Mara', 'Leo', 'Greta', 'Sol', 'Ilse', 'Femi', 'Dara', 'Pim'],
   roles: ['nurse', 'teacher', 'mechanic', 'student', 'retired soldier', 'salesman', 'musician', 'farmer', 'journalist', 'pastor', 'truck driver', 'tourist'],
@@ -124,3 +125,5 @@ EVENTS.push(
   { id: 'tun_dead_voice', phase: 'tunnel', weight: 2, req: { room: 'junction', flags: ['violence'] }, once: true, fx: [{ op: 'voice', text: 'You are not the first to bring the dead down here. You will not be the last.' }, { op: 'tension', delta: 0.2 }] },
 );
 export const ARRIVAL_CHANCE = 0.55;
+
+EVENTS.push(...SERIES);

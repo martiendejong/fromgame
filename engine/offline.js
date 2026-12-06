@@ -40,6 +40,7 @@ export function npcReply(game, npc, text) {
   if (!npc.met && npc.cast && (npc.cast.intro || npc.id === 'thomas')) { npc.met = true; return npc.cast.intro || l.thomas_intro; }
   if (npc.cast && npc.cast.veteran) { if (has(s, /rules|survive|regels|overleven|how do i|hoe overleef/)) return l.fRules; if (has(s, /gun|shoot|bullet|rifle|schiet|kogel|geweer/)) return l.fGun; if (has(s, /voice|knock|stem|klop/)) return l.fVoice; if (has(s, /cave|tunnel|sleep|grot|slaap/)) return l.fCave; if (has(s, /light|lamp|torch|licht|zaklamp/)) return l.fLight; if (has(s, /talisman/)) return l.fTal; }
   if (npc.id === 'girl') return l.girl;
+  if (npc.id === 'boy') return ['Do you hear them? The bottles are talking.', 'I can show you where they sleep. Come.', 'Mum says I should not talk to you. I talk to everyone.', 'The man in yellow is not as tall as he looks.'][Math.floor(Math.random() * 4)];
   if (npc.id === 'yellowman') return l.yellow[Math.floor(Math.random() * l.yellow.length)];
   if (npc.id === 'creature') return l.creature[Math.floor(Math.random() * l.creature.length)];
   if (has(s, /wie ben|who are|naam|name/)) return l.who(npc);

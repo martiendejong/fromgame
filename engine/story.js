@@ -4,11 +4,12 @@
 //  - It keeps an event library (worlds/<id>/events.js + events the game master adds during the run) and picks events by phase,
 //    requirements and weights. Events set FLAGS and change RELATIONS; later events require or boost on those, so early choices ripple.
 //  - Everything is deterministic from the run seed (saved), and every effect is a whitelisted op the engine executes.
-import { rng } from './util.js';
+import { rng, fmtTime } from './util.js';
 import { skillOf } from './settlement.js';
 import { POOLS, SCENARIOS, EVENTS, CAPACITY } from '../worlds/from/events.js';
 
 export const OP_FIELDS = {
+  playerWalk: [],
   damage: ['place', 'amount'], project: ['kind'],
   narrate: ['text'], say: ['who', 'text'], radio: ['text'], voice: ['text'], flag: ['key', 'value'], rel: ['who', 'trust', 'fear', 'trustAll'], relNpc: ['a', 'b', 'delta'], mood: ['who', 'mood'],
   kill: ['who'], knock: ['place', 'who', 'text'], crack: ['place', 'amount'], blackout: ['seconds'], apparition: ['kind', 'place'], creature: ['count', 'near', 'place'], openDoor: ['place'],
@@ -103,6 +104,7 @@ export class Story {
   fmt(text, slots) {
     const g = this.g; const t0 = this.people[0] ? this.people[0].entry.name : 'the stranger';
     return String(text).replace(/\{(\w+)(?:\.(\w+))?\}/g, (m, k, sub) => {
+      if (k === 'time') return fmtTime(g.clock.min); if (k === 'day') return String(g.clock.day); if (k === 'weather') return (g.weather && g.weather.type) || 'clear';
       if (k === 'T') return t0; if (k === 'SECRET') { const a = slots.A && slots.A.npc; return a && a.cast.secret ? a.cast.secret : 'have not been honest with you'; } if (k === 'S') { const s = this.npc(g.flags.sleepwalker_id); return s ? s.name : 'someone'; }
       const s = slots[k]; if (!s) return m; if (s.npc) { if (sub === 'house') { const pl = g.world.placeAt(s.npc.x, s.npc.z); return pl ? pl.name.en : 'the house'; } return s.npc.name; } if (s.place) return s.place.name.en; return m;
     });
@@ -147,6 +149,7 @@ export class Story {
       case 'sleepwalk': this.sleepwalk(this.npcOf(o.who, slots)); break;
       case 'stayOutside': { const n = this.npcOf(o.who, slots); if (n) { n.wp = []; n.override = { pos: [n.x, n.z], until: this.nextSunriseAbs() }; n.destKey = null; } break; }
       case 'burnHouse': this.burnHouse(this.placeOf(o.place, slots)); break;
+      case 'playerWalk': g.playerSleepwalk(true); break;
       case 'damage': { const pl = this.placeOf(o.place, slots); if (pl) g.settlement.damage(pl.id, clampN(o.amount || 20, 1, 90)); break; }
       case 'project': g.settlement.startProject(o.kind && ['greenhouse', 'watchtower', 'woodshed'].includes(o.kind) ? o.kind : undefined); break;
       case 'moveNpcNearPlayer': { const n = this.npcOf(o.who, slots); if (n) { const a = this.r() * 6.283; n.x = P.x + Math.cos(a) * 14; n.z = P.z + Math.sin(a) * 14; n.wp = []; n.destKey = null; n.override = { pos: [P.x, P.z], until: g.clock.abs + 40 }; g.placeNpc(n); } break; }
@@ -203,7 +206,15 @@ export class Story {
     return out;
   }
   weight(e) { let w = e.weight ?? 1; const g = this.g; for (const b of e.boost || []) { if (b.flag && g.flags[b.flag]) w *= b.mult || 1; if (b.tensionMin !== undefined && g.tension >= b.tensionMin) w *= b.mult || 1; } if (this.fired[e.id]) w *= 1 / (1 + this.fired[e.id]); return w; }
-  fire(e, slots) { this.fired[e.id] = (this.fired[e.id] || 0) + 1; this.lastFired[e.id] = this.g.clock.day; this.note('event', e.id + (Object.values(slots).length ? ' [' + Object.values(slots).map(s => (s.npc ? s.npc.name : s.place.name.en)).join(', ') + ']' : '')); this.run(e.fx || [], slots); }
+  fire(e, slots) {
+    this.fired[e.id] = (this.fired[e.id] || 0) + 1; this.lastFired[e.id] = this.g.clock.day; this.note('event', e.id + (Object.values(slots).length ? ' [' + Object.values(slots).map(s => (s.npc ? s.npc.name : s.place.name.en)).join(', ') + ']' : ''));
+    let fx = e.fx || [];
+    if (e.variants && e.variants.length) { // the same event never plays out the same way twice in a row: pick a variant that fits the situation and was not the last one
+      this.lastVariant = this.lastVariant || {}; const all = e.variants.map((v, i) => ({ v, i })), fit = all.filter(x => this.check(Object.assign({}, x.v.when || {}, { chance: undefined }), slots) && (x.v.when && x.v.when.chance !== undefined ? this.r() <= x.v.when.chance : true)), pool = fit.length ? fit : all, last = this.lastVariant[e.id], cands = pool.length > 1 ? pool.filter(x => x.i !== last) : pool, pick = this.wpick(cands, x => x.v.weight ?? 1);
+      if (pick) { this.lastVariant[e.id] = pick.i; fx = fx.concat(pick.v.fx || []); this.note('variant', e.id + '#' + pick.i); }
+    }
+    this.run(fx, slots);
+  }
   runPhase(phase, count = 1) { for (let i = 0; i < count; i++) { const c = this.eligible(phase); if (!c.length) return; const pick = this.wpick(c, x => this.weight(x.e)); if (!pick) return; this.fire(pick.e, pick.slots); } }
   fireById(id) { const e = this.eventById(id); if (!e) return; const slots = this.fillSlots(e.slots) || {}; if (this.check(e.req, slots)) this.fire(e, slots); }
   // called once per game minute by the game

@@ -79,6 +79,14 @@ export function buildTunnels(W, pack) {
   E('cave', R('entry'), 1.6, 0, [cave.at[0] + 4.1, cave.at[1] + 5.9], 'the cave', -Math.PI / 2); E('mine', R('cache'), 0, -0.2, [mine.at[0] + 5.6, mine.at[1] - 4.1], 'the old mine', Math.PI);
   T.entrances.mine.stairs = [cx(R('cache').cx), cz(R('cache').r[1]) + 1.6]; T.entrances.mine.ug = [cx(R('cache').cx), cz(R('cache').r[1]) + 4, Math.PI]; T.interactables.find(i => i.id === 'ug:stairs_mine').x = T.entrances.mine.stairs[0]; T.interactables.find(i => i.id === 'ug:stairs_mine').z = T.entrances.mine.stairs[1];
   E('ruin', R('ruin'), 1.6, 0, [ruin.at[0], ruin.at[1] + 1.5], 'the ruined church', -Math.PI / 2);
+  // more ways down: a crypt at the cemetery, the chapel cellar and the well in the village all lead into the same tunnels
+  { const cem = pack.places.find(p => p.id === 'cemetery'), ch = W.places.church, well = [-12, 10], sf = ch ? [ch.at[0] - (ch.size[1] / 2 + 3) * ch.fp.s, ch.at[1] - (ch.size[1] / 2 + 3) * ch.fp.c] : [-60, 60];
+    E('crypt', R('bones'), 1.6, 0, [cem.at[0] + 3, cem.at[1] + 5], 'the crypt', -Math.PI / 2); E('cellar', R('junction'), 1.6, 0, sf, 'the chapel cellar', -Math.PI / 2); E('well', R('lake'), 1.6, 0, well, 'the village well', -Math.PI / 2);
+    W.interactables.push({ id: 'enter:crypt', kind: 'enterTunnel', exit: 'crypt', label: 'Open the crypt door and go down', x: cem.at[0] + 3, z: cem.at[1] + 5, r: 4 }, { id: 'enter:cellar', kind: 'enterTunnel', exit: 'cellar', label: 'Lift the hatch and go down', x: sf[0], z: sf[1], r: 4 }, { id: 'enter:well', kind: 'enterTunnel', exit: 'well', label: 'Climb down the well', x: well[0], z: well[1], r: 3.5 });
+    const pb = new M.Builder(); pb.box(2.2, 2.4, 0.5, cem.at[0] + 3, W.heightAt(cem.at[0] + 3, cem.at[1] + 5) + 1.2, cem.at[1] + 5, M.col(0x6a675f)); pb.box(1.0, 1.8, 0.2, cem.at[0] + 3, W.heightAt(cem.at[0] + 3, cem.at[1] + 5) + 1.0, cem.at[1] + 5.3, M.col(0x2a2a2e));
+    pb.box(1.6, 0.14, 1.6, sf[0], W.heightAt(sf[0], sf[1]) + 0.07, sf[1], M.col(0x5a4630));
+    const wy = W.heightAt(well[0], well[1]); pb.cyl(1.0, 1.0, 0.9, 10, well[0], wy + 0.45, well[1], M.col(0x77746d)); pb.box(0.15, 2.0, 0.15, well[0] - 1.0, wy + 1.3, well[1], M.col(0x5a4630)); pb.box(0.15, 2.0, 0.15, well[0] + 1.0, wy + 1.3, well[1], M.col(0x5a4630)); pb.box(2.6, 0.14, 1.0, well[0], wy + 2.3, well[1], M.col(0x4a3a2c));
+    W.group.add(pb.mesh()); W.addCircle(well[0], well[1], 1.1); }
   // surface entrances
   W.interactables.push({ id: 'enter:cave', kind: 'enterTunnel', exit: 'cave', label: 'Enter the cave', x: cave.at[0] + 4.1, z: cave.at[1] + 5.9, r: 7 }, { id: 'enter:mine', kind: 'enterTunnel', exit: 'mine', label: 'Enter the old mine', x: mine.at[0] + 5.6, z: mine.at[1] - 4.1, r: 7 }, { id: 'enter:ruin', kind: 'enterTunnel', exit: 'ruin', label: 'Go down the cellar stairs', x: ruin.at[0], z: ruin.at[1] + 1.5, r: 5 });
   T.group.add(props.mesh()); for (const it of T.interactables) W.interactables.push(it);

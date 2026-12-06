@@ -136,7 +136,7 @@ export function createWorld(pack) {
   function frontAngle(p) { if (p.faceRoad) { let best = null, bd = 1e9; for (let i = 0; i < mainJoin; i++) { const q = mainPts[i], dd = Math.hypot(q[0] - p.at[0], q[1] - p.at[1]); if (dd < bd) { bd = dd; best = q; } } const fx = best[0] - p.at[0], fz = best[1] - p.at[1], L = Math.hypot(fx, fz) || 1; return Math.atan2(fx / L, fz / L) + (p.rot || 0); }
     const [x, z] = p.at, d = Math.hypot(x, z); const fx = d > 100 ? -x / d : 0, fz = d > 100 ? -z / d : (z < 0 ? 1 : -1); return Math.atan2(fx, fz) + (p.rot || 0); }
   function toWorld(p, lx, lz) { const a = p.a, c = Math.cos(a), s = Math.sin(a); return [p.at[0] + lx * c + lz * s, p.at[1] - lx * s + lz * c]; }
-  const wallCol = { barn: [0x8a3a30], cabin: [0x6b5a48], house: [0x8a7a62, 0x6b5a48, 0x7d6c58, 0x8b8f93], station: [0x7a7f86], diner: [0xa44a3c], clinic: [0xb9bdb7], church: [0xd7d1c2], mansion: [0x6e6256] };
+  const wallCol = { barn: [0x8a3a30], cabin: [0x6b5a48], house: [0x8a7a62, 0x6b5a48, 0x7d6c58, 0x8b8f93], station: [0x7a7f86], diner: [0xa44a3c], clinic: [0xb9bdb7], church: [0xd7d1c2], mansion: [0x6e6256], lighthouse: [0xe6e2d8] };
   function buildPlace(p) {
     if (!p.size) return;
     const [w, d] = p.size, hw = w / 2, hd = d / 2, H = (p.levels && p.levels[0]) || (p.kind === 'mansion' ? 4.4 : p.kind === 'church' ? 3.8 : p.kind === 'barn' ? 4.8 : 3.1), fa = frontAngle(p), fc = Math.cos(fa), fs = Math.sin(fa); let hmax = -1e9, hmin = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const lx = i * (p.size[0] / 4) , lz = j * (p.size[1] / 4), hh = heightAt(p.at[0] + lx * fc + lz * fs, p.at[1] - lx * fs + lz * fc); hmax = Math.max(hmax, hh); hmin = Math.min(hmin, hh); }
@@ -191,6 +191,8 @@ export function createWorld(pack) {
     const rw = w + 1.2, r = rw / Math.sqrt(3), roofGeo = new THREE.CylinderGeometry(r, r, d + 1.2, 3).rotateX(-Math.PI / 2);
     const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().fromArray(roofC) })); roof.scale.set(1, Math.min(p.kind === 'house' ? 0.3 * w : 0.22 * w, 6.5) / (1.5 * r), 1);
     roof.position.set(0, Htot + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
+    if (p.kind === 'lighthouse') { roof.geometry = new THREE.ConeGeometry(Math.hypot(w, d) * 0.62, 2.8, 4).rotateY(Math.PI / 4); roof.scale.set(1, 1, 1); roof.material = new THREE.MeshLambertMaterial({ color: 0x9a2f2f }); roof.position.set(0, Htot + 1.4, 0);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 })); lamp.position.set(0, Htot - 1.1, 0); g.add(lamp); p.lampMesh = lamp; lamp.visible = false; }
     if (p.kind === 'church') { const tx = hw + 1.6, t = new M.Builder().box(2.6, 7, 2.6, tx, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, tx, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(tx, hd - 1.6, 1.4, 1.4); }
     // talisman plaque next to the door
     const tal = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), new THREE.MeshBasicMaterial({ color: 0x66d6ff })); tal.position.set(door / 2 + 0.55, 1.5, hd - th / 2 - 0.06);   // the talisman hangs on the INSIDE of the front wall, beside the door g.add(tal);
@@ -198,7 +200,7 @@ export function createWorld(pack) {
     p.talisman = { mesh: tal, stone, hp: p.protected ? 100 : 0, place: p.id, lx: door / 2 + 0.55, lz: hd + 1.3 }; [p.talisman.wx, p.talisman.wz] = toWorld(p, door / 2 + 0.55, hd - 0.9); if (!p.protected) { tal.visible = false; stone.visible = false; p.talisman.taken = true; } W.talismans.push(p.talisman);
     // interior
     let ib = new M.Builder(), wood = M.col(0x6a4f36), cloth = M.col(0x8c4a4a);
-    const bedAt = [-hw + 1.4, -hd + 1.6], PL = ['house', 'station', 'diner', 'clinic', 'church', 'mansion'].includes(p.kind) ? planInterior(p, w, d, levels) : null;
+    const bedAt = [-hw + 1.4, -hd + 1.6], PL = ['house', 'station', 'diner', 'clinic', 'church', 'mansion', 'lighthouse'].includes(p.kind) ? planInterior(p, w, d, levels) : null;
     if (PL) { // rooms, partition walls with doorways, and furniture (every item and wall is a collider on its own floor)
       const WALLC = M.col(0xcdc3ae), TR = WALL_T, addCol = (lx, lz, hx, hz, lv) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a, false, lv); };
       const builderOf = k => k === 0 ? ib : (lvI[k] || (lvI[k] = new M.Builder()));
@@ -235,6 +237,7 @@ export function createWorld(pack) {
       if (p.kind === 'diner') T('counter', 'food', 'Take food from the counter', A.counter, 1.8);
       if (p.kind === 'clinic') T('cabinet', 'search', 'Search the medicine cabinet', A.cabinet, 1.8);
       if (p.kind === 'church') T('altar', 'altar', 'Pray at the altar', A.altar, 1.8);
+      if (p.kind === 'lighthouse' && A.telescope) T('telescope', 'telescope', 'Look through the telescope', A.telescope, 2.0);
       if (p.kind === 'mansion') { T('table', 'search', 'Search the long table', A.table, 2.8); T('ledger', 'look', "Read Donna's ledger", A.ledger, 1.8, { name: "Donna's ledger", desc: 'Columns of names and nights. Who stood watch, who chopped, who ate. Some names have a line through them. The last page lists rules for Colony House, the first of which is: nobody sleeps here for free.' }); }
       PL.levels.forEach((lvl, k) => { if (!k) return; const wd = lvl.items.find(i => i.t === 'wardrobe'), tr = lvl.items.find(i => i.t === 'trunk'); if (wd) T('wardrobe', 'search', 'Search the wardrobe', [wd.x + [0, 1, 0, -1][wd.dir] * 1.0, wd.z + [1, 0, -1, 0][wd.dir] * 1.0, k], 1.9); if (tr && k === levels.length - 1 && levels.length > 2) T('trunk', 'search', 'Open the old trunk', [tr.x + [0, 1, 0, -1][tr.dir] * 0.95, tr.z + [1, 0, -1, 0][tr.dir] * 0.95, k], 1.9); if (A.attic && k === levels.length - 1 && levels.length > 2) T('attic', 'look', 'Look through the dusty attic window', A.attic, 1.9, { name: 'Attic window', desc: 'From up here the whole valley is visible: the town, the dark line of the woods, the lighthouse far away, and the single road running through it all. Nothing moves out there in the daylight.' }); });
     }

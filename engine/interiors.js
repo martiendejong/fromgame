@@ -54,6 +54,7 @@ function partsOf(it) {
     case 'safe': return { fp: [0.7, 0.7], parts: [[0.7, 0.9, 0.7, 0, 0.45, 0, 'grey'], [0.2, 0.2, 0.04, 0, 0.5, 0.36, 'metal']] };
     case 'toilet': return { fp: [0.5, 0.7], parts: [[0.45, 0.4, 0.55, 0, 0.2, 0.05, 'white'], [0.4, 0.5, 0.2, 0, 0.6, -0.25, 'white']] };
     case 'bath': return { fp: [0.8, 1.7], parts: [[0.8, 0.55, 1.7, 0, 0.275, 0, 'white']] };
+    case 'telescope': return { fp: [0.7, 0.7], parts: [[0.08, 1.2, 0.08, 0, 0.6, 0, 'metal'], [0.08, 1.1, 0.08, 0.25, 0.55, 0.2, 'metal'], [0.08, 1.1, 0.08, -0.25, 0.55, 0.2, 'metal'], [0.2, 0.2, 1.0, 0, 1.3, 0, 'dark'], [0.14, 0.14, 0.2, 0, 1.3, 0.55, 'metal']] };
     case 'organ': return { fp: [1.6, 0.8], parts: [[1.6, 1.0, 0.7, 0, 0.5, 0, 'dark'], [1.5, 1.3, 0.2, 0, 1.6, -0.3, 'wood']] };
     default: return { fp: null, parts: [] };
   }
@@ -155,6 +156,13 @@ export function plan(p, w, d, levels) {
     for (let i = 0; i < 6; i++) { put(g, 'pew', -3.2, -hd + 5.6 + i * 1.9, 0, { len: 3.6 }); put(g, 'pew', 3.2, -hd + 5.6 + i * 1.9, 0, { len: 3.6 }); }
     put(g, 'dresser', hw - 1.8, -hd + 1.4, 0, { len: 1.6 }); put(g, 'table', hw - 1.8, -hd + 2.8, 0, { len: 1.2, wid: 0.7 }); put(g, 'shelf', -hw + 0.4, -hd + 6, 1, { len: 1.8 }); put(g, 'plant', hw - 0.6, hd - 0.7, 0); put(g, 'plant', -hw + 0.6, hd - 0.7, 0);
     A.altar = [0, -hd + 2.3, 0]; A.bed = [hw - 1.8, -hd + 2.0, 0]; frontSpots([[-6.3, -hd + 6], [6.3, -hd + 6], [0, 0], [-6.3, 2.0], [6.3, 2.0]]);
+  } else if (kind === 'lighthouse') {
+    const g = L[0]; put(g, 'table', 1.0, 1.4, 0, { len: 1.4, wid: 0.8 }); put(g, 'chair', 1.0, 2.2, 2); put(g, 'barrel', 2.6, -2.6, 0); put(g, 'barrel', 2.6, -1.6, 0); put(g, 'shelf', 3.2, 0.2, 3, { len: 1.6 }); put(g, 'crate', 2.4, 2.8, 0);
+    if (n > 1) { const u = L[1]; bedroomSet(u, 0.8, -2.2); put(u, 'wardrobe', 3.0, 0.6, 3); put(u, 'chair', 1.6, 1.8, 0); put(u, 'rug', 0.6, 0.6, 0, { len: 2, wid: 1.4 }); }
+    if (n > 2) { const u = L[2]; put(u, 'desk', 1.2, -2.8, 0, { len: 1.5 }); put(u, 'chair', 1.2, -2.0, 2); put(u, 'shelf', 3.2, 0.6, 3, { len: 1.8 }); put(u, 'shelf', -0.4, 3.2, 2, { len: 1.8 }); }
+    if (n > 3) { const u = L[3]; put(u, 'barrel', 2.8, -2.4, 0); put(u, 'barrel', 2.8, -1.4, 0); put(u, 'crate', 2.6, 2.6, 0); put(u, 'crate', 1.6, 2.8, 0); put(u, 'trunk', 0.2, -3.0, 0); }
+    if (n > 4) { const u = L[4]; put(u, 'telescope', 1.0, 0.2, 1); put(u, 'lamp', -0.2, 1.4, 0); put(u, 'chair', 2.4, -2.0, 0); }
+    A.telescope = [1.0, 1.1, n - 1]; frontSpots([[1.5, 3.0], [2.4, 0.8]]);
   } else if (kind === 'mansion') {
     const g = L[0];
     // ground: stairs alcove (back-left), office, pantry, kitchen, great hall with a long table, common room

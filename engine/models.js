@@ -215,6 +215,7 @@ export function makeHuman(look = {}, opts = {}) {
   if (!A.has('character-a')) return makeHuman_proc(look, opts);
   const yellow = look.shirt && look.shirt[0] > 0.9 && look.shirt[1] > 0.75 && look.shirt[2] < 0.3, idx = opts.char ?? (opts.pale ? 16 : yellow ? 3 : HUMANS[hashStr(JSON.stringify([look.shirt, look.pants, look.hair, look.hat])) % HUMANS.length]), c = A.character(idx, look.small ? 1.3 : 1.78); if (!c) return makeHuman_proc(look, opts);
   if (opts.pale) tintMaterials(c.group, 0xc9d2cc, 0.75);
+  else if (opts.tint) tintMaterials(c.group, opts.tint, 0.85);
   if (look.hat && !opts.pale) { /* the model has its own clothes; the cast colours only choose which model */ }
   const act = c.act, idle = act.idle || Object.values(act)[0], walk = act.walk || idle, run = act.sprint || walk; let cur = null, last = null; const fade = (to) => { if (cur === to) return; if (cur) cur.fadeOut(0.18); to.reset().fadeIn(0.18).play(); cur = to; };
   fade(idle); c.mixer.update(Math.random() * 2);
