@@ -156,8 +156,9 @@ export function makeInvertedTree() {
   g.add(b.mesh()); return g;
 }
 export function makeLamp() {
-  const g = new THREE.Group(), b = new Builder(); b.cyl(0.06, 0.08, 3.2, 5, 0, 1.6, 0, col(0x2a2a2a)); g.add(b.mesh());
-  const l = new THREE.Mesh(new THREE.SphereGeometry(0.17, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); l.position.y = 3.3; g.add(l); g.userData.bulb = l; return g;
+  const g = new THREE.Group(), b = new Builder(), iron = col(0x2a2c2e); b.cyl(0.14, 0.2, 0.5, 8, 0, 0.25, 0, iron); b.cyl(0.07, 0.1, 3.4, 8, 0, 1.9, 0, iron); b.cyl(0.11, 0.11, 0.12, 8, 0, 3.55, 0, iron); b.box(0.9, 0.06, 0.06, 0.4, 3.6, 0, iron);
+  b.cyl(0.2, 0.12, 0.08, 8, 0.78, 3.58, 0, iron); b.cone(0.3, 0.2, 8, 0.78, 3.85, 0, iron); b.cyl(0.04, 0.04, 0.1, 6, 0.78, 3.99, 0, iron); g.add(b.mesh());
+  const l = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); l.position.set(0.78, 3.7, 0); g.add(l); g.userData.bulb = l; return g;
 }
 // crows: a flock of small dark billboards circling a point
 export function makeCrows(n = 9) {
@@ -205,12 +206,13 @@ export function stumpGeometry() { return (A.has('stump_old') && A.geometry('stum
 export function fernGeometry() { return (A.has('grass_large') && A.geometry('grass_large', 0.9)) || fernGeometry_proc(); }
 const HUMANS = [0, 1, 2, 4, 5, 8, 9, 10, 12, 15, 16];   // the human-looking characters of the Blocky Characters pack (the others are robots, armour, a hazmat suit)
 const CAR_MODELS = ['sedan', 'hatchback-sports', 'suv', 'taxi'];
+const glossy = (g, wreck) => { g.traverse(o => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (!m || !m.isMeshStandardMaterial) continue; if (wreck) { m.roughness = 0.95; m.metalness = 0.2; } else { m.roughness = 0.34; m.metalness = 0.5; m.envMapIntensity = 1.4; } } }); return g; };
 export function makeCar(opts = {}) {
-  if (A.has('sedan')) { const g = A.car(CAR_MODELS[hashStr(String(opts.body ?? 'x')) % CAR_MODELS.length], 4.4); if (g) { if (opts.wreck) tintMaterials(g, 0x4a4036, 0.9); return g; } }
+  if (A.has('sedan')) { const g = A.car(CAR_MODELS[hashStr(String(opts.body ?? 'x')) % CAR_MODELS.length], 4.4); if (g) { if (opts.wreck) tintMaterials(g, 0x4a4036, 0.9); return glossy(g, opts.wreck); } }
   return makeCar_proc(opts);
 }
-export function makePickup(color = 0x3a5a3a) { if (A.has('truck')) { const g = A.car('truck', 5.2); if (g) { tintMaterials(g, color, 0.4); return g; } } return makePickup_proc(color); }
-export function makeVan() { if (A.has('van')) { const g = A.car('van', 5.0); if (g) return g; } return makeVan_proc(); }
+export function makePickup(color = 0x3a5a3a) { if (A.has('truck')) { const g = A.car('truck', 5.2); if (g) { tintMaterials(g, color, 0.4); return glossy(g, false); } } return makePickup_proc(color); }
+export function makeVan() { if (A.has('van')) { const g = A.car('van', 5.0); if (g) return glossy(g, false); } return makeVan_proc(); }
 export function makeHuman(look = {}, opts = {}) {
   if (!A.has('character-a')) return makeHuman_proc(look, opts);
   const yellow = look.shirt && look.shirt[0] > 0.9 && look.shirt[1] > 0.75 && look.shirt[2] < 0.3, idx = opts.char ?? (opts.pale ? 16 : yellow ? 3 : HUMANS[hashStr(JSON.stringify([look.shirt, look.pants, look.hair, look.hat])) % HUMANS.length]), c = A.character(idx, look.small ? 1.3 : 1.78); if (!c) return makeHuman_proc(look, opts);
