@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf8"><style>body{margin:0;background:#888}</style><canvas id="c" width="1500" height="520"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three-shim.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+window.THREE = THREE;
+import pack from '../worlds/from/pack.js';
+import { load, make, frame, P } from '../engine/characters.js';
+const ok = await load(); window.ok = ok; window.P = P;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setClearColor(0x9aa7b0);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa7b0); scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 1.6)); const dl = new THREE.DirectionalLight(0xfff0dd, 2); dl.position.set(3, 6, 5); scene.add(dl);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({ color: 0x4a5a44 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const cast = pack.cast.filter(c => c.look).slice(0, 13), N = cast.length, cam = new THREE.PerspectiveCamera(30, 1500 / 520, 0.1, 100); cam.position.set(0, 1.4, -12); cam.lookAt(0, 0.95, 0);
+const people = window.people = []; window.cam = cam;
+cast.forEach((c, i) => { const p = make(c.look, { id: c.id, female: c.female, armed: c.armed }); p.group.position.x = ((N - 1) / 2 - i) * 1.15; scene.add(p.group); p.setState(i % 5 === 3 ? 'talk' : 'idle'); p.mode = 'idle'; people.push(p); });
+// one of each in motion at the back
+let last = performance.now(), T = 0;
+function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt; frame(cam.position);
+  people.forEach((p, i) => p.pose(T, 0)); r.render(scene, cam); }
+requestAnimationFrame(loop); window.ready = true;
+</script>

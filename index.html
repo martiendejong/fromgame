@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>FROM</title>
-<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three-shim.js"}}</script>
 <style>
 :root{--ink:#e8e2d4;--dim:#9a9484;--warn:#ff8a5c;--ok:#8fd6a0}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#050608;color:var(--ink);font:15px/1.4 Georgia,'Times New Roman',serif;overflow:hidden}
@@ -40,7 +40,10 @@ button{background:#23262b;color:var(--ink);border:1px solid #555;border-radius:6
 import pack from './worlds/from/pack.js';
 import { Game } from './engine/game.js';
 import { preload } from './engine/assets.js';
-await preload();   // open-source models (CC0); the game falls back to the procedural ones if they are missing
+await preload();
+import { load as loadPeople } from './engine/characters.js';
+await loadPeople();   // skeletal-animated people (CC0, Quaternius); falls back to the blocky characters
+// (open-source models are CC0; the game falls back to the procedural ones if they are missing)
 const g = new Game(document.getElementById('c'), pack);
 window.__game = g; import('./engine/requests.js').then(m => { window.__req = m; });
 const q = new URLSearchParams(location.search);

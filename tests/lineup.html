@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf8"><style>body{margin:0;background:#888}</style><canvas id="c" width="1400" height="560"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+window.THREE = THREE;
+import { load, make, frame, P } from '../engine/characters.js';
+const ok = await load(); window.ok = ok; window.P = P;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setClearColor(0x9aa7b0);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa7b0); scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 1.6)); const dl = new THREE.DirectionalLight(0xfff0dd, 2); dl.position.set(3, 6, 5); scene.add(dl);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({ color: 0x6b6b66 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const cam = new THREE.PerspectiveCamera(34, 1400 / 560, 0.1, 100); cam.position.set(0, 1.5, -9.5); cam.lookAt(0, 1.0, 0);
+const people = window.people = []; window.cam = cam;
+const L = (shirt, pants, hat, hair, extra = {}) => ({ shirt, pants, hat, hair, skin: 0.4, ...extra });
+const spec = [
+  [L([0.2, 0.3, 0.55], [0.3, 0.28, 0.25], [0.25, 0.23, 0.2], [0.2, 0.12, 0.08]), { id: 'charpentier' }, 'idle'],
+  [L([0.15, 0.15, 0.2], [0.12, 0.12, 0.15], [0.1, 0.1, 0.12], [0.1, 0.1, 0.1]), { id: 'hebrard' }, 'walk'],
+  [L([0.5, 0.3, 0.3], [0.25, 0.22, 0.22], null, [0.3, 0.2, 0.15], { female: true }), { id: 'panni', female: true }, 'talk'],
+  [L([0.6, 0.4, 0.35], [0.25, 0.22, 0.22], null, [0.4, 0.3, 0.22], { female: true }), { id: 'bonnet', female: true }, 'run'],
+  [L([0.3, 0.22, 0.18], [0.3, 0.27, 0.22], null, [0.15, 0.1, 0.08]), { id: 'claude' }, 'hammer'],
+  [L([0.4, 0.3, 0.25], [0.2, 0.2, 0.25], [0.12, 0.1, 0.1], [0.5, 0.5, 0.5]), { id: 'pompon' }, 'sit'],
+  [L([0.5, 0.45, 0.4], [0.25, 0.25, 0.3], [0.3, 0.25, 0.2], [0.35, 0.25, 0.15], { small: true }), { id: 'pierre' }, 'pour'],
+];
+spec.forEach(([look, o, st], i) => { const p = make(look, o); p.group.position.x = (i - 3) * 1.9; scene.add(p.group); p.setState(st === 'walk' || st === 'run' ? 'idle' : st); p.mode = st; p.x0 = p.group.position.x; people.push(p); });
+let last = performance.now(), T = 0; window.freeze = false;
+function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt; frame(cam.position);
+  for (const p of people) { const sp = p.mode === 'walk' ? 1.35 : p.mode === 'run' ? 4.2 : 0; p.pose(T, sp); }
+  r.render(scene, cam); }
+requestAnimationFrame(loop); window.ready = true;
+</script>

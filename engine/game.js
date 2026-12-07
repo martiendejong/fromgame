@@ -1,4 +1,6 @@
 // Core game loop: player/car, clock and light, NPC schedules, creatures, interactions, GM hooks. World-specific content comes from the pack.
+import { frame as peopleFrame } from './characters.js';
+import { RenderFX } from './render.js';
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import * as M from './models.js';
@@ -35,6 +37,7 @@ export class Game {
     // stars
     { const n = 700, p = new Float32Array(n * 3), r = rng(5); for (let i = 0; i < n; i++) { const a = r() * 6.283, b = Math.acos(r() * 0.95), R = 900; p[i * 3] = Math.sin(b) * Math.cos(a) * R; p[i * 3 + 1] = Math.cos(b) * R; p[i * 3 + 2] = Math.sin(b) * Math.sin(a) * R; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); this.scene.add(this.stars); }
+    this.fx = new RenderFX(this);   // render pipeline: tone mapping, IBL, shadows, post, sky (engine/render.js)
     this.world = createWorld(pack); this.scene.add(this.world.group);
     this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
@@ -44,7 +47,7 @@ export class Game {
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
-  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = w; this.H = h; }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = w; this.H = h; if (this.fx) this.fx.resize(w, h); }
   // ---------------------------------------------------------------- setup
   setupTitle() {
     const T = this.ui.title; T.querySelector('#bstart').onclick = () => this.newGame(); const bc = T.querySelector('#bcont'); if (this.saved) { bc.hidden = false; bc.onclick = () => this.continueGame(); }
@@ -62,13 +65,13 @@ export class Game {
       if (p && p.size) { const q = p.interior(r); npc.x = q[0]; npc.z = q[1]; } else if (p) { npc.x = p.at[0] + 3; npc.z = p.at[1] + 5; } else { npc.x = (r() - 0.5) * 80; npc.z = 4; }
       npc.destKey = tg.place; this.placeNpc(npc);
     }
-    if (!this.player) { this.player = { x: 0, z: 0, y: 0, a: 0, hp: 100, h: M.makeHuman({ skin: 0.45, shirt: [0.35, 0.4, 0.5], pants: [0.2, 0.22, 0.3], hair: [0.12, 0.09, 0.07] }), t: 0, speed: 0 }; this.scene.add(this.player.h.group); }
+    if (!this.player) { this.player = { x: 0, z: 0, y: 0, a: 0, hp: 100, h: M.makeHuman({ skin: 0.45, shirt: [0.35, 0.4, 0.5], pants: [0.2, 0.22, 0.3], hair: [0.12, 0.09, 0.07] }, { id: 'player', outfit: 'jacket' }), t: 0, speed: 0 }; this.scene.add(this.player.h.group); }
     if (!this.car) { this.car = { x: 0, z: 0, a: 0, v: 0, fuel: this.pack.start.car.fuel, g: M.makeCar() }; this.scene.add(this.car.g); }
     this.car.id = 'car_player'; this.car.label = 'Your car'; this.car.owner = 'player'; this.initVehicles(); this.initDrops(); this.settlement.init();
   }
   makeNpc(cs, x, z) {
     if (cs.skill === undefined) cs.skill = ({ donna: 'farming', sara: 'cooking', jim: 'repair', thomas: 'mechanic', boyd: 'guard', kenny: 'guard' })[cs.id] ?? skillOf(cs.role);
-    const h = M.makeHuman(cs.look, { armed: cs.armed, char: { boyd: 12, kenny: 15, donna: 10, jade: 4, tabitha: 1, victor: 2, sara: 5, jim: 9, thomas: 8 }[cs.id] }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
+    const h = M.makeHuman(cs.look, { id: cs.id, female: cs.female, armed: cs.armed, char: { boyd: 12, kenny: 15, donna: 10, jade: 4, tabitha: 1, victor: 2, sara: 5, jim: 9, thomas: 8 }[cs.id] }); this.scene.add(h.group); const n = { hp: 100, anger: 0, id: cs.id, name: cs.name, cast: cs, x, z, a: 0, h, alive: true, mood: 'neutral', wp: [], destKey: null, t: Math.random() * 9, say: 0, override: null, idle: 0, speed: 0, items: (cs.keys || []).map(id => this.keyName(id)) }; this.npcs.push(n); this.story.initNpc(n); return n;
   }
   placeNpc(n) { const pl = this.world.placeAt(n.x, n.z), ty = pl ? pl.group.position.y + 0.09 : this.world.heightAt(n.x, n.z); n.gy = n.gy === undefined || Math.abs(n.gy - ty) > 1.5 ? ty : n.gy + (ty - n.gy) * 0.4; n.h.group.position.set(n.x, n.gy, n.z); n.h.group.rotation.y = n.a; }
   newGame() {
@@ -352,6 +355,7 @@ export class Game {
     const L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en; n.hp -= dmg; n.anger = (n.anger || 0) + (how === 'fist' ? 1 : 2); this.audio.thump(0.5, 100); const dx = n.x - this.player.x, dz = n.z - this.player.z, d = Math.hypot(dx, dz) || 1; n.x += dx / d * (how === 'car' ? 1.6 : 0.5); n.z += dz / d * (how === 'car' ? 1.6 : 0.5);
     n.trust = (n.trust || 0) - 2; this.flags.violence = true; this.favor += 0.25; if (how === 'gun') this.flags.gunViolence = true; this.dir.note('combat', `player hit ${n.id} with ${how} (hp ${Math.round(n.hp)})`); this.tension = Math.min(1, this.tension + 0.08);
     if (n.hp <= 0) { this.killNpc(n, true); return; }
+    if (n.h.people && n.h.state !== 'die') n.h.setState('hit');
     this.npcSpeak(n, n.anger >= 2 ? L.hit2 : L.hit1); this.turnHostile(n);
     for (const o of this.npcs) if (o !== n && o.alive && !o.hostile && Math.hypot(o.x - n.x, o.z - n.z) < 60) { this.turnHostile(o, true); if (o.say <= 0) this.npcSpeak(o, o.cast.armed ? L.witness : (o.cast.timid ? L.scared : L.stop)); }
     this.dirAsk('violence');
@@ -364,8 +368,20 @@ export class Game {
     if (!n.alive || n.hostile && !witness) return; if (!witness && !(n.anger >= 2 || n.hp < 55)) return;
     n.hostile = true; n.mood = 'hostile'; n.hostileUntil = this.clock.abs + (this.lethal(n) ? 240 : witness ? 25 : 60); this.fear(n); if (n.cast.timid || n.hp < 30) { n.fleeUntil = this.clock.abs + 90; n.override = { place: n.cast.home, until: this.clock.abs + 90 }; }
   }
+  // skeletal people: choose the animation state (talk, work at a job, idle) and where the head looks; locomotion is chosen from the speed inside pose()
+  peopleAnim(n, sp) {
+    const h = n.h; if (!h.people || !n.alive) return; const P = this.player, st = h.state;
+    if (st === 'hit' || st === 'die') return;
+    const JOBS = { fix: 'hammer', build: 'hammer', wood: 'hammer', farm: 'plant', fish: 'lean', cook: 'pour', tend: 'kneel', engine: 'kneel' };
+    let want = 'idle'; const j = n.job;
+    if (this.talking === n) want = 'talk';
+    else if (j && sp < 0.2 && !this.isNight() && Math.hypot(j.x - n.x, j.z - n.z) < 3.4) want = JOBS[j.type] || 'hammer';
+    if (st !== want) h.setState(want);
+    const d = Math.hypot(P.x - n.x, P.z - n.z); h.lookAt(want !== 'idle' && want !== 'talk' || d > 7 || this.inCar ? null : P);
+    h.carrying = !!n.carrying;
+  }
   killNpc(n, byPlayer) {
-    this.flags.death_recent = true; n.diedAt = this.clock.abs; n.alive = false; n.h.group.rotation.x = -1.5; n.h.group.position.y += 0.15; this.tension = 1; this.dir.note('death', n.id + (byPlayer ? ' (killed by the player)' : '')); this.say('narrator', byPlayer ? `${n.name} is dead. You did that.` : `${n.name} is dead.`);
+    this.flags.death_recent = true; n.diedAt = this.clock.abs; n.alive = false; if (n.h.people) n.h.setState('die'); else { n.h.group.rotation.x = -1.5; n.h.group.position.y += 0.15; } this.tension = 1; this.dir.note('death', n.id + (byPlayer ? ' (killed by the player)' : '')); this.say('narrator', byPlayer ? `${n.name} is dead. You did that.` : `${n.name} is dead.`);
     if (byPlayer) { n.diedAt = this.clock.abs; this.heat = 5; const was = this.favor; this.favor += 1; if (was < 1 && this.isNight()) this.say('narrator', 'Somewhere in the dark, something laughs. It sounds pleased.'); this.flags['killed_' + n.id] = true; this.flags.rampage = true; for (const o of this.npcs) if (o.alive) { o.trust = (o.trust || 0) - 3; (o.saw = o.saw || []).push(Math.hypot(o.x - n.x, o.z - n.z) < 80 ? `saw the player kill ${n.name}` : `heard the player killed ${n.name}`); this.fear(o); if (o.cast.armed) o.permHostile = true; this.turnHostile(o, true); } this.dirAsk('murder'); }
   }
   // weapons: 1 fists, 2 pistol, 3 rifle. Click / V uses the equipped weapon, G or right mouse always fires a gun, K kicks.
@@ -566,7 +582,7 @@ export class Game {
         else { sp = hurry ? 3.4 : 1.5; n.a += angDiff(n.a, Math.atan2(-dx, -dz)) * Math.min(1, dt * 7); const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; }
       } else { const nc = this.isNight() && n.cast.veteran ? this.nearestCreature(n.x, n.z, 25) : null; if (nc) { n.a += angDiff(n.a, Math.atan2(-(nc.x - n.x), -(nc.z - n.z))) * Math.min(1, dt * 3); n.watchT = (n.watchT === undefined ? 20 : n.watchT) - dt; if (n.watchT <= 0 && !(n.say > 0) && Math.hypot(n.x - P.x, n.z - P.z) < 14) { n.watchT = 50 + Math.random() * 60; this.npcSpeak(n, ['Quiet. Nobody answer.', 'They cannot come in. Keep still.', 'Stay away from the windows.'][Math.floor(Math.random() * 3)]); } } else if (dP < 6) n.a += angDiff(n.a, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * Math.min(1, dt * 3); }
     }
-    { const q = this.pushOutOfCar(n.x, n.z, 0.35); n.x = q[0]; n.z = q[1]; } n.speed = sp; n.h.pose(n.t, sp); if (aiming) n.h.parts.armR.rotation.x = -1.5; if (n.swing > 0) n.h.parts.armR.rotation.x = -Math.sin((1 - n.swing / 0.3) * Math.PI) * 1.8; this.placeNpc(n);
+    { const q = this.pushOutOfCar(n.x, n.z, 0.35); n.x = q[0]; n.z = q[1]; } n.speed = sp; this.peopleAnim(n, sp); n.h.pose(n.t, sp); if (aiming) n.h.parts.armR.rotation.x = -1.5; if (n.swing > 0) n.h.parts.armR.rotation.x = -Math.sin((1 - n.swing / 0.3) * Math.PI) * 1.8; this.placeNpc(n);
   }
   // ---------------------------------------------------------------- creatures
   spawnCreature(count, ax, az) {
@@ -679,7 +695,7 @@ export class Game {
     const t = this.deathT += dt, P = this.player, k = this.killer, tx = this.inCar ? this.car.x : P.x, tz = this.inCar ? this.car.z : P.z, gy = this.world.heightAt(tx, tz);
     if (k) { // killer turns to you and reaches out
       k.a += angDiff(k.a, Math.atan2(-(tx - k.x), -(tz - k.z))) * Math.min(1, dt * 8); k.h.group.rotation.y = k.a; k.h.parts.armL.rotation.x = -1.4 + Math.sin(t * 20) * 0.15; k.h.parts.armR.rotation.x = -1.5 + Math.cos(t * 19) * 0.15; k.h.parts.head.rotation.z = 0.35; }
-    if (!this.inCar) { const fall = Math.min(1, Math.max(0, (t - 0.5) / 0.9)), e = fall * fall * (3 - 2 * fall); P.h.group.rotation.x = -e * 1.5; P.h.group.position.y = gy + e * 0.15; P.h.parts.armL.rotation.z = -e * 1.2; P.h.parts.armR.rotation.z = e * 1.2; }
+    if (!this.inCar && P.h.people) { if (P.h.state !== 'die') P.h.setState('die'); } else if (!this.inCar) { const fall = Math.min(1, Math.max(0, (t - 0.5) / 0.9)), e = fall * fall * (3 - 2 * fall); P.h.group.rotation.x = -e * 1.5; P.h.group.position.y = gy + e * 0.15; P.h.parts.armL.rotation.z = -e * 1.2; P.h.parts.armR.rotation.z = e * 1.2; }
     // camera: from the follow position to a close shot of the creature's face, then it sinks to ground level and looks up at it
     const cam = this.camera; let hx, hy, hz, lx, ly, lz;
     if (k) { const dx = k.x - tx, dz = k.z - tz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, close = Math.min(1, t / 1.1), e = close * close * (3 - 2 * close), low = Math.min(1, Math.max(0, (t - 1.4) / 1.2));
@@ -920,10 +936,11 @@ export class Game {
       const lh = this.world.places.lighthouse; if (lh && lh.lampMesh) lh.lampMesh.visible = night > 0.3; else if (lh && lh.obj) lh.obj.userData.lamp.visible = night > 0.3; const rt = this.world.places.radiotower; if (rt && rt.obj) rt.obj.userData.lamp.visible = Math.sin(this.time * 3) > 0; }
   }
   // ---------------------------------------------------------------- main loop
-  renderLoop() { let last = performance.now(); const fr = now => { requestAnimationFrame(fr); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t_ = (this.t_ || 0) + dt; if (this.state === 'play' || this.state === 'dead') this.update(dt); else this.titleCam(dt); this.renderer.render(this.scene, this.camera); }; requestAnimationFrame(fr); }
+  renderLoop() { let last = performance.now(); const fr = now => { requestAnimationFrame(fr); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t_ = (this.t_ || 0) + dt; if (this.state === 'play' || this.state === 'dead') this.update(dt); else this.titleCam(dt); this.fx.render(dt); }; requestAnimationFrame(fr); }
   titleCam(dt) { this.time = (this.time || 0) + dt; if (!this.titleSet) { this.titleSet = true; this.clock.min = 1050; this.f = 0.4; this.initEntitiesLite(); } this.camera.position.set(Math.cos(this.time * 0.05) * 60, 30, -190 + Math.sin(this.time * 0.05) * 30); this.camera.lookAt(0, 4, -40); this.world.updateForest(0, -100, 380); this.updateLight(dt); }
   initEntitiesLite() { this.player = { x: 0, z: -100, y: 0, a: 0, hp: 100, h: M.makeHuman({}), t: 0, speed: 0 }; this.scene.add(this.player.h.group); this.car = { x: 0, z: -110, a: 0, v: 0, fuel: 1, g: M.makeCar() }; this.scene.add(this.car.g); this.car.g.position.set(0, this.world.heightAt(0, -110), -110); }
   update(dt) {
+    peopleFrame(this.camera.position);
     this.underground = inUG(this.player.x, this.player.z); this.trackRoom();
     this.time += dt; const dead = this.state === 'dead'; const rdt = dt; if (dead) dt *= 0.3;
     // clock
