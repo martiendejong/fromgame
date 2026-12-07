@@ -220,7 +220,7 @@ export class RenderFX {
   // ---- per-frame state: sky, light, fog, wetness, shadows (reads the game's own clock / weather, never writes game state)
   update(dt) {
     const g = this.g, sc = this.scene, cam = this.camera, clock = g.pack.clock, m = g.clock ? g.clock.min : 720;
-    this.t += dt; FX.time.value = this.t;
+    if (!(typeof window !== 'undefined' && window.__freezeFx)) this.t += dt; FX.time.value = this.t;   // __freezeFx: deterministic frames for tests (clouds, grain, rain)
     const f = clamp(g.f == null ? 1 : g.f, 0, 1), rain = clamp(g.rain || 0, 0, 1), under = !!g.underground;
     const dusk = clamp(Math.max(0, 1 - Math.abs(m - clock.sunset) / 55) + Math.max(0, 1 - Math.abs(m - clock.sunrise) / 55), 0, 1);
     const sunDir = new THREE.Vector3().subVectors(g.sun.position, g.sun.target.position).normalize();

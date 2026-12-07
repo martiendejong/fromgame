@@ -18,7 +18,7 @@ try:
           out.chunksSame = sameTrees; out.chunksDifferent = diffTrees;
           // 3. pictures: render the same view just before the seam and just after the jump
           const grab = (name) => { g.renderer.render(g.scene, g.camera); window.__shots = window.__shots || {}; window.__shots[name] = g.renderer.domElement.toDataURL('image/png'); const c = g.renderer.domElement, t = document.createElement('canvas'); t.width = 64; t.height = 40; const x = t.getContext('2d'); x.drawImage(c, 0, 0, 64, 40); return Array.from(x.getImageData(0, 0, 64, 40).data); };
-          g.inCar = true; g.state = 'play'; const pos = (z) => { g.car.x = -58; g.car.z = z; g.car.a = Math.PI; g.car.v = 0; g.player.x = g.car.x; g.player.z = g.car.z; g.camYaw = g.car.a; W.updateForest(g.car.x, g.car.z, 420, 9999); g.updateCamera(0); g.updateLight(1); };
+          g.inCar = true; g.state = 'play'; const pos = (z) => { g.car.x = -58; g.car.z = z; g.car.a = Math.PI; g.car.v = 0; g.player.x = g.car.x; g.player.z = g.car.z; g.camYaw = g.car.a; W.updateForest(g.car.x, g.car.z, 420, 9999); g.updateCamera(0); g.updateLight(1); if (g.fx && g.fx.sky) g.fx.sky.mesh.position.copy(g.camera.position); };
           pos(LP.zb - 3); const A = grab('a'); const zBefore = g.car.z; g.car.z = LP.zb + 1; g.loopCheck(); out.jumped = +(zBefore - g.car.z).toFixed(1); out.fadeOpacity = g.ui.fade.style.opacity;
           const zA = g.car.z; pos(zA - 4); const B = grab('b'); let d = 0; for (let i = 0; i < A.length; i++) d += Math.abs(A[i] - B[i]); out.pictureDiff = +(d / A.length).toFixed(2); out.carZafter = Math.round(zA);
           return JSON.stringify(out); }"""))
