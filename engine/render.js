@@ -255,7 +255,7 @@ export class RenderFX {
     if (this.envKey !== this.envWant) { this.envFade -= dt * 3.5; if (this.envFade <= 0) { this.envKey = this.envWant; this.scene.environment = this.envs[this.envKey]; this.envFade = 0; } }
     else this.envFade = Math.min(1, this.envFade + dt * 1.6);
     if (!this.scene.environment && this.envs[this.envWant]) { this.envKey = this.envWant; this.scene.environment = this.envs[this.envKey]; }
-    const base = { overcast: 0.5, golden: 0.62, night: 0.3 }[this.envKey || 'overcast'];
+    const base = { overcast: 0.5, golden: 0.8, night: 0.5 }[this.envKey || 'overcast'];
     const indoor = g.inside ? 0.4 : 1;
     sc.environmentIntensity = under ? 0.12 : base * this.envFade * indoor * (this.envKey === 'overcast' ? (0.35 + 0.65 * f) * (1 - 0.3 * f * (1 - rain)) : 1);
     if (!under && g.hemi.intensity !== this._hemiSet) { g.hemi.intensity *= 0.4; this._hemiSet = g.hemi.intensity; }   // the HDR supplies most of the ambient light (guard: once per game update)
