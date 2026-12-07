@@ -182,6 +182,7 @@ const OUTFIT = {   // function(look, rnd, info) -> garments [{ t: garment, c: co
   apron: (L, r, i) => [{ t: 'trousers', c: L.pants || [0.2, 0.2, 0.25] }, { t: 'tee', c: L.shirt || [0.65, 0.4, 0.3] }, { t: 'apron', c: [0.9, 0.9, 0.86] }, { t: 'shoes', c: [0.1, 0.1, 0.1] }, { t: 'hat:scarf', c: [0.7, 0.3, 0.3], skip: r() < 0.5 }],
   child: (L, r, i) => [{ t: 'trousers', c: L.pants || [0.25, 0.28, 0.4] }, { t: 'tee', c: L.shirt || [0.55, 0.5, 0.35] }, { t: 'shoes', c: [0.8, 0.3, 0.25] }, { t: 'hat:cap', c: L.hat || [0.3, 0.25, 0.2], skip: r() < 0.6 }],
   coverall: (L, r, i) => [{ t: 'trousers', c: L.pants || [0.3, 0.3, 0.32] }, { t: 'smock', c: L.shirt || [0.3, 0.3, 0.32] }, { t: 'shoes', c: [0.15, 0.12, 0.1] }, { t: 'hat:cap', c: L.hat || [0.2, 0.2, 0.22], skip: r() < 0.4 }],
+  creature: (L, r, i) => [{ t: 'trousers', c: L.pants || [0.12, 0.11, 0.1] }, { t: 'tee', c: L.shirt || [0.22, 0.2, 0.18] }],
   yellow: (L, r, i) => [{ t: 'trousers', c: L.pants || [0.9, 0.75, 0.12] }, { t: 'jacket', c: L.shirt || [0.95, 0.8, 0.1] }, { t: 'shoes', c: [0.9, 0.75, 0.12] }],
 };
 // the cast of the FROM world (anything else is picked by hash)
@@ -204,6 +205,7 @@ const garmentSpec = (t, i, tpl) => {
   }
 };
 const MATS = new Map(), EYE = new Map();
+const EYEGLOW = new THREE.MeshBasicMaterial({ color: 0xfff6d8 }), SMILE = new THREE.MeshBasicMaterial({ color: 0x120608 });
 function cloth(color, side) { const k = color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, vertexColors: true, side: side || THREE.FrontSide }); MATS.set(k, m); } return m; }
 function plainMat(color, side) { const k = 'p' + color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, side: side || THREE.FrontSide }); MATS.set(k, m); } return m; }
 
@@ -212,7 +214,7 @@ function skinTex(g, tone) {
   const k = g + tone; if (S.tex[k]) return S.tex[k]; const t = texLoader.load(`${BASE}${g}_skin${tone}.jpg`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (S.tex[k] = t);
 }
 function hairTex(n) { const k = 'h' + n; if (S.tex[k]) return S.tex[k]; const t = texLoader.load(`${BASE}hair${n}.png`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return (S.tex[k] = t); }
-function skinMat(g, tone) { const k = 'skin' + g + tone; let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: skinTex(g, tone) }); MATS.set(k, m); } return m; }
+function skinMat(g, tone, pale) { const k = 'skin' + g + tone + (pale ? 'pale' : ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: skinTex(g, tone), color: pale ? 0xd2dad4 : 0xffffff }); MATS.set(k, m); } return m; }
 function hairMat(color, texN) { const k = 'hair' + color.getHexString() + texN; let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: hairTex(texN), color, alphaTest: 0.45, side: THREE.DoubleSide }); MATS.set(k, m); } return m; }
 
 // ---------------------------------------------------------------- a person
@@ -226,16 +228,16 @@ export function make(look = {}, opts = {}) {
   const root = skClone(tpl.scene), holder = new THREE.Group(), inner = new THREE.Group(); inner.add(root); holder.add(inner);
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); }); const body = meshes.find(m => /Superhero/.test(m.name)) || meshes[meshes.length - 1], skel = body.skeleton, bones = {}; for (const b of skel.bones) bones[b.name] = b;
   const tone = (look.skin ?? 0.45) < 0.46 ? 0 : (look.skin ?? 0.45) < 0.8 ? 1 : 2;
-  for (const m of meshes) { m.frustumCulled = false; if (m === body) m.material = skinMat(g, tone); else if (/Eye/i.test(m.name) && !/brow/i.test(m.name)) { const old = m.material; m.material = EYE.get(old.uuid) || (EYE.set(old.uuid, new THREE.MeshLambertMaterial({ map: old.map, color: 0xffffff })), EYE.get(old.uuid)); } else if (/brow/i.test(m.name)) m.material = hairMat(hex(dim(look.hair || [0.15, 0.1, 0.08], 0.8)), female ? 2 : 1); }
+  for (const m of meshes) { m.frustumCulled = false; if (m === body) m.material = skinMat(g, tone, opts.pale); else if (/Eye/i.test(m.name) && !/brow/i.test(m.name)) { const old = m.material; m.material = EYE.get(old.uuid) || (EYE.set(old.uuid, new THREE.MeshLambertMaterial({ map: old.map, color: 0xffffff })), EYE.get(old.uuid)); } else if (/brow/i.test(m.name)) m.material = hairMat(hex(dim(look.hair || [0.15, 0.1, 0.08], 0.8)), female ? 2 : 1); }
   const attach = (geo, mat, sk = true) => { const sm = new THREE.SkinnedMesh(geo, mat); sm.frustumCulled = false; body.parent.add(sm); sm.bind(skel, body.bindMatrix); return sm; };
   // hair
   const hairCol = hex(look.hair || [0.15, 0.1, 0.08]), hairKind = opts.hair || (female ? (r() < 0.5 ? 'Hair_Long' : 'Hair_Buns') : (look.small ? 'Hair_Buzzed' : r() < 0.7 ? 'Hair_SimpleParted' : 'Hair_Buzzed')), hd = S.hair[hairKind];
   const hairBone = new Map(); skel.bones.forEach((b, i) => hairBone.set(b.name, i));
   const addHair = (kind, col, texN) => { const hh = S.hair[kind]; if (!hh) return; let geo = hh.geo; if (hh.joints.some((n, i) => skel.bones[i]?.name !== n)) { geo = hh.geo.clone(); const a = geo.attributes.skinIndex; for (let v = 0; v < a.count; v++) for (let k = 0; k < 4; k++) a.setComponent(v, k, hairBone.get(hh.joints[a.getComponent(v, k)]) ?? 0); } const sm = attach(geo, hairMat(col, texN)); return sm; };
-  if (hd) addHair(hairKind, hairCol, female ? 2 : 1);
+  if (hd && !opts.pale) addHair(hairKind, hairCol, female ? 2 : 1);
   if (!female && opts.beard) addHair('Hair_Beard', hairCol, 1);
   // clothes
-  const style = opts.outfit || look.outfit || STYLE[opts.id] || (look.small ? 'child' : female ? 'tee' : ['jacket', 'tee', 'coverall'][seed % 3]), build = OUTFIT[style] || OUTFIT.worker, garments = build(look, r, I), hats = [];
+  const style = opts.pale ? 'creature' : opts.outfit || look.outfit || STYLE[opts.id] || (look.small ? 'child' : female ? 'tee' : ['jacket', 'tee', 'coverall'][seed % 3]), build = OUTFIT[style] || OUTFIT.worker, garments = build(look, r, I), hats = [];
   for (const gm of garments) {
     if (gm.skip) continue; const col = hex(gm.c);
     if (gm.t === 'skirt') { const sm = attach(skirtGeo(tpl, gm.knee ? I.kneeY - 0.04 : 0.16 + r() * 0.06, gm.knee ? (gm.flare || 0.3) : 0.42 + r() * 0.04, 0.2), cloth(col, THREE.DoubleSide)); sm.castShadow = false; continue; }
@@ -247,9 +249,16 @@ export function make(look = {}, opts = {}) {
   const H = (opts.height || (female ? 1.64 : 1.76)) * (look.small ? 0.74 : 1) * (0.97 + r() * 0.06) * (opts.scale || 1), k = H / I.height;
   inner.scale.setScalar(k); inner.rotation.y = Math.PI; holder.updateMatrixWorld(true);
   if (look.small) bones.Head.scale.setScalar(1.12);
+  if (opts.pale) {   // the creature: taller, thinner, glowing eyes, a wide painted smile (rest-space geometry baked into the head bone like the hats)
+    inner.scale.set(k * 0.9, k * 1.1, k * 0.9);
+    const top = I.top, cx = I.headCx, cz = I.headCz, ey = top - 0.1, fz = cz + 0.092, parts2 = [];
+    for (const sx of [-0.036, 0.036]) { const e = new THREE.SphereGeometry(0.0125, 8, 6); e.scale(1.5, 0.8, 1); e.translate(cx + sx, ey, fz); parts2.push([e, EYEGLOW]); }
+    const sm = new THREE.TorusGeometry(0.046, 0.0035, 4, 14, Math.PI); sm.rotateZ(Math.PI); sm.translate(cx, top - 0.158, fz - 0.004); parts2.push([sm, SMILE]);
+    for (const [ge, mat] of parts2) { const mesh = new THREE.Mesh(ge, mat); mesh.matrixAutoUpdate = false; mesh.matrix.copy(tpl.rest.Head.inv); bones.Head.add(mesh); mesh.userData.noShadow = true; }
+  }
   const mixer = new THREE.AnimationMixer(root);
   const parts = {}; for (const n of ['armR', 'armL', 'head', 'torso', 'legR', 'legL']) parts[n] = new THREE.Object3D();
-  const person = { group: holder, parts, glb: true, people: true, bones, mixer, gender: g, style, height: H, state: 'idle', carrying: false, lookTarget: null, _acts: {}, _cur: null, _curName: null, _acc: 0, _last: performance.now(), _vis: 0, _vyaw: null, _turn: 0, _lookY: 0, _lookP: 0, _once: 0 };
+  const person = { creature: !!opts.pale, group: holder, parts, glb: true, people: true, bones, mixer, gender: g, style, height: H, state: 'idle', carrying: false, lookTarget: null, _acts: {}, _cur: null, _curName: null, _acc: 0, _last: performance.now(), _vis: 0, _vyaw: null, _turn: 0, _lookY: 0, _lookP: 0, _once: 0 };
   const act = name => { const c = S.clips[name]; if (!c) return null; return person._acts[name] || (person._acts[name] = mixer.clipAction(c)); };
   const play = (name, { loop = true, speed = 1, fade = FADE } = {}) => {
     const a = act(name) || act('Idle_Loop'); if (!a) return null; const nameUsed = a.getClip().name;
@@ -290,6 +299,10 @@ export function make(look = {}, opts = {}) {
     person._lookY += (tyaw - person._lookY) * Math.min(1, dt * 6); person._lookP += (tpit - person._lookP) * Math.min(1, dt * 6);
     if (Math.abs(person._lookY) > 0.01 || Math.abs(person._lookP) > 0.01) {
       for (const [bn, kf] of [['spine_03', 0.15], ['neck_01', 0.35], ['Head', 0.5]]) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(Y, person._lookY * kf).multiply(_q3.setFromAxisAngle(X, -person._lookP * kf * 0.8)); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); b.updateMatrixWorld(true); }
+    }
+    if (person.creature && st !== 'die') {   // hunched, head cocked: bones are rotated about the character's lateral axis after the mixer ran
+      for (const [bn, ang] of [['spine_01', 0.1], ['spine_03', 0.2], ['neck_01', 0.12]]) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(X, ang); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); }
+      const b = bones.Head; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.sin(t * 1.7) * 0.18 + jerk * 0.3); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); b.updateMatrixWorld(true);
     }
     // the game's arm override (aiming, punching): rotate the upper arm about the character's lateral axis
     for (const [pn, bn] of [['armR', 'upperarm_r'], ['armL', 'upperarm_l']]) { const rx = parts[pn].rotation.x; if (rx) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(X, rx); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); } }

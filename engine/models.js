@@ -213,7 +213,7 @@ export function makeCar(opts = {}) {
 export function makePickup(color = 0x3a5a3a) { if (A.has('truck')) { const g = A.car('truck', 5.2); if (g) { tintMaterials(g, color, 0.4); return g; } } return makePickup_proc(color); }
 export function makeVan() { if (A.has('van')) { const g = A.car('van', 5.0); if (g) return g; } return makeVan_proc(); }
 export function makeHuman(look = {}, opts = {}) {
-  if (People.ready && !opts.pale) { const p = makePerson(look, opts); if (p) return p; }
+  if (People.ready) { const p = makePerson(look, opts); if (p) return p; }
   if (!A.has('character-a')) return makeHuman_proc(look, opts);
   const yellow = look.shirt && look.shirt[0] > 0.9 && look.shirt[1] > 0.75 && look.shirt[2] < 0.3, idx = opts.char ?? (opts.pale ? 16 : yellow ? 3 : HUMANS[hashStr(JSON.stringify([look.shirt, look.pants, look.hair, look.hat])) % HUMANS.length]), c = A.character(idx, look.small ? 1.3 : 1.78); if (!c) return makeHuman_proc(look, opts);
   if (opts.pale) tintMaterials(c.group, 0xc9d2cc, 0.75);
