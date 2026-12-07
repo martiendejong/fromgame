@@ -4,6 +4,7 @@ import { RenderFX } from './render.js';
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import * as M from './models.js';
+import { RenderFX } from './render.js';
 import { clamp, lerp, smoothstep, polyDist, fmtTime, rng, fbm } from './util.js';
 import { Director } from './director.js';
 import { Story } from './story.js';
@@ -40,6 +41,7 @@ export class Game {
     this.fx = new RenderFX(this);   // render pipeline: tone mapping, IBL, shadows, post, sky (engine/render.js)
     this.world = createWorld(pack); this.scene.add(this.world.group);
     this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
+    this.fx = new RenderFX(this);   // render pipeline (engine/render.js)
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();

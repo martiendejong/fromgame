@@ -8,7 +8,7 @@ try:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader']); pg = b.new_page(viewport={'width': 640, 'height': 400}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto('http://127.0.0.1:8873/index.html?auto=1&at=town&t=700&scenario=empty_road&seed=3'); pg.wait_for_timeout(3000)
-        print(pg.evaluate("""() => { const g = window.__game, W = g.world, LP = W.loop, out = {}; g.flags.arrivedTown = true; g.arr = { stage: 'done' };
+        print(pg.evaluate("""() => { window.__freezeFx = true; const g = window.__game, W = g.world, LP = W.loop, out = {}; g.flags.arrivedTown = true; g.arr = { stage: 'done' };
           // 1. numbers: heights, road distances and colliders are identical on both sides of the seam
           let maxH = 0, maxR = 0; for (let i = 0; i < 400; i++) { const x = -300 + Math.random() * 600, z = LP.zb - 420 + Math.random() * 820; maxH = Math.max(maxH, Math.abs(W.heightAt(x, z) - W.heightAt(x, z - LP.P))); maxR = Math.max(maxR, Math.abs(Math.min(W.roadDist(x, z), 30) - Math.min(W.roadDist(x, z - LP.P), 30))); }
           out.maxHeightDiff = +maxH.toFixed(6); out.maxRoadDiff = +maxR.toFixed(4);

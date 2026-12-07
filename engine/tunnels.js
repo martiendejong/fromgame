@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as M from './models.js';
 import { rng } from './util.js';
+import * as S from './scenery.js';
 
 export const UG = { x0: 40000, z0: 40000, cell: 2.5, n: 76, h: 3.4 };
 export const inUG = (x, z) => x > UG.x0 - 30 && z > UG.z0 - 30 && x < UG.x0 + UG.n * UG.cell + 30 && z < UG.z0 + UG.n * UG.cell + 30;
@@ -44,16 +45,18 @@ export function buildTunnels(W, pack) {
   const rockB = new M.Builder(), r = rng(pack.forestSeed + 7), rc = [M.col(0x3a3732), M.col(0x433f38), M.col(0x302e2a)];
   for (let z = -1; z <= N; z++) { let x = -1; while (x <= N) { const wall = c => !at(c, z) && (at(c - 1, z) || at(c + 1, z) || at(c, z - 1) || at(c, z + 1) || at(c - 1, z - 1) || at(c + 1, z - 1) || at(c - 1, z + 1) || at(c + 1, z + 1)); if (!wall(x)) { x++; continue; } let e = x; while (wall(e + 1)) e++; const w = (e - x + 1) * UG.cell, mx = UG.x0 + (x + (e - x + 1) / 2) * UG.cell, mz = UG.z0 + (z + 0.5) * UG.cell, hh = UG.h + 0.6 + r() * 0.8;
       rockB.box(w, hh, UG.cell, mx, hh / 2, mz, rc[Math.floor(r() * 3)], 0, 0, 0); W.addObb(mx, mz, w / 2, UG.cell / 2, 0); x = e + 1; } }
-  T.group.add(rockB.mesh());
+  T.group.add(rockB.mesh(S.mats().cave));
   const span = N * UG.cell, mid = UG.x0 + span / 2, midz = UG.z0 + span / 2;
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2b2824 })); fl.position.set(mid, 0.02, midz); T.group.add(fl);
-  const ce = new THREE.Mesh(new THREE.PlaneGeometry(span, span).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1b1916 })); ce.position.set(mid, UG.h + 0.5, midz); T.group.add(ce);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2), S.pbrMaterial('rock', { metres: 2.6, tint: 0x5a554e, roughness: 0.6, normalScale: 1.2 })); fl.position.set(mid, 0.02, midz); T.group.add(fl);
+  const ce = new THREE.Mesh(new THREE.PlaneGeometry(span, span).rotateX(Math.PI / 2), S.pbrMaterial('cave', { metres: 3, tint: 0x6a6660, normalScale: 1.3 })); ce.position.set(mid, UG.h + 0.5, midz); T.group.add(ce);
 
   // ---- props + torches + things to do
   const props = new M.Builder(), I = (id, kind, label, x, z, r2 = 2, extra = {}) => T.interactables.push({ id: 'ug:' + id, kind, label, x, z, r: r2, ug: true, ...extra });
-  const torch = (x, z) => { T.torches.push({ x, z }); const t = new M.Builder().box(0.12, 0.9, 0.12, x, 1.7, z, M.col(0x3a2a1a)); T.group.add(t.mesh()); const f = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffa040 })); f.position.set(x, 2.3, z); T.group.add(f); };
+  const torch = (x, z) => { T.torches.push({ x, z }); const t = new M.Builder().box(0.12, 0.9, 0.12, x, 1.7, z, M.col(0x3a2a1a)); T.group.add(t.mesh()); const f = S.flame(); f.position.set(x, 2.3, z); T.group.add(f); };
   const R = id => room(id), wx = (rm, dx, dz) => [cx(rm.r[0]) + dx, cz(rm.r[1]) + dz];
   for (const rm of ROOMS) { const [x0, z0, x1, z1] = rm.r; if (rm.lit) { torch(cx(x0) + 1.6, cz(z0) + 1.6); torch(cx(x1) - 1.6, cz(z1) - 1.6); } for (let i = 0; i < 7; i++) { const x = cx(x0 + 1 + r() * (x1 - x0 - 2)), z = cz(z0 + 1 + r() * (z1 - z0 - 2)), h = 0.7 + r() * 1.4; props.cone(0.25 + r() * 0.25, h, 5, x, h / 2, z, M.col(0x4a463e)); } }
+  { const st = new M.Builder(), rr = rng(pack.forestSeed + 19); for (const rm of ROOMS) { const [x0, z0, x1, z1] = rm.r; for (let i = 0; i < 14; i++) { const x = cx(x0 + 0.5 + rr() * (x1 - x0)), z = cz(z0 + 0.5 + rr() * (z1 - z0)), h = 0.5 + rr() * 1.3; st.cone(0.14 + rr() * 0.22, h, 6, x, UG.h + 0.5 - h / 2, z, M.col(0xa49e90), Math.PI, 0, 0); if (rr() < 0.5) st.cone(0.18 + rr() * 0.2, h * 0.7, 6, x + (rr() - 0.5) * 2, h * 0.35, z + (rr() - 0.5) * 2, M.col(0x958f82)); } }
+    T.group.add(st.mesh(S.mats().cave)); T.group.add(S.drips()); }
   // nest: pillars, sleeping mounds
   { const nest = R('nest'); for (const [dx, dz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const x = cx(nest.cx) + dx, z = cz(nest.cz) + dz; props.cyl(0.9, 1.1, UG.h, 7, x, UG.h / 2, z, M.col(0x4a463e)); W.addCircle(x, z, 1.1); torch(x + 1.2, z); }
     T.nestBeds = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, d = 4.2 + (i % 2) * 2.4, x = cx(nest.cx) + Math.cos(a) * d * 1.3, z = cz(nest.cz) + Math.sin(a) * d; props.box(1.6, 0.12, 0.9, x, 0.08, z, M.col(0x4a3a2a), 0, a, 0); T.nestBeds.push([x, z, a]); } }

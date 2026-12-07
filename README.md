@@ -34,6 +34,8 @@ See `DESIGN.md` for architecture and roadmap. License: MIT (see `LICENSE`); `lib
 
 ## Credits (open-source assets)
 The cars, characters and vegetation use CC0 (public domain) models by Kenney (https://kenney.nl): Car Kit 3.1, Blocky Characters 2.0 and Nature Kit 2.1, in `assets/models/` (licence files next to the models).
+
+Scenery textures (assets/pbr, 1k, CC0, https://polyhaven.com): forrest_ground_01, leafy_grass, asphalt_02, mossy_rock, pine_bark, weathered_plank_siding, grey_roof_tiles, mossy_stone_wall, rock_wall_08, brown_mud_leaves_01 (`tools/fetch_scenery_assets.py` downloads them and makes the grey `*_d` detail sets). Trees, foliage cards, undergrowth, power lines, landmarks and signs are generated in code (`engine/scenery.js`).
 They are loaded by `engine/assets.js` with three.js' `GLTFLoader` (MIT, `lib/loaders`, `lib/utils`); the procedural models in `engine/models.js` are the fallback when the files are missing.
 
 ## Graphics (engine/render.js)

@@ -5,9 +5,11 @@ import { clamp, lerp, smoothstep, fbm, hash2, polyDist, smoothPath, rng } from '
 import { plan as planInterior, itemGeometry, COLORS as ICOL, WALL_T } from './interiors.js';
 import * as M from './models.js';
 import { buildTunnels } from './tunnels.js';
+import * as S from './scenery.js';
 
 const CELL = 16;
 export function createWorld(pack) {
+  const MM = S.mats(); S.WIND.P.value = pack.road.loop.P;
   const W = { pack, group: new THREE.Group(), interactables: [], places: {}, lights: [], windows: [], talismans: [], roofs: [], flickers: [] };
   const road = pack.road, roadPath = smoothPath(road.points, 5), roadCoarse = roadPath.filter((_, i) => i % 3 === 0);
   const LP = road.loop, T = pack.town;
@@ -77,7 +79,7 @@ export function createWorld(pack) {
     return [x, z, hit];
   };
   // ---------- terrain: streamed in 128 m chunks around the player, never ends ----------
-  const TC = 128, TS = 4, TN = TC / TS, tmat = new THREE.MeshLambertMaterial({ vertexColors: true }), tchunks = new Map();
+  const TC = 128, TS = 4, TN = TC / TS, tmat = S.mats().terrain, tchunks = new Map();
   const cGrass = new THREE.Color(0x2f4a28).toArray(), cDark = new THREE.Color(0x1f3320).toArray(), cDirt = new THREE.Color(0x4e4132).toArray(), cMoss = new THREE.Color(0x3f5230).toArray(), cRock = new THREE.Color(0x66655e).toArray(), cMud = new THREE.Color(0x3a3126).toArray(), cMeadow = new THREE.Color(0x4a6a32).toArray();
   function colorAt(x, z, h, gx, gz) {
       const n = fbm(x / 30, z / 30, 21), n2 = fbm(x / 9, z / 9, 5, 2), forest = smoothstep(0.38, 0.62, fbm(x / 240, z / 240, 77)), meadow = smoothstep(0.6, 0.7, fbm(x / 260, z / 260, 41)), t = n * 0.6 + n2 * 0.4, slope = Math.hypot(gx, gz);
@@ -86,6 +88,7 @@ export function createWorld(pack) {
       const rock = Math.max(smoothstep(0.55, 0.95, slope), smoothstep(9, 16, h)); r = lerp(r, cRock[0], rock); g = lerp(g, cRock[1], rock); b = lerp(b, cRock[2], rock);
       const mud = 1 - smoothstep(-1.4, -0.2, h); r = lerp(r, cMud[0], mud); g = lerp(g, cMud[1], mud); b = lerp(b, cMud[2], mud);
       const dd = Math.hypot(x, (z - 30) * 0.8), town = 1 - smoothstep(130, 280, dd); r = r * (1 - town * 0.5) + cDirt[0] * town * 0.5 * (0.6 + t * 0.6); g = g * (1 - town * 0.5) + cDirt[1] * town * 0.5 * (0.6 + t * 0.6); b = b * (1 - town * 0.5) + cDirt[2] * town * 0.5 * (0.6 + t * 0.6);
+      { const dr = W.dread ? W.dread(x, z) : 0; if (dr > 0.01) { const gr = (r + g + b) / 3 * 0.8; r = lerp(r, gr * 0.95, dr * 0.7); g = lerp(g, gr * 0.9, dr * 0.7); b = lerp(b, gr * 0.85, dr * 0.7); } }
       const shade = 0.8 + 0.4 * n2; return [r * shade, g * shade, b * shade];
   }
   function buildTerrain(cx, cz) {
@@ -110,18 +113,34 @@ export function createWorld(pack) {
     return need.length;
   };
   // one big water plane that follows the player; wherever the terrain dips below the water line it shows (lakes, rivers, ponds, bogs)
-  { const wm = new THREE.Mesh(new THREE.CircleGeometry(2400, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1c3a4a, transparent: true, opacity: 0.86 })); wm.position.y = -0.9; W.group.add(wm); W.water = wm; }
+  { const wm = new THREE.Mesh(new THREE.CircleGeometry(2400, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1c3a4a, transparent: true, opacity: 0.86, roughness: 0.06 })); wm.position.y = -0.9; W.group.add(wm); W.water = wm; }
   // ---------- roads ----------
-  function ribbon(pts, w, color, yoff = 0.07, dashes = false, join = 0) {
-    const pos = [], col = [], idx = [], c = new THREE.Color(color).toArray();
+  // road surface: a strip with several vertices across (shoulder dust, tyre tracks, oil in the middle), asphalt PBR on the main road, rutted mud on the tracks
+  function strip(pts, cross, yoff, mat, shade, join = 0) {
+    const pos = [], col = [], idx = [], K = cross.length, zf = z => (z >= road.loop.zc ? z - road.loop.P : z);
     for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], q = pts[Math.min(i + 1, pts.length - 1)], pr = pts[Math.max(i - 1, 0)], dx = q[0] - pr[0], dz = q[1] - pr[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
-      for (const s of [-1, 1]) { const x = p[0] + nx * s * w / 2, z = p[1] + nz * s * w / 2; pos.push(x, heightAt(x, z) + yoff, z); const zf = p[1] >= road.loop.zc ? p[1] - road.loop.P : p[1], j = 0.85 + hash2(Math.round(p[0] * 0.5), Math.round(zf * 0.5), 3 + s) * 0.2; col.push(c[0] * j, c[1] * j, c[2] * j); }
-      if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const p = pts[i], q = pts[Math.min(i + 1, pts.length - 1)], pr = pts[Math.max(i - 1, 0)], dx = q[0] - pr[0], dz = q[1] - pr[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, nz0 = hash2(Math.round(p[0] * 0.5), Math.round(zf(p[1]) * 0.5), 3);
+      for (let k = 0; k < K; k++) { const x = p[0] + nx * cross[k], z = p[1] + nz * cross[k]; pos.push(x, heightAt(x, z) + yoff, z); const c = shade(k, nz0, hash2(Math.round(p[0] * 0.25), Math.round(zf(p[1]) * 0.25), 11 + k), p, cross[k]); col.push(c[0], c[1], c[2]); }
+      if (i) { const a = (i - 1) * K; for (let k = 0; k < K - 1; k++) idx.push(a + k, a + K + k, a + k + 1, a + k + 1, a + K + k, a + K + k + 1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); W.group.add(m);
-    if (dashes) { const b = new M.Builder(), cc = M.col(0xc9b64a); for (let i = join ? join - 1 : 0; i < pts.length - 2; i += 3) { const p = pts[i], q = pts[i + 1], a = Math.atan2(q[0] - p[0], q[1] - p[1]); b.box(0.15, 0.02, 3, p[0], heightAt(p[0], p[1]) + yoff + 0.04, p[1], cc, 0, a, 0); } const dm = b.mesh(); dm.material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); W.group.add(dm); }
+    const m = new THREE.Mesh(g, mat); m.userData.road = true; W.group.add(m); return m;
+  }
+  function ribbon(pts, w, color, yoff = 0.07, dashes = false, join = 0) {
+    const c = new THREE.Color(color).toArray(), hw = w / 2, M_ = S.mats();
+    if (dashes) { // asphalt main road
+      const base = [0.62, 0.62, 0.65], X = [-1, -0.94, -0.62, -0.38, -0.12, 0.12, 0.38, 0.62, 0.94, 1].map(t => t * hw);
+      // gravel shoulder under it
+      strip(pts, [-hw - 1.7, -hw - 0.6, -hw + 0.2, hw - 0.2, hw + 0.6, hw + 1.7], yoff - 0.07, M_.shoulder, (k, n, n2) => { const e = k === 0 || k === 5 ? 0.6 : 0.9, j = 0.8 + n2 * 0.35; return [0.15 * e * j, 0.135 * e * j, 0.105 * e * j]; });
+      strip(pts, X, yoff, M_.asphalt, (k, n, n2) => { const edge = k === 0 || k === 9 ? 1.18 : k === 1 || k === 8 ? 1.06 : 1, track = k === 2 || k === 3 || k === 6 || k === 7 ? 0.82 : 1, mid = k === 4 || k === 5 ? 0.9 : 1, j = (0.84 + n * 0.2) * (0.9 + n2 * 0.2) * edge * track * mid; return [base[0] * j, base[1] * j, base[2] * j * 1.02]; });
+      // worn white edge lines + yellow dashes in the middle
+      for (const sg of [-1, 1]) strip(pts, [sg * (hw - 0.5) - 0.07, sg * (hw - 0.5) + 0.07], yoff + 0.03, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }), (k, n, n2) => { const j = n2 < 0.18 ? 0.15 : 0.5 + n2 * 0.5; return [0.8 * j, 0.78 * j, 0.72 * j]; });
+      const b = new M.Builder(), cc = M.col(0xc9b64a); for (let i = join ? join - 1 : 0; i < pts.length - 2; i += 3) { const p = pts[i], q = pts[i + 1], a = Math.atan2(q[0] - p[0], q[1] - p[1]), wr = 0.55 + hash2(Math.round(p[0]), Math.round(p[1]), 9) * 0.45; b.box(0.15, 0.02, 3, p[0], heightAt(p[0], p[1]) + yoff + 0.04, p[1], [cc[0] * wr, cc[1] * wr, cc[2] * wr], 0, a, 0); }
+      const dm = b.mesh(); dm.material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); W.group.add(dm);
+    } else { // dirt track: ruts, a grassy hump in the middle
+      const X = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1].map(t => t * hw);
+      strip(pts, X, yoff, M_.track, (k, n, n2) => { const rut = k === 2 || k === 4 ? 0.7 : 1, mid = k === 3 ? [0.8, 1.05, 0.7] : [1, 1, 1], edge = k === 0 || k === 6 ? 0.8 : 1, j = (0.85 + n * 0.25) * (0.9 + n2 * 0.2) * rut * edge; return [c[0] * 1.5 * j * mid[0], c[1] * 1.5 * j * mid[1], c[2] * 1.5 * j * mid[2]]; });
+    }
   }
   ribbon(roadPath, road.width, 0x34353a, 0.2, true);
   for (const s of streets) s.main ? ribbon(s.pts, s.w, s.col, 0.2, true, s.join) : ribbon(s.pts, s.w, s.col, 0.18);
@@ -131,6 +150,10 @@ export function createWorld(pack) {
       for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const k = cx * 100003 + cz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(seg); } } };
     add(roadCoarse, road.width); for (const s of streets) add(s.pts.length > 40 ? s.pts.filter((_, i) => i % 2 === 0 || i === s.pts.length - 1) : s.pts, s.w);
     W.roadDist = (x, z) => { const l = grid.get(Math.floor(x / RC) * 100003 + Math.floor(z / RC)); if (!l) return 99; let best = 99; for (const [ax, az, bx, bz, hw] of l) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - (ax + dx * u), z - (az + dz * u)) - hw; if (d < best) best = d; } return best; }; }
+  // ---------- power lines along the arrival road and the town road (the copy at the loop seam gets identical poles) ----------
+  { const pA = S.powerLines(roadPath, heightAt, 1, 46, 6.2, 9), pT = S.powerLines(mainSm, heightAt, 1, 46, 6.2, 9), pC = pA.map(p => ({ ...p, z: p.z + LP.P, y: heightAt(p.x, p.z + LP.P) })), poles = pA.concat(pT, pC);
+    W.group.add(S.buildPowerLines(poles, M.Builder, M.col)); for (const p of poles) addCircle(p.x, p.z, 0.25); }
+  W.group.add(S.atmosphere(W));
   // ---------- buildings ----------
   const door = 1.25, th = 0.35, glassMat = new THREE.MeshLambertMaterial({ color: 0x9db3be, transparent: true, opacity: 0.2, depthWrite: false });
   function frontAngle(p) { if (p.faceRoad) { let best = null, bd = 1e9; for (let i = 0; i < mainJoin; i++) { const q = mainPts[i], dd = Math.hypot(q[0] - p.at[0], q[1] - p.at[1]); if (dd < bd) { bd = dd; best = q; } } const fx = best[0] - p.at[0], fz = best[1] - p.at[1], L = Math.hypot(fx, fz) || 1; return Math.atan2(fx / L, fz / L) + (p.rot || 0); }
@@ -143,9 +166,11 @@ export function createWorld(pack) {
     const y0 = p.kind === 'mansion' ? colony.elevated : hmax + 0.05, drop = Math.max(0, y0 - hmin) + 0.5;   // the building sits on its highest corner; a foundation hides the gap on the low side
     const levels = p.levels || [H], Htot = levels.reduce((x, y) => x + y, 0); p.levelY = k => levels.slice(0, k).reduce((x, y) => x + y, 0);
     p.a = frontAngle(p); p.y = y0 + 0; const g = new THREE.Group(); g.position.set(p.at[0], y0, p.at[1]); g.rotation.y = p.a; p.group = g;
-    const cw = new THREE.Color((wallCol[p.kind] || wallCol.house)[Math.floor(hash2(p.at[0], p.at[1], 1) * (wallCol[p.kind] || wallCol.house).length)]).toArray();
+    let cw = new THREE.Color((wallCol[p.kind] || wallCol.house)[Math.floor(hash2(p.at[0], p.at[1], 1) * (wallCol[p.kind] || wallCol.house).length)]).toArray();
+    const bandC = [new THREE.Color(0xe8e4da).toArray(), new THREE.Color(0xb03a32).toArray()]; if (p.kind === 'lighthouse') cw = bandC[1];
     let b = new M.Builder(), roofC = M.col(p.kind === 'diner' ? 0x3a2a26 : p.kind === 'church' ? 0x4c4f56 : 0x3f3a36), floorC = M.col(0x4a3b2c), trim = M.col(0x24201c);
-    b.box(w, 0.12, d, 0, 0.03, 0, floorC); b.box(w + 0.3, drop, d + 0.3, 0, -drop / 2, 0, M.col(0x55524c));   // floor + foundation
+    b.box(w, 0.12, d, 0, 0.03, 0, floorC); const fb = new M.Builder(); fb.box(w + 0.3, drop, d + 0.3, 0, -drop / 2, 0, M.col(0x9a968d)); g.add(fb.mesh(MM.stone));   // floor + stone foundation
+    const shutC = ['house', 'mansion', 'cabin', 'clinic'].includes(p.kind) ? M.col([0x3c5348, 0x4a3b30, 0x2f4458, 0x5a3a34][Math.floor(hash2(p.at[0], p.at[1], 4) * 4)]) : null, hrng = rng(Math.imul(Math.round(p.at[0] * 7), 7919) ^ Math.round(p.at[1] * 13));
     let L = (w - door) / 2, winH0 = 0.95, winH1 = 2.15, ww = 1.2, frameC = M.col(0xe6e0d0), win = new M.Builder(), glass = new M.Builder(), mid = (winH0 + winH1) / 2;
     // wall run along `axis` ('x' = along local x at z=c, 'z' = along local z at x=c) from a0 to a1, with real window openings (sill, lintel, frame, glass, glow pane)
     const wallL = (axis, c, a0, a1, wins, y0 = 0, HL = HL) => {
@@ -159,6 +184,7 @@ export function createWorld(pack) {
         flat(b, ww + 0.2, 0.09, wc, winH0 - 0.02, th + 0.14, frameC); flat(b, ww + 0.2, 0.09, wc, winH1 + 0.02, th + 0.1, frameC);
         flat(b, 0.08, winH1 - winH0, wc - ww / 2 - 0.02, mid, th + 0.1, frameC); flat(b, 0.08, winH1 - winH0, wc + ww / 2 + 0.02, mid, th + 0.1, frameC);
         flat(b, 0.05, winH1 - winH0, wc, mid, th + 0.04, frameC); flat(b, ww, 0.05, wc, mid, th + 0.04, frameC);
+        if (shutC) { const out = c < 0 ? -1 : 1, so = out * (th / 2 + 0.06); for (const sx of [-1, 1]) { const o2 = wc + sx * (ww / 2 + 0.33); if (axis === 'x') b.box(0.52, winH1 - winH0 + 0.1, 0.05, o2, mid + y0, c + so, shutC); else b.box(0.05, winH1 - winH0 + 0.1, 0.52, c + so, mid + y0, o2, shutC); } }
       }
     };
     const wall = (axis, c, a0, a1, wins) => wallL(axis, c, a0, a1, wins, 0, H);
@@ -168,31 +194,61 @@ export function createWorld(pack) {
     b.box(door, H - 2.4, th, 0, 2.4 + (H - 2.4) / 2, hd, cw);
     b.box(door + 0.3, 0.12, 0.5, 0, 2.42, hd + 0.1, trim);            // lintel
     b.box(door + 0.8, 0.1, 1.6, 0, 0.06, hd + 0.9, M.col(0x5b4a38));  // porch step
+    const white = M.col(0xe6e0d0), porchPx = door / 2 + 1.5, hasPorch = ['house', 'clinic', 'diner', 'cabin'].includes(p.kind), cols = [];
+    if (hasPorch) { for (const sx of [-1, 1]) { b.box(0.15, 2.6, 0.15, sx * porchPx, 1.3, hd + 2.0, white); b.box(0.28, 0.12, 0.28, sx * porchPx, 0.06, hd + 2.0, M.col(0x8a867d)); cols.push([sx * porchPx, hd + 2.0, 0.14]); }
+      b.box(porchPx * 2 + 0.4, 0.16, 0.2, 0, 2.62, hd + 2.0, white); b.box(porchPx * 2 + 1.1, 0.1, 2.6, 0, 2.8, hd + 0.9, M.col(0x34302c), 0.1, 0, 0); b.box(porchPx * 2 + 0.8, 0.12, 2.3, 0, 0.04, hd + 1.0, M.col(0x6a5740));
+      for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) b.box(0.04, 0.75, 0.04, sx * porchPx, 0.42, hd + 0.9 + k * 0.32, white); for (const sx of [-1, 1]) b.box(0.06, 0.06, 1.3, sx * porchPx, 0.85, hd + 1.4, white); }
+    if (p.kind === 'mansion') { const L0 = levels[0], top = L0 + (levels[1] || 3.4), bz = hd + 2.8, stoneC = M.col(0x9a968d);
+      for (const x of [-5.6, -2.4, 2.4, 5.6]) { b.cyl(0.3, 0.35, top, 14, x, top / 2, bz, white); b.cyl(0.44, 0.44, 0.2, 14, x, 0.1, bz, white); b.cyl(0.44, 0.44, 0.22, 14, x, top - 0.11, bz, white); b.box(0.9, 0.2, 0.9, x, top + 0.1, bz, white); cols.push([x, bz, 0.34]); }
+      b.box(13.2, 0.7, 1.0, 0, top + 0.45, bz, white); b.box(13.4, 0.18, 3.2, 0, L0, hd + 1.4, white);
+      for (let x = -6.4; x <= 6.5; x += 0.4) b.box(0.05, 0.95, 0.05, x, L0 + 0.55, bz + 0.2, white); b.box(13, 0.07, 0.1, 0, L0 + 1.05, bz + 0.2, white);
+      const pr = 7.6, psy = 2.3 / (1.5 * pr); b.add(new THREE.CylinderGeometry(pr, pr, 0.7, 3).rotateX(-Math.PI / 2), white, 0, top + 0.8 + pr * 0.5 * psy, bz, 0, 0, 0, 1, psy, 1);
+      for (let k = 0; k < 4; k++) b.box(14 - k * 0.8, 0.18, 1.0, 0, 0.09 + k * 0.0, hd + 4.4 - k * 0.5, stoneC); b.box(1.6, 0.14, 1.0, 0, 0.07, hd + 3.5, stoneC); }
+    if (p.kind !== 'lighthouse') for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.18, Htot, 0.18, sx * (hw + 0.02), Htot / 2, sz * (hd + 0.02), white);   // corner boards
     const lvB = [], lvW = [], lvG = [], lvI = [];
     // upper floors (and an attic): slabs with a stairwell, walls with windows, steps, and a way up and down
     { const sx0 = -hw + 1.4, sz0 = -hd + 1.0, sz1 = -hd + 4.6, gx0 = sx0 - 0.9, gx1 = sx0 + 0.9; let yc = levels[0];
       for (let k = 1; k < levels.length; k++) { const HL = levels[k], floorC2 = M.col(0x53432f), bk = b, wk = win, gk = glass, lower = k === 1 ? bk : lvB[k - 1]; b = lvB[k] = new M.Builder(); win = lvW[k] = new M.Builder(); glass = lvG[k] = new M.Builder();
         b.box(gx0 + hw, 0.22, d, (gx0 - hw) / 2, yc, 0, floorC2); b.box(hw - gx1, 0.22, d, (gx1 + hw) / 2, yc, 0, floorC2); b.box(gx1 - gx0, 0.22, hd - sz1, sx0, yc, (sz1 + hd) / 2, floorC2); if (sz0 + hd > 0.1) b.box(gx1 - gx0, 0.22, sz0 + hd, sx0, yc, (-hd + sz0) / 2, floorC2);
+        if (p.kind === 'lighthouse') cw = bandC[k % 2 ? 0 : 1];
         wallL('x', -hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL); wallL('z', -hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('z', hw, -hd, hd, spread(d - 1.2, 3.6), yc, HL); wallL('x', hd, -hw - th / 2, hw + th / 2, spread(w, 3.4), yc, HL);
         const prev = levels[k - 1], sh = prev / 10; for (let i = 0; i < 10; i++) lower.box(1.5, 0.18, 0.4, sx0, yc - prev + (i + 1) * sh - 0.09, sz1 - 0.3 - i * (sz1 - sz0 - 0.6) / 9, M.col(0x6a5238));
         b = bk; win = wk; glass = gk; yc += HL; }
       p.stairs = levels.length > 1 ? { sx0, sz0, sz1 } : null; }
     const addWall = (lx, lz, hx, hz) => { const [wx, wz] = toWorld(p, lx, lz); addObb(wx, wz, hx, hz, p.a); };
-    addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2);
+    addWall(0, -hd, hw + th / 2, th / 2); addWall(-hw, 0, th / 2, hd); addWall(hw, 0, th / 2, hd); addWall(-(door / 2 + L / 2), hd, L / 2, th / 2); addWall(door / 2 + L / 2, hd, L / 2, th / 2); for (const [cx0, cz0, cr] of cols) { const [qx, qz] = toWorld(p, cx0, cz0); addCircle(qx, qz, cr); }
     // talisman barrier across the doorway (creatures only)
     const [bx, bz] = toWorld(p, 0, hd + 0.2); p.barrier = addObb(bx, bz, door / 2 + 0.1, 0.25, p.a, true);
-    g.add(b.mesh());
+    g.add(b.mesh(MM.siding));
     { const wm = win.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); wm.material = wm.material.clone(); g.add(wm); W.windows.push({ place: p, mat: wm.material }); if (glass.p.length) g.add(glass.mesh(glassMat)); }
     // the door: a leaf on a hinge that the player (and NPCs) can open and close; closed = solid
     { const lw = door - 0.05, dg = new THREE.Group(); dg.position.set(-door / 2, 0.08, hd);
       dg.add(new M.Builder().box(lw, 2.28, 0.07, lw / 2, 1.14, 0, M.col(0x6b4a30)).box(lw - 0.3, 0.7, 0.085, lw / 2, 1.55, 0, M.col(0x7a573a)).box(0.08, 0.08, 0.16, lw - 0.12, 1.05, 0, M.col(0xb0a070)).mesh()); g.add(dg);
       const [dx, dz] = toWorld(p, 0, hd); p.door = { g: dg, open: 0, target: 0, wx: dx, wz: dz, obb: addObb(dx, dz, door / 2, 0.12, p.a) }; p.door.obb.door = true; }
+    { const SG = { station: ['SHERIFF', 5.4, 0.95, { bg: '#1c2a20', fg: '#ecdcae' }], diner: ['DINER', 6.4, 1.3, { bg: '#7a1f1a', fg: '#fff0cc', border: '#f2d98a' }], clinic: ['CLINIC', 5.2, 1.0, { bg: '#e8ece8', fg: '#2a4a5a', cross: true, border: '#2a4a5a' }], church: ['CHAPEL', 3.2, 0.6, { bg: '#e6e0cc', fg: '#3a3026', border: '#3a3026' }] }[p.kind];
+      if (SG) { const sb = S.board(...SG), sy = p.kind === 'church' ? 3.0 : Htot + 0.3 + SG[2] / 2; sb.position.set(p.kind === 'church' ? door / 2 + 2.2 : 0, sy, hd + (p.kind === 'church' ? 0.3 : 0.7)); g.add(sb); if (p.kind !== 'church') { const lb = new M.Builder(); for (const sx of [-1, 1]) lb.box(0.14, 0.34, 0.14, sx * (SG[1] / 2 - 0.4), Htot + 0.15, hd + 0.7, M.col(0x2a241e)); g.add(lb.mesh()); } } }
+    { const rd = (lx, lz) => { const [wx, wz] = toWorld(p, lx, lz); return W.roadDist(wx, wz); }, yb = S.yardProps(p.kind, hw, hd, door, rd, hrng); if (yb.p.length) g.add(yb.mesh()); }
+
     // roof (prism) hidden when the player is inside
     const rw = w + 1.2, r = rw / Math.sqrt(3), roofGeo = new THREE.CylinderGeometry(r, r, d + 1.2, 3).rotateX(-Math.PI / 2);
-    const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().fromArray(roofC) })); roof.scale.set(1, Math.min(p.kind === 'house' ? 0.3 * w : 0.22 * w, 6.5) / (1.5 * r), 1);
+    const roof = new THREE.Mesh(roofGeo, S.roofMat(p.kind, new THREE.Color().fromArray(roofC).getHex())); roof.scale.set(1, Math.min(p.kind === 'house' ? 0.3 * w : 0.22 * w, 6.5) / (1.5 * r), 1);
     roof.position.set(0, Htot + r * 0.5 * roof.scale.y, 0); g.add(roof); p.roof = roof; W.roofs.push(p);
+    if (['house', 'diner', 'clinic', 'mansion', 'cabin', 'station', 'barn'].includes(p.kind)) { const roofH = roof.scale.y * 1.5 * r, cb = new M.Builder(), xs = p.kind === 'mansion' ? [-w * 0.3, w * 0.3] : [w * (hrng() < 0.5 ? -0.2 : 0.2)];
+      for (const x of xs) { const hAt = roofH * (1 - Math.abs(x) / (rw / 2)), y0c = Htot + hAt * 0.4, y1c = Htot + roofH + 0.9, cz = -hd * 0.35, cw = p.kind === 'mansion' ? 1.2 : 0.85;
+        cb.box(cw, y1c - y0c, cw, x, (y0c + y1c) / 2, cz, M.col(0x9a5a48)); cb.box(cw + 0.2, 0.14, cw + 0.2, x, y1c, cz, M.col(0x6a6a68)); cb.cyl(0.14, 0.17, 0.3, 6, x, y1c + 0.2, cz, M.col(0x7a4a3a)); }
+      g.add(cb.mesh(MM.brick)); }
+
     if (p.kind === 'lighthouse') { roof.geometry = new THREE.ConeGeometry(Math.hypot(w, d) * 0.62, 2.8, 4).rotateY(Math.PI / 4); roof.scale.set(1, 1, 1); roof.material = new THREE.MeshLambertMaterial({ color: 0x9a2f2f }); roof.position.set(0, Htot + 1.4, 0);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 })); lamp.position.set(0, Htot - 1.1, 0); g.add(lamp); p.lampMesh = lamp; lamp.visible = false; }
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 })); lamp.position.set(0, Htot - 1.1, 0); g.add(lamp); p.lampMesh = lamp; lamp.visible = false;
+      // gallery with railing round the lantern floor, and a slow sweeping beam of light at night
+      { const gy = p.levelY(levels.length - 1) + 0.12, ga = new M.Builder(), pc = M.col(0x2a2a2c), rc = M.col(0xe8e4da), gw = w + 2.2, gd = d + 2.2;
+        for (const [sx, sz, lw, ld] of [[0, 1, gw, 1.1], [0, -1, gw, 1.1], [1, 0, 1.1, d], [-1, 0, 1.1, d]]) ga.box(lw, 0.18, ld, sx * (sx ? hw + 0.55 : 0), gy - 0.1, sz * (sz ? hd + 0.55 : 0), pc);
+        for (let i = 0; i <= 12; i++) { const t = -gw / 2 + (i / 12) * gw; for (const z of [-gd / 2, gd / 2]) ga.box(0.05, 1.0, 0.05, t, gy + 0.5, z, rc); } for (let i = 1; i < 6; i++) { const t = -gd / 2 + (i / 6) * gd; for (const x of [-gw / 2, gw / 2]) ga.box(0.05, 1.0, 0.05, x, gy + 0.5, t, rc); }
+        for (const z of [-gd / 2, gd / 2]) { ga.box(gw, 0.06, 0.06, 0, gy + 1.0, z, rc); ga.box(gw, 0.04, 0.04, 0, gy + 0.55, z, rc); } for (const x of [-gw / 2, gw / 2]) { ga.box(0.06, 0.06, gd, x, gy + 1.0, 0, rc); ga.box(0.04, 0.04, gd, x, gy + 0.55, 0, rc); }
+        g.add(ga.mesh());
+        const beam = new THREE.Group(), bg = new THREE.ConeGeometry(2.6, 46, 14, 1, true).rotateZ(Math.PI / 2).translate(23, 0, 0), bmat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+        for (const k of [0, 1]) { const bm = new THREE.Mesh(bg, bmat); bm.rotation.y = k * Math.PI; beam.add(bm); } beam.position.set(0, Htot - 1.1, 0); g.add(beam);
+        beam.children[0].onBeforeRender = () => { const t = performance.now() / 1000; beam.rotation.y = t * 0.7; bmat.opacity = lamp.visible ? 0.11 : 0; }; } }
     if (p.kind === 'church') { const tx = hw + 1.6, t = new M.Builder().box(2.6, 7, 2.6, tx, 3.5, hd - 1.6, cw).cone(2.2, 3, 4, tx, 8.5, hd - 1.6, roofC, 0, Math.PI / 4, 0); g.add(t.mesh()); addWall(tx, hd - 1.6, 1.4, 1.4); }
     // talisman plaque next to the door
     const tal = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), new THREE.MeshBasicMaterial({ color: 0x66d6ff })); tal.position.set(door / 2 + 0.55, 1.5, hd - th / 2 - 0.06);   // the talisman hangs on the INSIDE of the front wall, beside the door g.add(tal);
@@ -228,7 +284,7 @@ export function createWorld(pack) {
     g.add(ib.mesh());
     // every upper floor is its own group so the ceiling and everything above can be hidden while you are inside on a lower floor
     p.levelGroups = [];
-    for (let k = 1; k < levels.length; k++) { const lg = new THREE.Group(); lg.add(lvB[k].mesh()); if (lvI[k]) lg.add(lvI[k].mesh());
+    for (let k = 1; k < levels.length; k++) { const lg = new THREE.Group(); lg.add(lvB[k].mesh(MM.siding)); if (lvI[k]) lg.add(lvI[k].mesh());
       if (lvW[k].p.length) { const wm2 = lvW[k].mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); wm2.material = wm2.material.clone(); lg.add(wm2); W.windows.push({ place: p, mat: wm2.material }); } if (lvG[k].p.length) lg.add(lvG[k].mesh(glassMat));
       g.add(lg); p.levelGroups[k] = lg; }
     if (PL) { const A = PL.anchors, T = (id, kind, label, a, r = 1.9, extra = {}) => { const [x, z] = toWorld(p, a[0], a[1]); W.interactables.push({ id: p.id + ':' + id + (a[2] ? a[2] : ''), kind, place: p.id, label, x, z, r, ...(a[2] ? { level: a[2] } : {}), ...extra }); };
@@ -262,7 +318,7 @@ export function createWorld(pack) {
     if (p.size) buildPlace(p);
     else { // landmarks
       p.a = 0; const g = new THREE.Group(), y = heightAt(p.at[0], p.at[1]); g.position.set(p.at[0], y, p.at[1]); p.y = y;
-      const mk = { bottletree: M.makeBottleTree, lighthouse: M.makeLighthouse, radiotower: M.makeRadioTower, cave: M.makeCave, cemetery: M.makeGraves, graves: M.makeGraves, invertedtree: M.makeInvertedTree, ruinedchurch: M.makeRuin, altars: () => M.makeStones(7, 6), rv: M.makeRV, watertower: M.makeWaterTower, mine: M.makeCave }[p.id];
+      const mk = { bottletree: S.bottleTree, lighthouse: M.makeLighthouse, radiotower: () => S.retexture(M.makeRadioTower(), MM.metal), cave: S.caveMouth, cemetery: () => S.retexture(M.makeGraves(), MM.stone), graves: () => S.retexture(M.makeGraves(), MM.stone), invertedtree: M.makeInvertedTree, ruinedchurch: () => S.retexture(M.makeRuin(), MM.stone), altars: () => S.retexture(M.makeStones(7, 6), MM.rock), rv: M.makeRV, watertower: () => S.retexture(M.makeWaterTower(), MM.metal), mine: S.caveMouth }[p.id];
       if (mk) { const o = mk(); g.add(o); p.obj = o; }
       if (p.id === 'cave') { g.rotation.y = Math.atan2(96 - 0, 138); addCircle(p.at[0] + 4, p.at[1] - 2, 3); }
       if (p.id === 'mine') { g.rotation.y = 2.2; addCircle(p.at[0], p.at[1] - 2, 3); } if (p.id === 'rv') { g.rotation.y = 0.2; addObb(p.at[0], p.at[1], 1.3, 3.9, -0.2); } if (p.id === 'ruinedchurch') { addObb(p.at[0] - 4, p.at[1], 0.4, 6, 0); addObb(p.at[0] + 4, p.at[1], 0.4, 6, 0); addObb(p.at[0], p.at[1] - 6, 2.2, 0.4, 0); } if (p.id === 'watertower') addCircle(p.at[0], p.at[1], 2.8); if (p.id === 'altars') for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; addCircle(p.at[0] + Math.cos(a) * 6, p.at[1] + Math.sin(a) * 6, 0.6); }
@@ -278,11 +334,15 @@ export function createWorld(pack) {
   // abandoned cars left by earlier arrivals, scattered around the town edge
   [[12, -130, 0.4], [-12, 140, 2.8], [44, 12, 1.2], [-24, 205, 0.2], [14, -230, 2.0]].forEach(([x, z, a], i) => { const w = M.makeWreck(); w.position.set(x, heightAt(x, z), z); w.rotation.y = a; W.group.add(w); addObb(x, z, 1.0, 2.2, a); W.interactables.push({ id: 'wreck:' + i, kind: 'search', label: 'Search the wrecked car', x, z, r: 3.3 }); });
   // ---------- fallen tree + crows ----------
-  { const f = M.makeFallenTree(road.fallenTree.len), at = road.fallenTree.at, y = heightAt(at[0], at[1]); f.position.set(at[0], y, at[1] + 0); W.group.add(f); W.fallenTree = f;
+  { const f = S.fallenTree(road.fallenTree.len), at = road.fallenTree.at, y = heightAt(at[0], at[1]); f.position.set(at[0], y, at[1] + 0); W.group.add(f); W.fallenTree = f;
     addObb(at[0], at[1], road.fallenTree.len / 2 + 1, 1.5, 0); for (let i = 0; i < 8; i++) addCircle(at[0] - 8 + i * 2.3, at[1] + (i % 2 ? 0.6 : -0.5), 1.2);
     const crows = M.makeCrows(10); crows.position.set(at[0], y, at[1]); W.group.add(crows); W.crows = crows; }
   // ---------- forest + undergrowth + points of interest (chunked, instanced, endless) ----------
-  const CH = 160, treeGeos = [M.pineGeometry(), M.oakGeometry(), M.deadTreeGeometry()], under = { bush: M.bushGeometry(), rock: M.rockGeometry(), log: M.logGeometry(), stump: M.stumpGeometry(), fern: M.fernGeometry() }, treeMat = new THREE.MeshLambertMaterial({ vertexColors: true }), chunks = new Map();
+  const CH = 160, K = S.forestKit(), chunks = new Map(), UND = { bush: K.under.bush, fern: K.under.fern, tuft: K.under.tuft, rock: [{ geo: M.rockGeometry(), mat: MM.rock }], log: K.under.log, stump: K.under.stump };
+  W.lowDetail = typeof location !== 'undefined' && /[?&]q=low/.test(location.search);   // low tier (and the software-GL tests): no grass tufts
+  // dread: places where the creatures and the old things live: dead trees, grey ground, mist
+  const DREAD = ['cave', 'mine', 'ruinedchurch', 'altars', 'invertedtree', 'cemetery'].map(id => pack.places.find(p => p.id === id)).filter(Boolean);
+  W.dread = (x, z) => { let m = 0; for (const p of DREAD) { const d = Math.hypot(x - p.at[0], z - p.at[1]); if (d < 160) m = Math.max(m, 1 - smoothstep(25, 160, d)); } return m; };
   const placeBlock = pack.places.map(p => ({ x: p.at[0], z: p.at[1], r: (p.size ? Math.hypot(p.size[0], p.size[1]) / 2 + 3 : 9) }));
   const POI = [
     { kind: 'camp', name: 'Abandoned campsite', desc: 'A collapsed tent, a cold fire ring, a dented pot. Someone left in a hurry and never came back for their things.', make: M.makeTent, r: 2 },
@@ -293,40 +353,55 @@ export function createWorld(pack) {
     { kind: 'hanging', name: 'Hanging bottles', desc: 'Dozens of bottles on strings between the branches. They clink although there is no wind.', make: () => { const t = M.makeBottleTree(); t.scale.setScalar(0.8); return t; }, r: 0.7 },
   ];
   const wilderness = (x, z) => ({ dens: fbm(x / 210, z / 210, 77), meadow: smoothstep(0.62, 0.72, fbm(x / 260, z / 260, 41)), bog: smoothstep(0.6, 0.7, fbm(x / 330, z / 330, 12)) });
+  const blockedAt = (x, z, pad = 0) => { if (W.roadDist(x, z) < 4.5 + pad) return true; for (const b of placeBlock) if (Math.hypot(x - b.x, z - b.z) < b.r + pad) return true; return false; };
+  const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), cc = new THREE.Color(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+  const fill = (g, meshes, parts, arr, mul = 1, tint = 1) => { if (!arr.length) return; for (const part of parts) { const im = new THREE.InstancedMesh(part.geo, part.mat, arr.length);
+    arr.forEach((t, i) => { ee.set(0, t[4], 0); qq.setFromEuler(ee); m4.compose(v3.set(t[0], t[1], t[2]), qq, s3.set(t[3] * mul, t[3] * t[5] * mul, t[3] * mul)); im.setMatrixAt(i, m4); const h1 = hash2(i, 3, 3), h2 = hash2(i, 5, 5), h3 = hash2(i, 8, 8); im.setColorAt(i, cc.setRGB((0.82 + h1 * 0.34) * tint, (0.86 + h2 * 0.3) * tint, (0.8 + h3 * 0.3) * tint)); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; if (part.mat.alphaTest > 0) im.userData.noAO = true; g.add(im); meshes.push(im); } };
   function buildChunk(cx, cz) {
-    const key = cx * 1000 + cz, list = [[], [], []], und = { bush: [], rock: [], log: [], stump: [], fern: [] }, cols = [], pois = [], off = cz * CH >= LP.zc ? LP.P : 0, fcz = cz - off / CH, r = rng(Math.imul(cx + 5000, 73856093) ^ Math.imul(fcz + 5000, 19349663) ^ pack.forestSeed), sp = 6.5; // chunks of the copy zone are generated from the land they copy (fcz) and placed LP.P further south
-    const g = new THREE.Group(), blocked = (x, z, pad = 0) => { if (W.roadDist(x, z) < 4.5 + pad) return true; for (const b of placeBlock) if (Math.hypot(x - b.x, z - b.z) < b.r + pad) return true; return false; };
+    const key = cx * 1000 + cz, trees = {}, und = { bush: [], rock: [], log: [], stump: [], fern: [], sapling: [] }, cols = [], pois = [], off = cz * CH >= LP.zc ? LP.P : 0, fcz = cz - off / CH, r = rng(Math.imul(cx + 5000, 73856093) ^ Math.imul(fcz + 5000, 19349663) ^ pack.forestSeed), sp = 6.5; // chunks of the copy zone are generated from the land they copy (fcz) and placed LP.P further south
+    const g = new THREE.Group(), blocked = (x, z, pad = 0) => blockedAt(x, z, pad), addTree = (kind, x, y, z, sc, rot, sy) => { const vi = Math.floor(r() * K.species[kind].length), k = kind * 10 + vi; (trees[k] || (trees[k] = [])).push([x, y, z, sc, rot, sy]); };
     for (let gx = 0; gx < CH / sp; gx++) for (let gz = 0; gz < CH / sp; gz++) {
       const x = cx * CH + (gx + r()) * sp, zs = fcz * CH + (gz + r()) * sp, z = zs + off, dd = Math.hypot(x, zs), w = wilderness(x, zs), y = heightAt(x, z); if (y < -0.45) continue;
       let den = 0.62 + (w.dens - 0.5) * 1.1; den *= (1 - w.meadow * 0.88) * (1 - w.bog * 0.55) * (y > 10 ? 1 - smoothstep(10, 22, y) * 0.8 : 1);
       const arrival = zs < -150 && zs > -2100 && Math.abs(x + 15) < 150, rdA = arrival ? W.roadDist(x, zs) : 99; if (arrival && rdA < 55) { den = Math.max(den, 0.99 - smoothstep(25, 55, rdA) * 0.3); w.meadow = 0; w.bog = 0; } // the forest walls the arrival road on both sides, as in the series
+      const dr = W.dread(x, zs); den *= 1 - dr * 0.45;
       if (r() > den * smoothstep(250, 330, Math.hypot(x, (zs - 30) * 0.8))) continue; if (blocked(x, zs)) continue; if (Math.hypot(x - lake.at[0], zs - lake.at[1]) < lake.r * 0.95) continue;
-      const v = r(), kind = w.bog > 0.4 ? (v < 0.5 ? 2 : 1) : y > 12 ? (v < 0.85 ? 0 : 2) : v < 0.62 ? 0 : v < 0.93 ? 1 : 2; list[kind].push([x, y, z, 0.8 + r() * 0.7, r() * 6.28, 0.8 + r() * 0.4]); cols.push(addCircle(x, z, 0.55));
-      if (arrival && rdA < 42 && r() < 0.65) { const x2 = x + (r() - 0.5) * 5, z2 = z + (r() - 0.5) * 5, y2 = heightAt(x2, z2); if (y2 > -0.45 && W.roadDist(x2, z2 - off) > 4.5) { list[r() < 0.7 ? 0 : 1].push([x2, y2, z2, 0.9 + r() * 0.8, r() * 6.28, 0.85 + r() * 0.4]); cols.push(addCircle(x2, z2, 0.55)); } } // a second, tighter row of trees along the road
+      const v = r(); let kind = w.bog > 0.4 ? (v < 0.5 ? 2 : 1) : y > 12 ? (v < 0.85 ? 0 : 2) : v < 0.52 ? 0 : v < 0.64 ? 3 : v < 0.92 ? 1 : 2; if (dr > 0.2 && r() < dr * 0.85) kind = 2;
+      addTree(kind, x, y, z, 0.8 + r() * 0.7, r() * 6.28, 0.8 + r() * 0.4); cols.push(addCircle(x, z, 0.55));
+      if (arrival && rdA < 42 && r() < 0.65) { const x2 = x + (r() - 0.5) * 5, z2 = z + (r() - 0.5) * 5, y2 = heightAt(x2, z2); if (y2 > -0.45 && W.roadDist(x2, z2 - off) > 4.5) { addTree(r() < 0.7 ? 0 : 1, x2, y2, z2, 0.9 + r() * 0.8, r() * 6.28, 0.85 + r() * 0.4); cols.push(addCircle(x2, z2, 0.55)); } } // a second, tighter row of trees along the road
     }
     for (let gx = 0; gx < CH / 3.4; gx++) for (let gz = 0; gz < CH / 3.4; gz++) { // undergrowth: denser, no colliders except big rocks
-      const x = cx * CH + (gx + r()) * 3.4, zs = fcz * CH + (gz + r()) * 3.4, z = zs + off, dd = Math.hypot(x, zs); if (Math.hypot(x, (zs - 30) * 0.8) < 270 || r() > 0.26) continue; const y = heightAt(x, z); if (y < -0.4 || blocked(x, zs)) continue;
-      const w = wilderness(x, zs), v = r(), sc = 0.7 + r() * 0.8; let k = v < 0.4 ? 'bush' : v < 0.6 ? 'fern' : v < 0.78 ? 'rock' : v < 0.9 ? 'log' : 'stump'; if (y > 9 && v > 0.3) k = 'rock'; if (w.meadow > 0.5 && v < 0.7) k = 'fern';
-      und[k].push([x, y, z, sc, r() * 6.28, 1]); if (k === 'rock' && sc > 1.1) cols.push(addCircle(x, z, 0.75 * sc));
+      const x = cx * CH + (gx + r()) * 3.4, zs = fcz * CH + (gz + r()) * 3.4, z = zs + off, dd = Math.hypot(x, zs); if (Math.hypot(x, (zs - 30) * 0.8) < 270 || r() > 0.3) continue; const y = heightAt(x, z); if (y < -0.4 || blocked(x, zs)) continue;
+      const w = wilderness(x, zs), v = r(), sc = 0.7 + r() * 0.8; let k = v < 0.3 ? 'bush' : v < 0.5 ? 'fern' : v < 0.64 ? 'rock' : v < 0.74 ? 'log' : v < 0.82 ? 'stump' : 'sapling'; if (y > 9 && v > 0.3) k = 'rock'; if (w.meadow > 0.5 && v < 0.7) k = 'fern';
+      if (k === 'sapling') und[k].push([x, y, z, 0.22 + r() * 0.2, r() * 6.28, 1, Math.floor(r() * 2)]); else und[k].push([x, y, z, sc, r() * 6.28, 1]); if (k === 'rock' && sc > 1.1) cols.push(addCircle(x, z, 0.75 * sc));
     }
     // points of interest: at most one per chunk cell, never in the town, deterministic
     if (Math.hypot((cx + 0.5) * CH, (fcz + 0.5) * CH) > 280 && r() < 0.5) { const px = cx * CH + 20 + r() * (CH - 40), pzs = fcz * CH + 20 + r() * (CH - 40), pz = pzs + off, py = heightAt(px, pz), def = POI[Math.floor(r() * POI.length)];
       if (py > -0.2 && !blocked(px, pzs, 14) && W.roadDist(px, pzs) > 22) { const o = def.make(); o.position.set(px, py, pz); o.rotation.y = r() * 6.28; g.add(o); cols.push(addCircle(px, pz, def.r)); pois.push({ x: px, z: pz, kind: def.kind, name: { en: def.name, nl: def.name }, desc: def.desc, id: 'poi:' + key }); } }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cc = new THREE.Color(), meshes = [];
-    const fill = (geo, arr, sat) => { if (!arr.length) return; const im = new THREE.InstancedMesh(geo, treeMat, arr.length); arr.forEach((t, i) => { e.set(0, t[4], 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(t[0], t[1], t[2]), q, new THREE.Vector3(t[3], t[3] * t[5], t[3])); im.setMatrixAt(i, m4); im.setColorAt(i, cc.setRGB(0.75 + hash2(i, 3, 3) * 0.4, 0.8 + hash2(i, 5, 5) * 0.35, 0.75 + hash2(i, 8, 8) * 0.3)); }); im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); meshes.push(im); };
-    list.forEach((arr, k) => fill(treeGeos[k], arr)); for (const k in und) fill(under[k], und[k]);
-    W.group.add(g); chunks.set(key, { g, cx, cz, cols, pois, meshes });
+    const meshes = [], hi = [], lo = [], small = [];
+    for (const k in trees) { const kind = Math.floor(k / 10), vi = k % 10, mul = kind === 1 ? 0.95 : kind === 2 ? 1 : 0.8; fill(g, hi, K.species[kind][vi].hi, trees[k], mul); fill(g, lo, K.species[kind][vi].lo, trees[k], mul); }
+    for (const k in und) { if (k === 'sapling') { for (let vi = 0; vi < 2; vi++) fill(g, small, K.sapling[vi].lo, und[k].filter(t => t[6] === vi), 1); } else fill(g, small, UND[k], und[k], 1); }
+    meshes.push(...hi, ...lo, ...small); for (const m of lo) m.visible = false;
+    W.group.add(g); chunks.set(key, { g, cx, cz, cols, pois, meshes, hi, lo, small, fcz, off, tufts: null });
   }
+  // grass tufts (dense, only near the player): built lazily per chunk when you get close, from the same seeds on both sides of the loop seam
+  function addTufts(ch) {
+    const { cx, fcz, off } = ch, r = rng(Math.imul(cx + 9000, 83492791) ^ Math.imul(fcz + 9000, 2654435761) ^ (pack.forestSeed + 77)), arr = [], step = 2.0;
+    for (let gx = 0; gx < CH / step; gx++) for (let gz = 0; gz < CH / step; gz++) { const x = cx * CH + (gx + r()) * step, zs = fcz * CH + (gz + r()) * step, z = zs + off, q = r(), sc = 0.8 + r() * 0.9, rot = r() * 6.28; if (q > 0.7) continue; const y = heightAt(x, z); if (y < -0.3 || blockedAt(x, zs, 0.6)) continue; arr.push([x, y, z, sc, rot, 1]); }
+    ch.tufts = true; const meshes = []; fill(ch.g, meshes, UND.tuft, arr, 1); ch.tuftMeshes = meshes; for (const m of meshes) ch.meshes.push(m);
+  }
+
   let lastFX = 1e9, lastFZ = 1e9;
   W.updateForest = (px, pz, radius = 420, budget = 2) => {
     if (W.water) W.water.position.set(px, -0.9, pz);
-    const first = chunks.size === 0, cs = centers(px, pz), need = [];
+    const first = chunks.size === 0, cs = centers(px, pz), need = []; let tb = first || budget > 100 ? 400 : Math.max(1, Math.min(budget, 2));
     W.updateTerrain(px, pz, radius, first ? 400 : 2);
     for (const [qx, qz] of cs) { const c0 = Math.floor((qx - radius) / CH), c1 = Math.floor((qx + radius) / CH), z0 = Math.floor((qz - radius) / CH), z1 = Math.floor((qz + radius) / CH);
       for (let cx = c0; cx <= c1; cx++) for (let cz = z0; cz <= z1; cz++) if (!chunks.has(cx * 1000 + cz) && !need.some(n => n[1] === cx && n[2] === cz)) need.push([Math.hypot((cx + 0.5) * CH - qx, (cz + 0.5) * CH - qz), cx, cz]); }
     need.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(first ? 400 : budget, need.length); i++) buildChunk(need[i][1], need[i][2]);
     for (const [k, ch] of chunks) { const d = Math.min(...cs.map(([qx, qz]) => Math.hypot((ch.cx + 0.5) * CH - qx, (ch.cz + 0.5) * CH - qz))), dv = Math.hypot((ch.cx + 0.5) * CH - px, (ch.cz + 0.5) * CH - pz);
-      if (d > radius + CH * 2.5) { W.group.remove(ch.g); for (const o of ch.cols) removeCollider(o); for (const m of ch.meshes) m.dispose(); chunks.delete(k); } else ch.g.visible = dv < radius + CH * 0.7; }
+      if (d > radius + CH * 2.5) { W.group.remove(ch.g); for (const o of ch.cols) removeCollider(o); for (const m of ch.meshes) m.dispose(); chunks.delete(k); } else { ch.g.visible = dv < Math.min(radius + CH * 0.7, 330 + CH * 0.5); const near = dv < 125; for (const m of ch.hi) m.visible = near; for (const m of ch.lo) m.visible = !near; for (const m of ch.small) m.visible = dv < 175; if (!W.lowDetail && d < 150 && !ch.tufts && tb-- > 0) addTufts(ch); if (ch.tuftMeshes) for (const m of ch.tuftMeshes) m.visible = dv < 150; } }
     return need.length;
   };
   W._dbg = { chunks, tchunks };
