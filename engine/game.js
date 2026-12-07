@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import * as M from './models.js';
+import { RenderFX } from './render.js';
 import { clamp, lerp, smoothstep, polyDist, fmtTime, rng, fbm } from './util.js';
 import { Director } from './director.js';
 import { Story } from './story.js';
@@ -37,6 +38,7 @@ export class Game {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); this.scene.add(this.stars); }
     this.world = createWorld(pack); this.scene.add(this.world.group);
     this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
+    this.fx = new RenderFX(this);   // render pipeline (engine/render.js)
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
@@ -44,7 +46,7 @@ export class Game {
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
-  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = w; this.H = h; }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = w; this.H = h; if (this.fx) this.fx.resize(w, h); }
   // ---------------------------------------------------------------- setup
   setupTitle() {
     const T = this.ui.title; T.querySelector('#bstart').onclick = () => this.newGame(); const bc = T.querySelector('#bcont'); if (this.saved) { bc.hidden = false; bc.onclick = () => this.continueGame(); }
@@ -920,7 +922,7 @@ export class Game {
       const lh = this.world.places.lighthouse; if (lh && lh.lampMesh) lh.lampMesh.visible = night > 0.3; else if (lh && lh.obj) lh.obj.userData.lamp.visible = night > 0.3; const rt = this.world.places.radiotower; if (rt && rt.obj) rt.obj.userData.lamp.visible = Math.sin(this.time * 3) > 0; }
   }
   // ---------------------------------------------------------------- main loop
-  renderLoop() { let last = performance.now(); const fr = now => { requestAnimationFrame(fr); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t_ = (this.t_ || 0) + dt; if (this.state === 'play' || this.state === 'dead') this.update(dt); else this.titleCam(dt); this.renderer.render(this.scene, this.camera); }; requestAnimationFrame(fr); }
+  renderLoop() { let last = performance.now(); const fr = now => { requestAnimationFrame(fr); const dt = Math.min(0.05, (now - last) / 1000); last = now; this.t_ = (this.t_ || 0) + dt; if (this.state === 'play' || this.state === 'dead') this.update(dt); else this.titleCam(dt); this.fx.render(dt); }; requestAnimationFrame(fr); }
   titleCam(dt) { this.time = (this.time || 0) + dt; if (!this.titleSet) { this.titleSet = true; this.clock.min = 1050; this.f = 0.4; this.initEntitiesLite(); } this.camera.position.set(Math.cos(this.time * 0.05) * 60, 30, -190 + Math.sin(this.time * 0.05) * 30); this.camera.lookAt(0, 4, -40); this.world.updateForest(0, -100, 380); this.updateLight(dt); }
   initEntitiesLite() { this.player = { x: 0, z: -100, y: 0, a: 0, hp: 100, h: M.makeHuman({}), t: 0, speed: 0 }; this.scene.add(this.player.h.group); this.car = { x: 0, z: -110, a: 0, v: 0, fuel: 1, g: M.makeCar() }; this.scene.add(this.car.g); this.car.g.position.set(0, this.world.heightAt(0, -110), -110); }
   update(dt) {
