@@ -12,7 +12,7 @@ import { loadAuthConfig, validateAuthConfig, createAuth } from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.env.PORT || 8820), HOST = process.env.HOST || '127.0.0.1';
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.md': 'text/markdown', '.glb': 'model/gltf-binary' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.md': 'text/markdown', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.hdr': 'application/octet-stream' };
 // only the game itself is served; never server code, tests, docs, git data or local tooling
 const PUBLIC_PREFIXES = ['/engine/', '/worlds/', '/lib/', '/assets/'], PUBLIC_FILES = new Set(['/index.html']);
 const HEADERS = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'cache-control': 'no-store',
@@ -48,7 +48,7 @@ export function createServer(cfg = loadAuthConfig()) {
       let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html';
       if (p.includes('..') || p.includes('\0') || p.includes('\\') || !(PUBLIC_FILES.has(p) || PUBLIC_PREFIXES.some(x => p.startsWith(x)))) { res.writeHead(404).end('not found'); return; }
       const f = path.normalize(path.join(ROOT, p)); if (!f.startsWith(ROOT + path.sep)) { res.writeHead(404).end('not found'); return; }
-      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404).end('not found'); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }).end(d); });
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404).end('not found'); return; } const hdr = { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }; if (p.startsWith('/assets/')) hdr['cache-control'] = 'private, max-age=86400'; res.writeHead(200, hdr).end(d); });
     } catch (e) { console.warn('[server]', e.message); res.writeHead(500).end(JSON.stringify({ error: 'server error' })); }
   });
 }

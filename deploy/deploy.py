@@ -127,7 +127,14 @@ def upload(ssh):
             rel = os.path.relpath(root, ROOT).replace(os.sep, "/")
             mkdirs("%s/%s" % (APP_DIR, rel))
             for fn in files:
-                sftp.put(os.path.join(root, fn), "%s/%s/%s" % (APP_DIR, rel, fn))
+                local, remote = os.path.join(root, fn), "%s/%s/%s" % (APP_DIR, rel, fn)
+                if rel.startswith("assets"):   # big binaries: skip when the remote file has the same size
+                    try:
+                        if sftp.stat(remote).st_size == os.path.getsize(local):
+                            continue
+                    except IOError:
+                        pass
+                sftp.put(local, remote)
                 n += 1
     for f in CODE_FILES:
         sftp.put(os.path.join(ROOT, f), "%s/%s" % (APP_DIR, f))
