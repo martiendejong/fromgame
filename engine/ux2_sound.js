@@ -20,7 +20,7 @@ const DIRW = { en: ['ahead', 'right ahead', 'right', 'right behind', 'behind', '
 
 export function initSound(g, X) {
   const box = document.createElement('div'); box.id = 'ux2caps'; box.setAttribute('aria-hidden', 'true'); X.root.appendChild(box);
-  const last = {}, S = () => window.__settings; let engineOn = false;
+  const last = {}, S = () => window.__settings || {}; let engineOn = false;
   const emit = (name, p, power) => { try { window.dispatchEvent(new CustomEvent('from:sound', { detail: { name, x: p ? p[0] : undefined, z: p ? p[1] : undefined, power } })); } catch { /* */ } };
   const wrapAudio = () => { const A = g.audio; if (!A || A.__ux2wrapped) return; A.__ux2wrapped = true;
     for (const [m, [name, , , parse]] of Object.entries(SOUNDS)) { if (typeof A[m] !== 'function') continue; const o = A[m].bind(A); A[m] = (...a) => { let p = null; try { p = parse(a); } catch { /* */ } emit(name, p, typeof a[1] === 'number' ? a[1] : undefined); return o(...a); }; } };
