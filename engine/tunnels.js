@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import * as M from './models.js';
 import { rng } from './util.js';
 import * as S from './scenery.js';
+import { EXTRA_ROOMS, EXTRA_LINKS, extraCaves } from './w2_caves.js';   // World II: more caves + the lighthouse cellar
 
-export const UG = { x0: 40000, z0: 40000, cell: 2.5, n: 76, h: 3.4 };
+export const UG = { x0: 40000, z0: 40000, cell: 2.5, n: 96, h: 3.4 };
 export const inUG = (x, z) => x > UG.x0 - 30 && z > UG.z0 - 30 && x < UG.x0 + UG.n * UG.cell + 30 && z < UG.z0 + UG.n * UG.cell + 30;
 const cx = c => UG.x0 + (c + 0.5) * UG.cell, cz = c => UG.z0 + (c + 0.5) * UG.cell;
 
@@ -24,8 +25,9 @@ const ROOMS = [
 ];
 const LINKS = [['entry', 'nest'], ['entry', 'ruin'], ['entry', 'bones'], ['nest', 'junction'], ['nest', 'cache'], ['nest', 'lake'], ['junction', 'altar'], ['junction', 'bunker', 'gate'], ['lake', 'bones'], ['cache', 'ruin']];
 
+ROOMS.push(...EXTRA_ROOMS); LINKS.push(...EXTRA_LINKS);
 export function buildTunnels(W, pack) {
-  const T = { rooms: ROOMS, torches: [], interactables: [], nodes: {}, graph: {}, group: new THREE.Group(), gate: null, entrances: {} };
+  const T = { n: UG.n, rooms: ROOMS, torches: [], interactables: [], nodes: {}, graph: {}, group: new THREE.Group(), gate: null, entrances: {} };
   const N = UG.n, floor = new Uint8Array(N * N), at = (x, z) => (x < 0 || z < 0 || x >= N || z >= N ? 0 : floor[z * N + x]);
   const carve = (x0, z0, x1, z1) => { for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) if (x >= 0 && z >= 0 && x < N && z < N) floor[z * N + x] = 1; };
   const room = id => ROOMS.find(r => r.id === id), center = r => [Math.floor((r.r[0] + r.r[2]) / 2), Math.floor((r.r[1] + r.r[3]) / 2)];
@@ -92,6 +94,7 @@ export function buildTunnels(W, pack) {
     W.group.add(pb.mesh()); W.addCircle(well[0], well[1], 1.1); }
   // surface entrances
   W.interactables.push({ id: 'enter:cave', kind: 'enterTunnel', exit: 'cave', label: 'Enter the cave', x: cave.at[0] + 4.1, z: cave.at[1] + 5.9, r: 7 }, { id: 'enter:mine', kind: 'enterTunnel', exit: 'mine', label: 'Enter the old mine', x: mine.at[0] + 5.6, z: mine.at[1] - 4.1, r: 7 }, { id: 'enter:ruin', kind: 'enterTunnel', exit: 'ruin', label: 'Go down the cellar stairs', x: ruin.at[0], z: ruin.at[1] + 1.5, r: 5 });
+  extraCaves({ W, T, pack, props, torch, I, E, R, cx, cz, UG });
   T.group.add(props.mesh()); for (const it of T.interactables) W.interactables.push(it);
   W.group.add(T.group); return T;
 }
