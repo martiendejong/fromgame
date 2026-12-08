@@ -67,7 +67,7 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader']); pg = b.new_page(viewport={'width': 800, 'height': 500}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append('console:' + m.text) if m.type == 'error' else None)
-        pg.goto(f'http://127.0.0.1:{PORT}/index.html?auto=1&at=town&t=1200&scenario=empty_road&seed=2'); pg.wait_for_timeout(3500)
+        pg.goto(f'http://127.0.0.1:{PORT}/index.html?auto=1&at=town&t=1200&scenario=empty_road&seed=2', timeout=120000); pg.wait_for_timeout(3500)
         print(pg.evaluate(SETUP))
         only = sys.argv[1:] or list(TESTS)
         for k in only:
@@ -75,7 +75,7 @@ try:
             except Exception as e: print(k, 'EXC', str(e)[:300])
         print('ai2err', pg.evaluate("() => window.__ai2err || null"))
         # debug overlay + shots
-        pg.evaluate("() => { const {g} = T; T.rs(); g.clock.min = 23*60; g.player.x = 0; g.player.z = 60; g.spawnCreature(4, 30, 90); g.creatures.forEach((c, i) => { c.x = 12 + i * 4; c.z = 80 + i * 3; }); T.step(40); }")
+        pg.evaluate("() => { const {g} = T; T.rs(); g.clock.min = 23*60; g.npcs.forEach(n => { n.x += 5000; }); g.player.x = 0; g.player.z = 60; g.camYaw = 0; const fx = -Math.sin(g.camYaw), fz = -Math.cos(g.camYaw); g.spawnCreature(4, 30, 90); g.creatures.forEach((c, i) => { c.x = fx * (16 + i * 4) + (i - 1.5) * 5; c.z = 60 + fz * (16 + i * 4); }); g.ai2.cr.setup(g.creatures[0]); T.step(40); }")
         pg.keyboard.press('Backquote'); pg.wait_for_timeout(600); pg.evaluate("() => T.step(10)"); pg.wait_for_timeout(300); pg.screenshot(path=os.path.join(ROOT, 'shots', 'r2_ai2_debug.png'))
         print('overlay', pg.evaluate("() => ({ on: __game.ai2.dbg.on, panel: __game.ai2.dbg.panel && __game.ai2.dbg.panel.textContent.slice(0, 160) })"))
         print('errors', errs[:6]); b.close()

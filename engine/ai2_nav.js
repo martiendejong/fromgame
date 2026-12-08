@@ -17,14 +17,15 @@ export class Nav {
   clear(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5); for (let i = 1; i < n; i++) { const t = i / n, ix = Math.floor((ax + (bx - ax) * t) / CELL), iz = Math.floor((az + (bz - az) * t) / CELL); if (!this.cost(ix, iz)) return false; } return true; }
   free(ix, iz) { if (this.cost(ix, iz)) return [ix, iz]; for (let r = 1; r < 6; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; if (this.cost(ix + dx, iz + dz)) return [ix + dx, iz + dz]; } return null; }
   // A* from world (sx,sz) to (gx,gz); returns [[x,z],...] or null. Limited by an expansion cap.
-  find(sx, sz, gx, gz, cap = 1500) {
+  find(sx, sz, gx, gz, cap = 1200) {
     const t0 = performance.now(), s = this.free(...this.cellOf(sx, sz)), e = this.free(...this.cellOf(gx, gz)); if (!s || !e) { this.stats.fail++; return null; }
     const mx = (s[0] + e[0]) / 2, mz = (s[1] + e[1]) / 2, R = Math.max(24, Math.hypot(s[0] - e[0], s[1] - e[1]) * 0.75 + 14), open = [], g = new Map(), from = new Map(), closed = new Set();
     const push = (f, k, ix, iz) => { open.push([f, k, ix, iz]); let i = open.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (open[q][0] <= open[i][0]) break; [open[q], open[i]] = [open[i], open[q]]; i = q; } };
     const pop = () => { const top = open[0], last = open.pop(); if (open.length) { open[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < open.length && open[l][0] < open[m][0]) m = l; if (r < open.length && open[r][0] < open[m][0]) m = r; if (m === i) break; [open[m], open[i]] = [open[i], open[m]]; i = m; } } return top; };
-    const h = (ix, iz) => { const dx = Math.abs(ix - e[0]), dz = Math.abs(iz - e[1]); return dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz); };
+    const h = (ix, iz) => { const dx = Math.abs(ix - e[0]), dz = Math.abs(iz - e[1]); return 1.4 * (dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz)); };   // weighted A*: a little greedy, far fewer expansions
     const sk = kk(s[0], s[1]), ek = kk(e[0], e[1]); g.set(sk, 0); push(h(s[0], s[1]), sk, s[0], s[1]); let found = false, exp = 0;
     while (open.length && exp < cap) {
+      if ((exp & 63) === 63 && performance.now() - t0 > 7) break;   // hard time cap: give up, the cell cache stays warm for the retry
       const [, k, ix, iz] = pop(); if (closed.has(k)) continue; closed.add(k); exp++; if (k === ek) { found = true; break; }
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dz) continue; const jx = ix + dx, jz = iz + dz; if (Math.hypot(jx - mx, jz - mz) > R) continue; const c = this.cost(jx, jz); if (!c) continue; const k2 = kk(jx, jz); if (closed.has(k2)) continue;

@@ -92,7 +92,7 @@ export class Human {
   }
   // ---------------------------------------------------------------- rescue missions (11)
   strand() {
-    const g = this.g, P = g.player; if (this.stranded || this.captive) return; const pool = g.npcs.filter(n => n.alive && !n.raider && !n.ride && !n.drive && !n.hostile && !n.cast.armed && !n.inVan && !n.inScenario && n.cast.canon !== 'raider'); if (!pool.length) return; const n = pick(pool);
+    const g = this.g, P = g.player; if (this.stranded || this.captive) return; const pool = g.npcs.filter(n => n.alive && !n.raider && !n.ride && !n.drive && !n.hostile && !n.cast.armed && !n.inVan && n.cast.canon !== 'raider'); if (!pool.length) return; const n = pick(pool);
     let x = 0, z = 0; for (let k = 0; k < 30; k++) { const a = Math.random() * 6.283, d = 85 + Math.random() * 70; x = Math.cos(a) * d; z = 30 + Math.sin(a) * d; if (g.world.heightAt(x, z) > 0.4 && g.world.roadDist(x, z) > 8 && Math.hypot(x - P.x, z - P.z) > 30 && !g.world.collide(x, z, 0.6, true)[2]) break; }
     n.x = x; n.z = z; n.wp = []; n.destKey = 'x'; n.level = 0; n.override = { pos: [x, z], until: g.clock.abs + 700 }; g.placeNpc(n); this.stranded = { n, x, z, t: 0, following: false, born: g.clock.abs };
     g.say('narrator', `${n.name} did not make it back before dark. Somebody saw them out in the trees, on the wrong side of the light.`); g.dir.note('rescue', `${n.id} is stranded outside at dusk`); window.dispatchEvent(new CustomEvent('from:rescue', { detail: { phase: 'start', id: n.id, x, z } }));
