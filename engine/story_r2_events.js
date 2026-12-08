@@ -105,7 +105,7 @@ export function installWorldEvents(R) {
     },
     // dawn: maybe plan an event, weighted by the season, never two in a row, not before day 2
     schedule() {
-      const w = S(), day = R.day; if (w.kind || day < 2 || R.abs - w.lastEnd < 1440 * 1.2) return; const se = W.season(), rr = R.rngFor('wev', day), p = 0.34 + Math.min(0.2, day * 0.015); if (rr() > p) return;
+      try { if (window.__settings && window.__settings.worldEvents === false) return; } catch { /* */ } const w = S(), day = R.day; if (w.kind || day < 2 || R.abs - w.lastEnd < 1440 * 1.2) return; const se = W.season(), rr = R.rngFor('wev', day), p = 0.34 + Math.min(0.2, day * 0.015); if (rr() > p) return;
       const weights = KINDS.map(k => ({ k, w: (se[k] ?? 1) * (k === w.last ? 0.2 : 1) * (k === 'outbreak' && day < 3 ? 0 : 1) * (k === 'fire' && g.flags.fire_day === day - 1 ? 0.2 : 1) })); let t = weights.reduce((a, b) => a + b.w, 0), x = rr() * t, pick = weights[0].k; for (const o of weights) { x -= o.w; if (x <= 0) { pick = o.k; break; } }
       w.last = pick; W.start(pick, { by: 'season' });
     },

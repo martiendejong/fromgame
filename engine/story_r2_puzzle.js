@@ -144,16 +144,18 @@ ${L}
       if (got.length) R.later(4, () => R.say('system', 'New game+: ' + got.join(', ')));
     },
     perks() { return loadNg(); },
+    // ending offers (stay, join, deal) open a modal; automated browsers (navigator.webdriver) and window.__settings.storyOffers === false never get them, so other test runs are not blocked
+    offersOff() { try { return !R.forceOffers && ((window.__settings && window.__settings.storyOffers === false) || navigator.webdriver === true); } catch { return false; } },
     // ---- ending offers: stay, join, deal
     onMinute(m) {
-      const s = R.s, c = g.pack.clock, o = s.puz.offer = s.puz.offer || {}; if (s.end || g.state !== 'play' || g.dead || g.sleeping || R.cur || g.away || g.underground) return;
+      const s = R.s, c = g.pack.clock, o = s.puz.offer = s.puz.offer || {}; if (s.end || g.state !== 'play' || g.dead || g.sleeping || R.cur || g.away || g.underground || P.offersOff()) return;
       const day = R.day, town = Math.hypot(g.player.x, g.player.z) < 230;
       if (m === c.sunrise + 40 && town && day >= 8 && day - (o.stay || 0) >= 3 && g.story.alive().length >= 3) { o.stay = day; R.panel('A quiet morning', () => ({ html: '<p>Nothing came to the door last night that was not expected. The town has a rhythm now, and you are part of it. You could stop looking for the way out.</p><p class="dim">This ends your journey, but you may keep playing afterwards.</p>', buttons: [{ label: 'Settle in the town', cls: 'pri', fn: () => { R.closePanel(); P.end('stay'); return 'close'; } }, { label: 'Not yet', fn: () => 'close' }] })); }
       if (g.flags.deal_offered && day >= 5 && day - (o.deal || 0) >= 4 && m === c.sunset - 20 && town) { o.deal = day; R.say('narrator', 'At the end of the street stands a tall man in a yellow coat. He lifts one hand, as if hailing a taxi.'); R.later(2, () => R.panel('The Man in Yellow', () => ({ html: '<p>"I can tell you the way out. It is a real one. I will only ask that you sign here, in the margin, where the small print is smallest."</p><p class="dim">He smiles with everything but his eyes.</p>', buttons: [{ label: 'Accept the deal', cls: 'pri', fn: () => { R.closePanel(); P.end('deal'); return 'close'; } }, { label: 'Decline', fn: () => 'close' }] }))); }
     },
     tick(d) {
       const s = R.s, o = s.puz.offer = s.puz.offer || {}; if (g.looping && !s.puz.latch) { s.puz.latch = true; s.puz.attempts++; R.mem.add('escape', 'tried to drive out; the road looped'); if (s.puz.attempts === 1) R.clues.add('road_loops', { title: 'The road loops', text: 'You drove out and came back in the same way. The road does not lead out.', kind: 'place' }); } if (!g.looping) s.puz.latch = false;
-      if (s.end || g.state !== 'play' || g.dead || R.cur || g.talking) return;
+      if (s.end || g.state !== 'play' || g.dead || R.cur || g.talking || P.offersOff()) return;
       if (g.isNight() && g.favor >= 2.5 && R.day >= 3 && R.day - (o.join || 0) >= 3) { const c = g.nearestCreature(g.player.x, g.player.z, 12); if (c && !(c.down > 0) && !g.world.placeAt(g.player.x, g.player.z)) { o.join = R.day; R.panel('The creatures wait', () => ({ html: '<p>The creature stops an arm\'s length away and does not smile. It kneels, which is worse. "You feed us well," it says. "Come with us. It is warm. Nobody will be afraid of you again."</p>', buttons: [{ label: 'Go with them', cls: 'pri', fn: () => { R.closePanel(); P.end('join'); return 'close'; } }, { label: 'Refuse', fn: () => { g.tension = Math.min(1, g.tension + 0.1); return 'close'; } }] })); } }
     },
   };
