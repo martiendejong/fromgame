@@ -11,7 +11,8 @@ import { inUG } from './tunnels.js';
 import { Settlement, skillOf } from './settlement.js';
 import { handleRequest, shoutRequest, holderOf } from './requests.js';
 import { POOLS } from '../worlds/from/events.js';
-import { buildUI, makeAudio, STR } from './ui.js';
+import { buildUI, STR } from './ui.js';
+import { makeAudio } from './audio.js';
 import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
 
 const BEAT_NL = {
@@ -39,7 +40,7 @@ export class Game {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); this.scene.add(this.stars); }
     this.fx = new RenderFX(this);   // render pipeline: tone mapping, IBL, shadows, post, sky (engine/render.js)
     this.world = createWorld(pack); this.scene.add(this.world.group);
-    this.audio = makeAudio(); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
+    this.audio = makeAudio(this); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
@@ -119,7 +120,7 @@ export class Game {
     if (!text) return; if (this.capture) { this.capture.push({ kind, text: String(text), who }); this.dir.note(kind, (who ? who + ': ' : '') + text); return; } const names = { narrator: '', system: '', you: this.lang === 'nl' ? 'Jij' : 'You', radio: 'Radio', voice: '???', npc: who || '' };
     const nm = kind === 'npc' ? ((this.npcs.find(n => n.id === who) || this.extra.find(n => n.id === who) || { name: who === 'creature' ? 'Creature' : null }).name || who || '') : names[kind] ?? ''; this.ui.addLog(kind, nm, text); this.dir.note(kind, (nm ? nm + ': ' : '') + text);
   }
-  npcSpeak(n, text) { if (this.capture) { this.say('npc', text, n.id); return; } this.say('npc', text, n.id); this.ui.bubble(n.bk || n.id, text, 6000); n.say = 6; if (this.talking === n) this.ui.dlg.querySelector('#dlgtxt').textContent = text; }
+  npcSpeak(n, text) { this.audio.npcSpeak(n, text, this.lang); if (this.capture) { this.say('npc', text, n.id); return; } this.say('npc', text, n.id); this.ui.bubble(n.bk || n.id, text, 6000); n.say = 6; if (this.talking === n) this.ui.dlg.querySelector('#dlgtxt').textContent = text; }
   setObjective(t) { this.objective = t; this.ui.hud.querySelector('#obj').textContent = t ? this.t('objective') + ': ' + t : ''; }
   // ---------------------------------------------------------------- interactions
   pressF() {
@@ -338,7 +339,7 @@ export class Game {
   }
   // ---- combat: punch people, Boyd and Kenny shoot
   punch() {
-    if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.attackedNow(); this.punchCd = 0.5; this.punchT = 0.28; this.audio.noiseBurst(0.1, 700, 0.1);
+    if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.attackedNow(); this.punchCd = 0.5; this.punchT = 0.28; this.audio.punch();
     const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), inReach = o => { const dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz); return d < 1.9 && d > 1e-3 && (dx * fx + dz * fz) / d > 0.3; };
     for (const c of this.creatures) if (!(c.down > 0) && inReach(c)) { this.hitCreature(c, 9, 1.2, false); return; }
     for (const n of this.npcs) if (n.alive && inReach(n)) { this.hitNpc(n, 12); return; }
@@ -398,7 +399,7 @@ export class Game {
   }
   attack() { if (this.weapon && this.weapon !== 'fists') this.shootGun(); else this.punch(); }
   kick() {
-    if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.attackedNow(); this.punchCd = 0.85; this.kickT = 0.35; this.audio.noiseBurst(0.12, 500, 0.14);
+    if (this.state !== 'play' || this.inCar || this.talking || this.sleeping || this.punchCd > 0) return; this.attackedNow(); this.punchCd = 0.85; this.kickT = 0.35; this.audio.kick();
     const P = this.player, fx = -Math.sin(P.a), fz = -Math.cos(P.a), inReach = o => { const dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz); return d < 2.3 && d > 1e-3 && (dx * fx + dz * fz) / d > 0.3; };
     for (const c of this.creatures) if (!(c.down > 0) && inReach(c)) { this.hitCreature(c, 14, 2.0, false); c.x += fx * 1.2; c.z += fz * 1.2; return; }
     for (const n of this.npcs) if (n.alive && inReach(n)) { this.hitNpc(n, 20); n.x += fx * 1.2; n.z += fz * 1.2; return; }
@@ -416,7 +417,7 @@ export class Game {
     const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz)]), l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xfff0b0 })); this.scene.add(l); this.tracers.push({ l, t: 0.09 }); this.flashL.position.set(ax, ay, az); this.flashL.intensity = 300; this.flashT = 0.07;
   }
   fire(n, tgt, kind) {
-    const y0 = (n.h.group.position.y || 0) + 1.3, mx = n.x - Math.sin(n.a) * 0.5, mz = n.z - Math.cos(n.a) * 0.5; this.audio.gun(); this.makeNoise(n.x, n.z, 45);
+    const y0 = (n.h.group.position.y || 0) + 1.3, mx = n.x - Math.sin(n.a) * 0.5, mz = n.z - Math.cos(n.a) * 0.5; this.audio.gun(n.x, n.z); this.makeNoise(n.x, n.z, 45);
     if (kind === 'player') { const d = Math.hypot(tgt[0] - n.x, tgt[1] - n.z), hit = Math.random() < clamp(0.9 - d * 0.025, 0.2, 0.85); this.tracer(mx, y0, mz, tgt[0], (this.player.y || 0) + 1.2, tgt[1]); this.dir.note('combat', `${n.id} shot at the player${hit ? ' and hit' : ' and missed'}`);
       if (hit) this.hurtPlayer(n.cast.armed === 'rifle' ? 34 : 26, n, 'shot'); }
     else { this.tracer(mx, y0, mz, tgt[0], 1.4, tgt[1]); this.hitCreature(kind, 14, 1.6, true, false); }
@@ -454,7 +455,7 @@ export class Game {
   }
   // ---------------------------------------------------------------- events (called by director)
   knockAt(placeId, who, text) {
-    const p = this.world.places[placeId]; if (!p) return; this.sleeping = false; this.timeMult = 1; this.audio.knock(); this.say('narrator', this.t('knock')); if (who || text) this.say('voice', text || (this.lang === 'nl' ? 'Doe open... ik ben het.' : 'Open up... it is me.'));
+    const p = this.world.places[placeId]; if (!p) return; this.sleeping = false; this.timeMult = 1; this.audio.knock(p.door && p.door.wx, p.door && p.door.wz, !!who); this.say('narrator', this.t('knock')); if (who || text) this.say('voice', text || (this.lang === 'nl' ? 'Doe open... ik ben het.' : 'Open up... it is me.'));
     const c = this.nearestCreature(p.doorOut[0], p.doorOut[1], 400); if (c) c.spot = [p.doorOut[0] + (Math.random() - 0.5) * 1.5, p.doorOut[1] + 1.6 * Math.cos(p.a) + 1.0]; this.tension = Math.min(1, this.tension + 0.1);
   }
   crackTalisman(placeId, amt) {
@@ -961,7 +962,7 @@ export class Game {
     if (this.sleeping && this.sleepUntil && this.clock.abs >= this.sleepUntil) { this.sleeping = false; this.timeMult = 1; this.sleepUntil = 0; }
     this.computeInteract(); if (dead) this.deathScene(rdt); else this.updateCamera(dt); this.updateLight(dt); if (!this.underground) this.world.updateForest(this.camera.position.x, this.camera.position.z, 410); if (this.world.crows) this.world.crows.userData.update(this.time);
     this.tension = Math.max(0.05, this.tension - dt * 0.004);
-    const cn = this.nearestCreature(this.player.x, this.player.z, 200); this.audio.update(dt, { rain: this.rain, night: this.isNight() ? 1 : 0, tension: this.tension, inCar: this.inCar, speed: this.car.v, creatureNear: cn ? Math.hypot(cn.x - this.player.x, cn.z - this.player.z) : 0 });
+    const cn = this.nearestCreature(this.player.x, this.player.z, 200); this.audio.update(dt, { rain: this.rain, night: this.isNight() ? 1 : 0, tension: this.tension, inCar: this.inCar, speed: this.car.v, creatureNear: cn ? Math.hypot(cn.x - this.player.x, cn.z - this.player.z) : 0 }); this.audio.frame(dt);
     this.ui.tickBubbles(dt); this.updateHud(dt);
   }
   // Shout at any time (Y to type it, H for a quick one). Creatures within earshot come to you (or to your door), people react, the game master answers.
