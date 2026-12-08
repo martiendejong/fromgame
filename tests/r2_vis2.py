@@ -24,7 +24,7 @@ try:
         c = pg.evaluate("() => window.__game.pack.clock"); sr, ss = c['sunrise'], c['sunset']
         def scene(name, minute, rain=0, yaw=2.6, pitch=0.2, dist=7, js='', wait=2500, pos=None, shot=True, sun=False):
             pg.evaluate("""([m, r, yaw, pitch, dist, js, pos, sun]) => { const g = window.__game; g.clock.min = m; g.rain = r; if (g.weather) { g.weather.type = r > 0.5 ? 'rain' : 'clear'; g.weather.key = g.clock.day * 4 + Math.floor(g.clock.min / 360); }
-              g.camYaw = yaw; g.camPitch = pitch; g.camDist = dist; g.camAuto = 1e9; g.inCar = false; g.state = 'play'; if (pos) { g.player.x = pos[0]; g.player.z = pos[1]; } g.car.x = g.player.x + 40; g.car.z = g.player.z + 40; if (js) (new Function('g', js))(g);
+              g.camYaw = yaw; g.camPitch = pitch; g.camDist = dist; g.camAuto = 1e9; g.inCar = false; g.inside = false; g.state = 'play'; if (pos) { g.player.x = pos[0]; g.player.z = pos[1]; } g.car.x = g.player.x + 40; g.car.z = g.player.z + 40; if (js) (new Function('g', js))(g);
               for (let i = 0; i < 6; i++) g.updateLight(0.1); g.fx.settle(); if (sun) { const sd = g.fx.sky.u.uSunDir.value; g.camYaw = Math.atan2(-sd.x, -sd.z) + 0.12; } }""", [minute, rain, yaw, pitch, dist, js, pos, sun])
             pg.wait_for_timeout(wait)
             if shot and os.environ.get('SHOTS') != '0': pg.screenshot(path=os.path.join(SH, f'r2_vis2_{tier}_{name}.png')); print('shot', name)

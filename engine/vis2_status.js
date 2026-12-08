@@ -29,7 +29,7 @@ export class Status {
     const g = this.v.g, dt = c.dt, rm = c.reduced; this.ph += dt;
     for (const k in this.s) { this.s[k] = clamp(this.read(k), 0, 1); this.cur[k] += (this.s[k] - this.cur[k]) * Math.min(1, dt * 2.5 + (dt === 0 ? 1 : 0)); }
     const B = this.cur.bleeding, P = Math.max(this.cur.poison, this.cur.sick * 0.7), pulseB = rm ? 0.7 : 0.55 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(this.ph * 5.2), 3), pulseP = rm ? 0.7 : 0.6 + 0.4 * Math.sin(this.ph * 1.3);
-    this.warp = rm ? 0 : this.cur.poison * (0.5 + 0.5 * Math.sin(this.ph * 0.7)) + this.cur.sick * 0.4;
+    this.warp = rm ? 0 : this.cur.poison * (0.65 + 0.35 * Math.sin(this.ph * 0.7)) + this.cur.sick * 0.4;
     if (B > 0.01 || P > 0.01) {
       const a = Math.max(B * pulseB, P * pulseP * 0.9);
       this.el.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) ${48 - 14 * Math.max(B, P)}%, rgba(${B > P ? '120,6,8' : '70,110,12'},${(0.38 * Math.max(B, P)).toFixed(3)}) 80%, rgba(${B > P ? '70,0,2' : '35,60,6'},${(0.78 * Math.max(B, P)).toFixed(3)}) 100%)`;

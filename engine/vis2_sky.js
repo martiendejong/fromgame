@@ -69,7 +69,7 @@ export class SkyThings {
         B.s.visible = active; if (!active) continue;
         const k = ph / 0.34, az0 = hs(ci * 4.7) * 6.283, dir = hs(ci * 9.1) > 0.5 ? 1 : -1, az = az0 + dir * (k - 0.5) * 1.3 + B.ox * 0.05, el = 0.34 + 0.08 * Math.sin(k * 3 + B.ph) + B.oy * 0.035 + k * 0.05;
         B.s.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(320 + B.ox * 12);
-        B.s.scale.set(7.5 * B.sz, 3.75 * B.sz, 1); B.s.material.map = Math.sin(t * 9 + B.ph) > 0.2 ? this.up : this.down; B.s.material.opacity = 0.85 * ss(0, 0.08, k) * ss(1, 0.9, k) * clamp(dusk * 2.5, 0, 1);
+        B.s.scale.set(11 * B.sz, 5.5 * B.sz, 1); B.s.material.map = Math.sin(t * 9 + B.ph) > 0.2 ? this.up : this.down; B.s.material.opacity = 0.85 * ss(0, 0.08, k) * ss(1, 0.9, k) * clamp(dusk * 2.5, 0, 1);
       }
     }
   }
