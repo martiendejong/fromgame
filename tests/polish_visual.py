@@ -38,7 +38,7 @@ try:
           'night':   dict(minute=ss + 120, yaw=2.6, pitch=0.9, dist=3, js="g.torchOn = false;"),
           'night2':  dict(minute=ss + 120, yaw=2.6, pitch=0.2, dist=7, js="g.torchOn = false;"),
           'rain':    dict(minute=ss + 60, rain=1, yaw=2.6, pitch=0.25, dist=4, wait=5000, js="g.fx.vis.lightning.next = 1e9;"),
-          'splash':  dict(minute=ss + 40, rain=1, yaw=2.6, pitch=0.7, dist=3.5, wait=6000, js="g.fx.vis.lightning.next = 1e9;"),
+          'splash':  dict(minute=ss + 25, rain=1, yaw=2.6, pitch=0.35, dist=2.5, wait=6000, js="g.fx.vis.lightning.next = 1e9;"),
           'lightning': dict(minute=ss + 60, rain=1, yaw=2.6, pitch=0.25, dist=7, wait=0, js="g.fx.vis.lightning.next = 1e9; g.fx.vis.lightning.strike(g.camera.position, 1, 900, g.camYaw + 3.14 + 0.0);"),
           'fog':     dict(minute=sr + 25, yaw=2.6, pitch=0.12, dist=6, js="g.weather.type='fog'; g.weather.key=g.clock.day*4+Math.floor(g.clock.min/360);"),
         }

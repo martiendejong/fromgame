@@ -16,15 +16,15 @@ export class Splashes {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 }, uAmt: { value: 0 }, uCol: { value: new THREE.Color(0.8, 0.86, 0.95) } },
       vertexShader: `attribute vec2 aCorner; attribute float aBirth, aSeed; uniform float uT; varying vec2 vC; varying float vK;
-        void main() { float k = ( uT - aBirth ) / 0.5; vK = k; vC = aCorner; float rad = ( 0.04 + 0.26 * sqrt( clamp( k, 0.0, 1.0 ) ) ) * ( 0.7 + aSeed * 0.7 ); if ( k < 0.0 || k > 1.0 ) rad = 0.0;
+        void main() { float k = ( uT - aBirth ) / 0.5; vK = k; vC = aCorner; float rad = ( 0.04 + 0.27 * sqrt( clamp( k, 0.0, 1.0 ) ) ) * ( 0.7 + aSeed * 0.7 ); if ( k < 0.0 || k > 1.0 ) rad = 0.0;
           vec3 p = position + vec3( aCorner.x, 0.0, aCorner.y ) * rad; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: `varying vec2 vC; varying float vK; uniform float uAmt; uniform vec3 uCol;
         void main() { float d = length( vC ); float ring = smoothstep( 0.45, 0.75, d ) * ( 1.0 - smoothstep( 0.8, 1.0, d ) ); float dot0 = ( 1.0 - smoothstep( 0.0, 0.35, d ) ) * ( 1.0 - smoothstep( 0.0, 0.25, vK ) );
-          float a = ( ring * pow( 1.0 - clamp( vK, 0.0, 1.0 ), 1.5 ) * 0.55 + dot0 * 0.5 ) * uAmt; gl_FragColor = vec4( uCol, a );
+          float a = ( ring * pow( 1.0 - clamp( vK, 0.0, 1.0 ), 1.2 ) * 0.8 + dot0 * 0.6 ) * uAmt; gl_FragColor = vec4( uCol, a );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-      transparent: true, depthWrite: false, fog: false,
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 40; this.mesh.userData.noShadow = true; this.mesh.name = 'fxsplash'; this.mesh.visible = false; scene.add(this.mesh);
   }
@@ -34,8 +34,8 @@ export class Splashes {
     this.acc += dt * this.n / 0.5 * rain * 0.9; const P = this.geo.attributes.position, B = this.geo.attributes.aBirth; let ch = false;
     while (this.acc >= 1) {
       this.acc -= 1; const i = this.i; this.i = (this.i + 1) % this.n;
-      const a = Math.random() * 6.2832, r = 1.5 + Math.sqrt(Math.random()) * 24, x = cam.x + Math.cos(a) * r, z = cam.z + Math.sin(a) * r;
-      const y = Math.max(world && world.heightAt ? world.heightAt(x, z) : 0, -0.9) + 0.03;
+      const a = Math.random() * 6.2832, r = 1.0 + Math.pow(Math.random(), 0.75) * 20, x = cam.x + Math.cos(a) * r, z = cam.z + Math.sin(a) * r;
+      const y = Math.max(world && world.heightAt ? world.heightAt(x, z) : 0, -0.9) + 0.07;
       for (let k = 0; k < 4; k++) { P.setXYZ(i * 4 + k, x, y, z); B.setX(i * 4 + k, t); } ch = true;
     }
     if (ch) { P.needsUpdate = true; B.needsUpdate = true; }
