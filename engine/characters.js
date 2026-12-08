@@ -28,7 +28,7 @@ import { rim } from './charfx.js';
 import { startActivity, endActivity, npcTick, npcLook, addAccessories, varyLook, buildOf, creatureVariant, CANON } from './charprops.js';
 
 const BASE = './assets/models/people/', loader = new GLTFLoader(), texLoader = new THREE.TextureLoader();
-export const P = { dying: new Set(), lastFrame: performance.now(), ready: false, cam: null, budget: 0, frameNo: 0, maxMixers: 26, fxRange: 45, byId: {}, stats: { mixers: 0, skipped: 0 } };
+export const P = { dying: new Set(), lastFrame: performance.now(), ready: false, cam: null, budget: 0, frameNo: 0, maxMixers: 26, fxRange: 45, seated: new Set(), byId: {}, stats: { mixers: 0, skipped: 0 } };
 const S = { body: {}, clips: {}, speed: {}, hair: {}, tex: {} };   // shared data
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
@@ -324,7 +324,7 @@ export function make(look = {}, opts = {}) {
   };
   const rest = new Map();
   person.pose = (t, speed = 0, jerk = 0) => {
-    const now = performance.now(), nowS = now / 1000; let dt = P.fixedDt || Math.min(0.1, Math.max(0, (now - person._last) / 1000)); person._last = now; person._acc += dt; person._jerk = jerk;
+    person._poseFrame = P.frameNo; const now = performance.now(), nowS = now / 1000; let dt = P.fixedDt || Math.min(0.1, Math.max(0, (now - person._last) / 1000)); person._last = now; person._acc += dt; person._jerk = jerk;
     if (person.state === 'die' && person._die) return;   // the death sequence runs in frame()
     if (person._hs > nowS) { person._acc = 0; return; }   // hit-stop: a few frames of freeze on impact
     // level of detail: how far from the camera decides how often the mixer runs
@@ -378,6 +378,8 @@ export function make(look = {}, opts = {}) {
 export function frame(camPos) {
   const now = performance.now(), dt = Math.min(0.1, (now - P.lastFrame) / 1000); P.lastFrame = now;
   for (const p of P.dying) { if (p.state !== 'die') { P.dying.delete(p); continue; } if (FXc.dieTick(p, P.fixedDt || dt)) P.dying.delete(p); }
+  // seated people the game does not pose itself (the player while driving, drivers): keep their sitting animation running
+  for (const p of P.seated) if (p._poseFrame !== P.frameNo && p._seat) p.pose(now / 1000, 0);
   FXc.rimUpdate(); FXc.decalsUpdate(now / 1000);
   P.cam = camPos || null; P.budget = P.maxMixers; P.frameNo++; P.stats.mixers = 0; P.stats.skipped = 0; }
 export { seatNpc, unseatNpc, seatedIn, seatCount } from './charprops.js';

@@ -33,7 +33,7 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 26. TODO Mourning scenes, funerals, sermons at the chapel
 27. TODO Boyd's rounds, checking talismans each dusk
 28. TODO Colony House membership rules (earn your bed)
-29. TODO Sitting, leaning, eating idle animations
+29. DONE Sitting, reading, eating (at a table and standing with a plate at the diner), leaning on a rail, chopping wood and smoking idle activities, picked by role and time of day (engine/charprops.js)
 30. TODO Children playing, Victor's drawings pinned up
 
 ## C. Series content
@@ -93,7 +93,7 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 78. TODO Multiple endings, the control room, threads across days
 79. TODO World events (storm, outbreak, fire spread, power loss)
 80. TODO Replay seeds and shareable runs
-81-100. TODO (see JengoWork board): animation polish (gun, melee, death), better models, interiors, more music and ambience, stealth takedowns, creature variants (children, alphas), item durability, talisman crafting recipes, NPC skills, colony building, siege events, rescue missions, cave exploration events, dialogue topics learned, photo clues, evidence board, secret doors, achievements, tutorial and onboarding, mod hooks for new world packs.
+81-100. PARTLY DONE: animation polish (gun, melee, kick, death variants, hit-stop, talk/listen gestures, fidgets, held torch and weapons, car passengers, clothing and creature variety, rim light, footprints) is in engine/charfx.js + charprops.js; still TODO (see JengoWork board): better models, interiors, more music and ambience, stealth takedowns, creature variants (children, alphas), item durability, talisman crafting recipes, NPC skills, colony building, siege events, rescue missions, cave exploration events, dialogue topics learned, photo clues, evidence board, secret doors, achievements, tutorial and onboarding, mod hooks for new world packs.
 
 ## Added after playtest feedback
 - DONE Residents are veterans: they do NOT shoot at creatures (bullets do nothing; guns are for people), keep quiet watch from windows, are hard to lure with mimicked voices, give rules and facts, and treat newcomers as ignorant (GM prompt + offline facts)

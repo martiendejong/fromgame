@@ -21,11 +21,11 @@ export function rim(mat) {
   mat.onBeforeCompile = function (sh) {
     THREE.Material.prototype.onBeforeCompile.call(this, sh);   // the global fog / wet patch (shaderfx.js)
     sh.uniforms.uRim = RIM.u; sh.uniforms.uRimCol = RIM.col;
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uRim; uniform vec3 uRimCol;\nvoid main() {').replace('#include <opaque_fragment>', 'outgoingLight += uRimCol * ( pow( 1.0 - saturate( dot( normalize( normal ), normalize( vViewPosition ) ) ), 2.2 ) * uRim );\n#include <opaque_fragment>');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uRim; uniform vec3 uRimCol;\nvoid main() {').replace('#include <opaque_fragment>', 'outgoingLight += uRimCol * ( pow( 1.0 - saturate( dot( normalize( normal ), normalize( vViewPosition ) ) ), 3.0 ) * uRim * ( 1.0 - smoothstep( 0.08, 0.55, dot( outgoingLight, vec3( 0.3, 0.55, 0.15 ) ) ) ) );\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => 'charrim1'; return mat;
 }
-export function rimUpdate() { const sy = FX.sunDir.value.y, night = 1 - clamp((sy + 0.08) / 0.3, 0, 1); Z.night = night; RIM.u.value = 0.18 + 0.75 * night; RIM.col.value.setRGB(0.42 - 0.1 * (1 - night), 0.55, 0.8 - 0.25 * (1 - night)); }
+export function rimUpdate() { const sy = FX.sunDir.value.y, night = 1 - clamp((sy + 0.08) / 0.3, 0, 1); Z.night = night; RIM.u.value = 0.08 + 0.5 * night; RIM.col.value.setRGB(0.42 - 0.1 * (1 - night), 0.55, 0.8 - 0.25 * (1 - night)); }
 
 // ---------------------------------------------------------------- rotating bones about character axes (after the mixer ran)
 // pitch(+) bends forward (torso/head nod down); arms and legs swing FORWARD with a negative angle. roll(+) leans to the character's right. yawB(+) turns left.
@@ -83,6 +83,8 @@ export function post(p, dt, t, sp, near) {
   const bank = clamp(-p._yr * 0.035 * clamp(sp / 3, 0, 1.4), -0.12, 0.12); p._bank = damp(p._bank || 0, bank, 5, dt);
   if (p._lean > 0.004) { pitch(B.spine_01, p._lean * 0.4); pitch(B.spine_02, p._lean * 0.35); pitch(B.neck_01, -p._lean * 0.35); }
   if (Math.abs(p._bank) > 0.004) { roll(B.spine_01, p._bank * 0.6); roll(B.spine_03, p._bank * 0.4); roll(B.Head, -p._bank * 0.7); }
+  // creature: hunched, head cocked (variant sets the amounts); kept at any distance so the silhouette stays readable
+  if (p.creature && st !== 'die') { const h = p._hunch ?? 1; pitch(B.spine_01, 0.1 * h); pitch(B.spine_03, 0.2 * h); pitch(B.neck_01, 0.12 * h); roll(B.Head, Math.sin(t * 1.7) * 0.18 + (p._jerk || 0) * 0.3); }
   if (!near) return;
   // weight shift + fidgets while standing still
   if (idle && !(p._lay && p._lay.hold.env > 0.3)) {
@@ -111,8 +113,6 @@ export function post(p, dt, t, sp, near) {
   const sw = now - (p._swing || -9); if (sw >= 0 && sw < 0.35) { const k = Math.sin(Math.PI * sw / 0.35); yawB(B.spine_02, 0.28 * k * (p._atkN % 2 ? 1 : -1)); pitch(B.spine_03, 0.08 * k); }
   // gun recoil: the whole upper body kicks back
   if (p._recoil > 0.01) { p._recoil = damp(p._recoil, 0, 9, dt); pitch(B.spine_03, -0.09 * p._recoil); pitch(B.Head, 0.05 * p._recoil); pitch(B.upperarm_r, 0.12 * p._recoil); }
-  // creature: hunched, head cocked (variant sets the amounts)
-  if (p.creature && st !== 'die') { const h = p._hunch ?? 1; pitch(B.spine_01, 0.1 * h); pitch(B.spine_03, 0.2 * h); pitch(B.neck_01, 0.12 * h); roll(B.Head, Math.sin(t * 1.7) * 0.18 + (p._jerk || 0) * 0.3); }
   return glance;
 }
 
@@ -213,14 +213,14 @@ const D = { list: [], i: 0, scene: null, geo: null, tex: null };
 function decalInit(scene) {
   D.scene = scene; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff';
   x.beginPath(); x.ellipse(32, 38, 17, 30, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(32, 96, 13, 22, 0, 0, 7); x.fill();   // ball + heel
-  D.tex = new THREE.CanvasTexture(c); D.geo = new THREE.PlaneGeometry(0.11, 0.26).rotateX(-Math.PI / 2);
+  D.tex = new THREE.CanvasTexture(c); D.geo = new THREE.PlaneGeometry(0.13, 0.3).rotateX(-Math.PI / 2);
   for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(D.geo, new THREE.MeshBasicMaterial({ map: D.tex, color: 0x120d08, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true })); m.visible = false; m.renderOrder = 2; m.userData.t0 = -99; scene.add(m); D.list.push(m); }
 }
 export function footsteps(p, sp, now) {
   if (!(FX.wet.value > 0.3) || sp < 0.8) { p._fl = null; return; } const par = p.group.parent; if (!par) return; if (!D.scene) { let r = par; while (r.parent) r = r.parent; decalInit(r); }
   p.group.getWorldPosition(_v2); const gy = _v2.y, fl = p._fl || (p._fl = [false, false]);
   [['foot_l', 1], ['foot_r', -1]].forEach(([n, side], k) => { p.bones[n].getWorldPosition(_v); const h = _v.y - gy, down = h < 0.1; if (down && !fl[k]) {
-    const m = D.list[D.i = (D.i + 1) % D.list.length], yaw = p._vyaw ?? p.group.rotation.y; m.position.set(_v.x - Math.sin(yaw) * 0.07, _v.y - 0.075, _v.z - Math.cos(yaw) * 0.07); m.rotation.y = yaw + (side > 0 ? 0.08 : -0.08); m.scale.setScalar(p.height < 1.4 ? 0.75 : 1); m.userData.t0 = now; m.visible = true; m.material.opacity = 0.5; }
+    const m = D.list[D.i = (D.i + 1) % D.list.length], yaw = p._vyaw ?? p.group.rotation.y; m.position.set(_v.x - Math.sin(yaw) * 0.07, _v.y - 0.075, _v.z - Math.cos(yaw) * 0.07); m.rotation.y = yaw + (side > 0 ? 0.08 : -0.08); m.scale.setScalar(p.height < 1.4 ? 0.75 : 1); m.userData.t0 = now; m.visible = true; m.material.opacity = 0.6; }
     fl[k] = down; });
 }
 export function decalsUpdate(now) { for (const m of D.list) { if (!m.visible) continue; const a = (now - m.userData.t0) / 35; if (a >= 1) { m.visible = false; continue; } m.material.opacity = 0.5 * (1 - a) * clamp(FX.wet.value * 2 + 0.3, 0, 1); } }

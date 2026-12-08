@@ -41,11 +41,14 @@ const ACT = {
   smoke: { state: 'fold', cig: true, burst: 'Consume', every: [5, 9] },
 };
 const SIT_Y = -0.05;   // body offset for the seated pose on the chair (calibrated against the Sitting_Idle_Loop clip)
-const ACT_CLIP = { chop: 'TreeChopping_Loop' };
-function pickActivity(p, n, game) {
+const OUTDOOR = new Set(['lean', 'chop', 'smoke']);
+export function pickActivity(p, n, game) {
   const role = ((n.cast && n.cast.role) || '').toLowerCase(), skill = n.cast && n.cast.skill, hr = game.clock.min / 60, hh = Math.floor(hr), rr = rnd(hashStr(String(n.id) + ':' + hh)), x = rr();
   const pl = game.world.placeAt(n.x, n.z), night = game.isNight(), meal = (hr >= 7 && hr < 8.5) || (hr >= 12 && hr < 13.5) || (hr >= 17.5 && hr < 19);
-  if (pl) { const id = pl.id || (pl.def && pl.def.id) || pl.key; return id === 'diner' && meal ? 'eatstand' : (id === 'diner' && x < 0.4 ? 'eatstand' : null); }
+  if (pl) {   // indoors: seats at the free spots of the building; the diner serves lunch
+    const id = pl.id || (pl.def && pl.def.id) || pl.key; if (id === 'diner') return meal || x < 0.4 ? 'eatstand' : null;
+    return night ? (x < 0.35 ? 'read' : x < 0.7 ? 'sit' : null) : (x < 0.25 ? 'sit' : x < 0.42 ? 'read' : meal && x < 0.6 ? 'eat' : null);
+  }
   if (night) return null;
   if (meal && x < 0.5) return 'eat';
   const chopper = skill === 'repair' || skill === 'mechanic' || /wood|worker|handy|logger|builder|labou?r/.test(role), guard = skill === 'guard' || /sheriff|deputy/.test(role);
@@ -76,7 +79,7 @@ export function npcTick(p, n, game, sp) {
   const P = game.player, d2 = (P.x - n.x) ** 2 + (P.z - n.z) ** 2, talking = game.talking === n;
   if (p._seat) return true;
   if (A) {
-    const seated = A.def.state === 'sit', bad = sp > 0.15 || (n.wp && n.wp.length) || n.hostile || n.afraid || d2 > 75 * 75 || (n.job && Math.hypot(n.job.x - n.x, n.job.z - n.z) < 3.4 && !game.isNight()) || (talking && !seated) || (A.kind !== 'eatstand' && game.world.placeAt(n.x, n.z)) || (game.isNight() && A.kind !== 'eatstand');
+    const seated = A.def.state === 'sit', bad = sp > 0.15 || (n.wp && n.wp.length) || n.hostile || n.afraid || d2 > 75 * 75 || (n.job && Math.hypot(n.job.x - n.x, n.job.z - n.z) < 3.4 && !game.isNight()) || (talking && !seated) || (OUTDOOR.has(A.kind) && game.world.placeAt(n.x, n.z)) || (!game.world.placeAt(n.x, n.z) && game.isNight());
     if (bad || !n.alive || p.state === 'die' || p.state === 'hit') { endActivity(p, now); return false; }
     const st = talking && seated ? 'sittalk' : A.def.state; if (p.state !== st) p.setState(st);
     if (A.def.burst && now > A.nextB && !talking) { A.nextB = now + A.def.every[0] + Math.random() * (A.def.every[1] - A.def.every[0]); p.fire(A.def.burst, { speed: 1, fade: 0.25 }); if (A.ember) A.emberUntil = now + 1.3; }
@@ -190,13 +193,13 @@ export function seatNpc(vehicle, who, seatIndex = 0) {
   m.add(p.group); pos.set(s[0], s[1] - 0.46, s[2]); p.group.quaternion.identity(); p.group.visible = true; p.inner.rotation.y = Math.PI; p._vyaw = 0;
   // the game keeps writing group.position.set / rotation.y every frame (placeNpc): ignore those while seated
   pos.set = function () { return this; }; pos.copy = function () { return this; }; Object.defineProperty(rot, 'y', { get() { return this._y; }, set() { }, configurable: true }); Object.defineProperty(p.group, 'visible', { get() { return true; }, set() { }, configurable: true });
-  p.setState(seatIndex === 0 ? 'drive' : 'seat'); p.lookAt(null); p.carrying = false; return true;
+  Z.P.seated.add(p); p.setState(seatIndex === 0 ? 'drive' : 'seat'); p.lookAt(null); p.carrying = false; return true;
 }
 export function unseatNpc(who) {
   const p = personOf(who); if (!p || !p._seat) return null; const S = p._seat, m = S.veh, pos = p.group.position, rot = p.group.rotation;
   m.updateWorldMatrix(true, false); const side = S.index % 2 === 0 ? -1.7 : 1.7, out = new THREE.Vector3(side, 0, 0.0 + (S.index > 1 ? 0.9 : -0.1)).applyMatrix4(m.matrixWorld);
   delete pos.set; delete pos.copy; delete rot.y; delete p.group.visible; p.group.visible = S.vis; m.remove(p.group); (S.scene || m.parent || Z.P.scene) && (S.scene || m.parent).add(p.group);
-  p.group.position.copy(out); const q = m.getWorldQuaternion(new THREE.Quaternion()); p.group.quaternion.copy(q); p._seat = null; p._off = { x: 0, y: 0, z: 0 }; p.setState('idle'); p._vyaw = null;
+  p.group.position.copy(out); const q = m.getWorldQuaternion(new THREE.Quaternion()); p.group.quaternion.copy(q); Z.P.seated.delete(p); p._seat = null; p._off = { x: 0, y: 0, z: 0 }; p.setState('idle'); p._vyaw = null;
   const U = m.userData; U._seated = Math.max(0, (U._seated || 1) - 1); const sp = U._seatProps && U._seatProps[S.index]; if (sp) { m.remove(sp); U._seatProps[S.index] = null; } if (U._seated === 0) fillWindows(m);
   return { x: out.x, y: out.y, z: out.z, yaw: p.group.rotation.y };
 }
