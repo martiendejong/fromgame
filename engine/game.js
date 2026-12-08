@@ -356,7 +356,7 @@ export class Game {
     const L = OFFLINE_TEXT[this.lang] || OFFLINE_TEXT.en; n.hp -= dmg; n.anger = (n.anger || 0) + (how === 'fist' ? 1 : 2); this.audio.thump(0.5, 100); const dx = n.x - this.player.x, dz = n.z - this.player.z, d = Math.hypot(dx, dz) || 1; n.x += dx / d * (how === 'car' ? 1.6 : 0.5); n.z += dz / d * (how === 'car' ? 1.6 : 0.5);
     n.trust = (n.trust || 0) - 2; this.flags.violence = true; this.favor += 0.25; if (how === 'gun') this.flags.gunViolence = true; this.dir.note('combat', `player hit ${n.id} with ${how} (hp ${Math.round(n.hp)})`); this.tension = Math.min(1, this.tension + 0.08);
     if (n.hp <= 0) { this.killNpc(n, true); return; }
-    if (n.h.people && n.h.state !== 'die') n.h.setState('hit');
+    if (n.h.people && n.h.state !== 'die') { n.h.setState('hit'); n.h.impact(dx, dz, how); }
     this.npcSpeak(n, n.anger >= 2 ? L.hit2 : L.hit1); this.turnHostile(n);
     for (const o of this.npcs) if (o !== n && o.alive && !o.hostile && Math.hypot(o.x - n.x, o.z - n.z) < 60) { this.turnHostile(o, true); if (o.say <= 0) this.npcSpeak(o, o.cast.armed ? L.witness : (o.cast.timid ? L.scared : L.stop)); }
     this.dirAsk('violence');
@@ -373,6 +373,7 @@ export class Game {
   peopleAnim(n, sp) {
     const h = n.h; if (!h.people || !n.alive) return; const P = this.player, st = h.state;
     if (st === 'hit' || st === 'die') return;
+    if (h.tick && h.tick(n, this, sp)) return;   // characters polish: idle activities (sit, lean, chop, smoke ...), seated passengers
     const JOBS = { fix: 'hammer', build: 'hammer', wood: 'hammer', farm: 'plant', fish: 'lean', cook: 'pour', tend: 'kneel', engine: 'kneel' };
     let want = 'idle'; const j = n.job;
     if (this.talking === n) want = 'talk';
@@ -380,6 +381,7 @@ export class Game {
     if (st !== want) h.setState(want);
     const d = Math.hypot(P.x - n.x, P.z - n.z); h.lookAt(want !== 'idle' && want !== 'talk' || d > 7 || this.inCar ? null : P);
     h.carrying = !!n.carrying;
+    if (h.tickEnd) h.tickEnd(n, this);   // characters polish: glances, listening, held items
   }
   killNpc(n, byPlayer) {
     this.flags.death_recent = true; n.diedAt = this.clock.abs; n.alive = false; if (n.h.people) n.h.setState('die'); else { n.h.group.rotation.x = -1.5; n.h.group.position.y += 0.15; } this.tension = 1; this.dir.note('death', n.id + (byPlayer ? ' (killed by the player)' : '')); this.say('narrator', byPlayer ? `${n.name} is dead. You did that.` : `${n.name} is dead.`);
@@ -897,7 +899,7 @@ export class Game {
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
     let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; if (k.KeyC) sp = 2.0; if (W.heightAt(p.x, p.z) < -0.6) sp *= 0.55; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } if (W.heightAt(r[0], r[1]) < -2.4) { r[0] = p.x; r[1] = p.z; if (!(this.waterMsg > 0)) { this.waterMsg = 8; this.say('narrator', 'The water is too deep and far too cold.'); } } p.x = r[0]; p.z = r[1]; }
     p.speed = sp; this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0 && sp > 5) { this.stepT = 0.6; this.makeNoise(p.x, p.z, 16); } if (this.keys.KeyC) sp = Math.min(sp, 2.2); p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.weapon && this.weapon !== 'fists') { p.h.parts.armR.rotation.x = -1.45 + (this.recoil > 0 ? this.recoil * 1.2 : 0); if (this.recoil > 0) this.recoil -= dt; } else if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; }
-    if (this.kickT > 0) { this.kickT -= dt; p.h.parts.legR.rotation.x = -Math.sin((1 - this.kickT / 0.35) * Math.PI) * 1.5; } this.verticalStep(dt); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
+    if (this.kickT > 0) { this.kickT -= dt; p.h.parts.legR.rotation.x = -Math.sin((1 - this.kickT / 0.35) * Math.PI) * 1.5; } if (p.h.syncPlayer) p.h.syncPlayer(this); this.verticalStep(dt); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
     if (this.prayAt > 0 || k.KeyR) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } else if (this.carried) this.carried.hp = Math.min(100, this.carried.hp + 5 * dt); this.prayAt = Math.max(0, this.prayAt - dt); }
   }
   loopCheck() {

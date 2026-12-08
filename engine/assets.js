@@ -20,7 +20,7 @@ const bbox = o => new THREE.Box3().setFromObject(o);
 export function car(name, length = 4.5) {
   const g = store[name]; if (!g) return null; const inner = g.scene.clone(true), box = bbox(inner), size = box.getSize(new THREE.Vector3()), k = length / Math.max(size.x, size.z), pivot = new THREE.Group();
   inner.scale.setScalar(k); inner.updateMatrixWorld(true); const b2 = bbox(inner), c = b2.getCenter(new THREE.Vector3()); inner.position.set(-c.x, -b2.min.y, -c.z); inner.rotation.y = Math.PI + (size.x > size.z ? Math.PI / 2 : 0);   // long axis along z
-  pivot.add(inner); const wheels = []; inner.traverse(o => { if (/wheel/i.test(o.name)) wheels.push(o); }); pivot.userData.wheels = wheels; pivot.userData.lampMat = new THREE.MeshBasicMaterial({ color: 0x777755 }); pivot.userData.glb = true; inner.userData.frontFlip = true; return pivot;
+  pivot.add(inner); const wheels = []; inner.traverse(o => { if (/wheel/i.test(o.name)) wheels.push(o); }); pivot.userData.wheels = wheels; pivot.userData.lampMat = new THREE.MeshBasicMaterial({ color: 0x777755 }); pivot.userData.glb = true; pivot.userData.model = name; inner.userData.frontFlip = true; return pivot;
 }
 // ---- characters: animated (idle, walk, sprint, die, ...) ----
 export function character(i, height = 1.8) {
