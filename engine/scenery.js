@@ -8,7 +8,10 @@ import { rng, hash2, lerp, smoothstep } from './util.js';
 
 const DOC = typeof document !== 'undefined';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const WIND = { t: { value: 0 }, P: { value: 5760 } };   // P: the loop period (m): wind phases repeat every P so the loop seam is invisible
+export const WIND = { t: { value: 0 }, P: { value: 5760 },   // P: the loop period (m): wind phases repeat every P so the loop seam is invisible
+  g: { value: new THREE.Vector4(0.94, 0.34, 0.5, 0) },         // wind: x,z direction, y.. strength 0..1 (z), gusts travel along +x with a z-periodic wobble
+  cl: { value: new THREE.Vector4(0.0, 5.0, 1.8, 0) },          // cloud shadows: x strength, y,z drift speed (m/s)
+  pud: { value: 0 }, haze: { value: 0 } };                      // standing puddles (0..1, rises in rain, dries slowly) and road haze (0..1)
 
 // ---------------------------------------------------------------- canvas textures
 const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -159,36 +162,67 @@ function logGeo(seed) { const r = rng(seed), g = new GB(), c = C(0.08, 0.3, 0.42
 function stumpGeo(seed) { const g = new GB(), c = C(0.08, 0.3, 0.42), pts = [[0, 0, 0, 0.6], [0, 0.18, 0, 0.45], [0, 0.55, 0, 0.4], [0, 0.82, 0, 0.36]]; g.tube(pts, 9, c, 3, 1.1, true); for (let i = 0; i < 4; i++) { const a = i * 1.57 + seed; g.tube([[Math.cos(a) * 0.3, 0.2, Math.sin(a) * 0.3, 0.09], [Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62, 0.05], [Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95, 0.015]], 4, c, 1, 1, false); } return g.geo(); }
 
 // ---------------------------------------------------------------- materials
-function windify(mat, amp, flutter = 1) {   // sway: bends with height², phase from the instance position; chains the global fx hook first
+function windify(mat, amp, flutter = 1, lin = 0) {   // sway: bends with height² (trees) or height (low plants, lin), phase from the instance position; gusts travel across the land (shared WIND.g); chains the global fx hook first
   mat.onBeforeCompile = function (sh) {
     const prev = THREE.Material.prototype.onBeforeCompile; if (prev) prev.call(this, sh);
-    sh.uniforms.uWindT = WIND.t; sh.uniforms.uWindP = WIND.P;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uWindP;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uWindT = WIND.t; sh.uniforms.uWindP = WIND.P; sh.uniforms.uWindG = WIND.g;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uWindP; uniform vec4 uWindG;').replace('#include <begin_vertex>', `#include <begin_vertex>
  #ifdef USE_INSTANCING
   float wph = instanceMatrix[3].x * 0.11 + mod( instanceMatrix[3].z, uWindP ) * 0.13;
+  vec2 wq = vec2( instanceMatrix[3].x, mod( instanceMatrix[3].z, uWindP ) );
  #else
-  float wph = 0.0;
+  float wph = 0.0; vec2 wq = vec2( 0.0 );
  #endif
- { float wy = max( transformed.y, 0.0 ); float wa = wy * wy * ${(0.0011 * amp).toFixed(5)};
-   transformed.x += sin( uWindT * 1.15 + wph ) * wa + sin( uWindT * 3.1 + wph * 1.7 + transformed.y * 0.9 + transformed.x * 2.0 ) * wa * ${(0.22 * flutter).toFixed(3)};
-   transformed.z += cos( uWindT * 0.95 + wph * 1.3 ) * wa * 0.75 + cos( uWindT * 2.6 + wph + transformed.x * 2.3 ) * wa * ${(0.16 * flutter).toFixed(3)}; }`);
+ { float gp = wq.x * 0.018 + sin( wq.y * 6.2831853 * 8.0 / uWindP ) * 2.4 - uWindT * 1.35;
+   float gust = ( 0.5 + 0.5 * sin( gp ) ) * ( 0.55 + 0.45 * sin( wq.x * 0.006 - uWindT * 0.31 + sin( wq.y * 6.2831853 * 5.0 / uWindP ) * 1.6 ) );
+   float wy = max( transformed.y, 0.0 ); float wa = ${lin ? `wy * ${lin.toFixed(4)}` : `wy * wy * ${(0.0011 * amp).toFixed(5)}`}; float gm = 1.0 + uWindG.z * 1.7 * gust; wa *= gm;
+   transformed.x += sin( uWindT * 1.15 + wph ) * wa + sin( uWindT * 3.1 + wph * 1.7 + transformed.y * 0.9 + transformed.x * 2.0 ) * wa * ${(0.22 * flutter).toFixed(3)} + wa * gust * uWindG.z * 0.9 * uWindG.x;
+   transformed.z += cos( uWindT * 0.95 + wph * 1.3 ) * wa * 0.75 + cos( uWindT * 2.6 + wph + transformed.x * 2.3 ) * wa * ${(0.16 * flutter).toFixed(3)} + wa * gust * uWindG.z * 0.9 * uWindG.y; }`);
   };
-  mat.needsUpdate = true; return mat;
+  mat.customProgramCacheKey = () => `wind${amp}_${flutter}_${lin}`; mat.needsUpdate = true; return mat;
+}
+// sky effects on ground materials (patched into the fragment shader after the global fx hook): shadows of drifting clouds, standing puddles that mirror the sky after rain,
+// a pale sheen far down the road (haze) and a second, finer normal-map scale on the terrain. All driven by shared WIND uniforms; periodic in z so the loop seam stays exact.
+export function skyfx(mat, { cloud = true, puddle = false, haze = false, detail = false } = {}) {
+  const CLOUD = `#include <color_fragment>
+ if ( uCl.x > 0.005 ) { vec2 cq = vec2( vWWP.x - uCl.y * uWindT, vWWP.z - uCl.z * uWindT ); float cm = skN( cq / 144.0, 40.0 ) * 0.62 + skN( cq / 72.0, 80.0 ) * 0.38; diffuseColor.rgb *= 1.0 - uCl.x * smoothstep( 0.5, 0.72, cm ); }`;
+  const DETAIL = `
+ #if defined( USE_NORMALMAP_TANGENTSPACE ) && defined( USE_NORMALMAP )
+ { vec3 d2 = texture2D( normalMap, vNormalMapUv * 3.2 + 0.31 ).xyz * 2.0 - 1.0; normal = normalize( normal + tbn * vec3( d2.xy, 0.0 ) * 0.42 ); }
+ #endif`;
+  const PUDDLE = `
+ if ( uPud > 0.02 ) { vec3 pUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float pF = smoothstep( 0.8, 0.96, dot( normal, pUp ) );
+   float pn = skN( vWWP.xz / 7.0, 823.0 ) * 0.6 + skN( vWWP.xz / 1.9, 3032.0 ) * 0.4; float pm = smoothstep( 0.8 - uPud * 0.33, 0.88 - uPud * 0.33, pn ) * pF;
+   roughnessFactor = mix( roughnessFactor, 0.035, pm ); diffuseColor.rgb *= mix( 1.0, 0.5, pm ); normal = normalize( mix( normal, pUp, pm * 0.95 ) ); }`;
+  const HAZE = `
+ if ( uHaze > 0.01 ) { float hz = smoothstep( 70.0, 340.0, length( vWWP - cameraPosition ) ) * uHaze; roughnessFactor = mix( roughnessFactor, 0.2, hz * 0.8 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.03, hz * 0.45 ); }`;
+  mat.onBeforeCompile = function (sh) {
+    const prev = THREE.Material.prototype.onBeforeCompile; if (prev) prev.call(this, sh);
+    sh.uniforms.uWindT = WIND.t; sh.uniforms.uCl = WIND.cl; sh.uniforms.uPud = WIND.pud; sh.uniforms.uHaze = WIND.haze;
+    let f = sh.fragmentShader.replace('void main() {', `uniform float uWindT; uniform vec4 uCl; uniform float uPud; uniform float uHaze;
+float skH( vec2 i, float per ) { i.y = mod( i.y, per ); return fract( sin( dot( i, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float skN( vec2 p, float per ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( skH( i, per ), skH( i + vec2( 1, 0 ), per ), f.x ), mix( skH( i + vec2( 0, 1 ), per ), skH( i + vec2( 1, 1 ), per ), f.x ), f.y ); }
+void main() {`);
+    if (cloud) f = f.replace('#include <color_fragment>', CLOUD);
+    f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (detail ? DETAIL : '') + (puddle ? PUDDLE : '') + (haze ? HAZE : ''));
+    sh.fragmentShader = f;
+  };
+  mat.customProgramCacheKey = () => `skyfx${+cloud}${+puddle}${+haze}${+detail}`; mat.needsUpdate = true; return mat;
 }
 const MAT = {};
 export function mats() {
   if (MAT.ready) return MAT; MAT.ready = true;
-  const leafMap = (t, amp, fl, side = THREE.DoubleSide) => windify(new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.42, side }), amp, fl);
+  const leafMap = (t, amp, fl, side = THREE.DoubleSide, lin = 0) => windify(new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.42, side }), amp, fl, lin);
   MAT.needle = DOC ? leafMap(needleTex(3), 1, 0.5) : null; MAT.leaf = DOC ? leafMap(leafTex(5), 1, 1.4) : null; MAT.leaf2 = DOC ? leafMap(leafTex(9, 0.12), 1, 1.4) : null; MAT.tuft = DOC ? leafMap(tuftTex(7), 0.8, 0.5) : null;
-  MAT.fern = DOC ? leafMap(fernTex(4), 0.6, 1.2) : null; MAT.grass = DOC ? leafMap(grassTex(6), 3.2, 1, THREE.FrontSide) : null; MAT.bush = DOC ? leafMap(leafTex(11), 1.4, 1.2) : null;
+  MAT.fern = DOC ? leafMap(fernTex(4), 0.6, 1.2, THREE.DoubleSide, 0.05) : null; MAT.grass = DOC ? leafMap(grassTex(6), 3.2, 1, THREE.FrontSide, 0.085) : null; MAT.bush = DOC ? leafMap(leafTex(11), 1.4, 1.2, THREE.DoubleSide, 0.03) : null;
   MAT.bark = pbrMaterial('bark', { uv: true, vertexColors: true, normalScale: 1.1 });
   MAT.barkW = windify(pbrMaterial('bark', { uv: true, vertexColors: true, normalScale: 1.1 }), 1, 0);   // trunks sway with their crowns
   MAT.barkDead = windify(pbrMaterial('bark', { uv: true, vertexColors: true, normalScale: 1.3 }), 1, 0);
   MAT.barkWorld = pbrMaterial('bark', { vertexColors: true, metres: 1.28, normalScale: 1.1 }); MAT.barkWorld.color.setScalar(2.6);
-  MAT.terrain = pbrMaterial('ground_d', { vertexColors: true, metres: 4.5, normalScale: 1.25 });
-  MAT.asphalt = pbrMaterial('asphalt', { vertexColors: true, metres: 3.2, normalScale: 0.9, side: THREE.DoubleSide }); MAT.asphalt.polygonOffset = true; MAT.asphalt.polygonOffsetFactor = -2; MAT.asphalt.polygonOffsetUnits = -2;
-  MAT.track = pbrMaterial('mud_d', { vertexColors: true, metres: 2.4, normalScale: 1.1, side: THREE.DoubleSide }); MAT.track.polygonOffset = true; MAT.track.polygonOffsetFactor = -2; MAT.track.polygonOffsetUnits = -2;
-  MAT.shoulder = pbrMaterial('ground_d', { vertexColors: true, metres: 2.56, normalScale: 1.2, side: THREE.DoubleSide }); MAT.shoulder.polygonOffset = true; MAT.shoulder.polygonOffsetFactor = -1; MAT.shoulder.polygonOffsetUnits = -1;
+  MAT.terrain = skyfx(pbrMaterial('ground_d', { vertexColors: true, metres: 4.5, normalScale: 1.25 }), { puddle: true, detail: true });
+  MAT.asphalt = skyfx(pbrMaterial('asphalt', { vertexColors: true, metres: 3.2, normalScale: 0.9, side: THREE.DoubleSide }), { puddle: true, haze: true }); MAT.asphalt.polygonOffset = true; MAT.asphalt.polygonOffsetFactor = -2; MAT.asphalt.polygonOffsetUnits = -2;
+  MAT.track = skyfx(pbrMaterial('mud_d', { vertexColors: true, metres: 2.4, normalScale: 1.1, side: THREE.DoubleSide }), { puddle: true }); MAT.track.polygonOffset = true; MAT.track.polygonOffsetFactor = -2; MAT.track.polygonOffsetUnits = -2;
+  MAT.shoulder = skyfx(pbrMaterial('ground_d', { vertexColors: true, metres: 2.56, normalScale: 1.2, side: THREE.DoubleSide }), { puddle: true }); MAT.shoulder.polygonOffset = true; MAT.shoulder.polygonOffsetFactor = -1; MAT.shoulder.polygonOffsetUnits = -1;
   MAT.rock = pbrMaterial('rock_d', { vertexColors: true, metres: 1.8, normalScale: 1.3 }); MAT.stone = pbrMaterial('stone', { vertexColors: true, metres: 2.25 }); MAT.cave = pbrMaterial('cave', { vertexColors: true, metres: 3.2, normalScale: 1.4, roughness: 0.55 });
   MAT.siding = pbrMaterial('siding_d', { vertexColors: true, metres: 2.56, normalScale: 0.9 }); MAT.shingle = pbrMaterial('shingle', { vertexColors: true, metres: 2.25 }); MAT.brick = pbrMaterial('brick', { vertexColors: true, metres: 1.6 });
   MAT.slate = pbrMaterial('slate', { vertexColors: true, metres: 2.0 }); MAT.metal = pbrMaterial('iron', { vertexColors: true, metres: 2.0 }); MAT.wood = pbrMaterial('wood', { vertexColors: true, metres: 2.4 });

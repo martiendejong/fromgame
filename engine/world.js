@@ -80,38 +80,47 @@ export function createWorld(pack) {
   };
   // ---------- terrain: streamed in 128 m chunks around the player, never ends ----------
   const TC = 128, TS = 4, TN = TC / TS, tmat = S.mats().terrain, tchunks = new Map();
-  const cGrass = new THREE.Color(0x2f4a28).toArray(), cDark = new THREE.Color(0x1f3320).toArray(), cDirt = new THREE.Color(0x4e4132).toArray(), cMoss = new THREE.Color(0x3f5230).toArray(), cRock = new THREE.Color(0x66655e).toArray(), cMud = new THREE.Color(0x3a3126).toArray(), cMeadow = new THREE.Color(0x4a6a32).toArray();
+  const cGrass = new THREE.Color(0x2f4a28).toArray(), cDark = new THREE.Color(0x1f3320).toArray(), cDirt = new THREE.Color(0x4e4132).toArray(), cMoss = new THREE.Color(0x3f5230).toArray(), cRock = new THREE.Color(0x66655e).toArray(), cMud = new THREE.Color(0x3a3126).toArray(), cMeadow = new THREE.Color(0x4a6a32).toArray(), cDry = new THREE.Color(0x5e5d33).toArray(), cSoil = new THREE.Color(0x5a4a36).toArray(), cBank = new THREE.Color(0x6e644c).toArray();
+  // job queue (#73): terrain and forest chunks are built by generators that yield when the per-frame budget (W.buildMs) is spent, so streaming never causes a hitch
+  const jobs = [], pend = new Set(); let DL = Infinity; const over = () => performance.now() > DL; W.buildMs = 4;
+  const schedule = list => { for (let i = jobs.length - 1; i >= 0; i--) if (!jobs[i].started) { pend.delete(jobs[i].key); jobs.splice(i, 1); }   // queued but not started: re-prioritised from the player's current position
+    list.sort((a, b) => a[0] - b[0]); for (const [, kind, cx, cz] of list) { const key = kind + cx + ':' + cz; if (!pend.has(key)) { pend.add(key); jobs.push({ key, started: false, gen: kind === 't' ? buildTerrain(cx, cz) : buildChunk(cx, cz) }); } } };
+  const pump = ms => { DL = ms === Infinity ? Infinity : performance.now() + ms; while (jobs.length) { const j = jobs[0]; j.started = true; if (j.gen.next().done) { pend.delete(j.key); jobs.shift(); } if (over()) break; } DL = Infinity; };
+  W.pending = () => jobs.length;
   function colorAt(x, z, h, gx, gz) {
       const n = fbm(x / 30, z / 30, 21), n2 = fbm(x / 9, z / 9, 5, 2), forest = smoothstep(0.38, 0.62, fbm(x / 240, z / 240, 77)), meadow = smoothstep(0.6, 0.7, fbm(x / 260, z / 260, 41)), t = n * 0.6 + n2 * 0.4, slope = Math.hypot(gx, gz);
       let base = forest > 0.5 ? cDark : cMoss; const f = smoothstep(0.35, 0.65, t); let r = lerp(cGrass[0], base[0], f), g = lerp(cGrass[1], base[1], f), b = lerp(cGrass[2], base[2], f);
       r = lerp(r, cMeadow[0], meadow * 0.7); g = lerp(g, cMeadow[1], meadow * 0.7); b = lerp(b, cMeadow[2], meadow * 0.7);
       const rock = Math.max(smoothstep(0.55, 0.95, slope), smoothstep(9, 16, h)); r = lerp(r, cRock[0], rock); g = lerp(g, cRock[1], rock); b = lerp(b, cRock[2], rock);
       const mud = 1 - smoothstep(-1.4, -0.2, h); r = lerp(r, cMud[0], mud); g = lerp(g, cMud[1], mud); b = lerp(b, cMud[2], mud);
+      // W8: dry straw patches, bare soil on middle slopes, a pale silty bank and a dark wet edge along the waterline (all pure functions of x,z so the loop copy matches)
+      { const dry = smoothstep(0.64, 0.8, fbm(x / 330 + 9, z / 330 - 4, 63)) * (1 - meadow) * (1 - rock), soil = smoothstep(0.17, 0.4, slope) * (1 - rock) * (0.55 + 0.45 * n2), bank = smoothstep(-0.5, -0.1, h) * (1 - smoothstep(0.1, 0.75, h));
+        r = lerp(r, cDry[0], dry * 0.5); g = lerp(g, cDry[1], dry * 0.5); b = lerp(b, cDry[2], dry * 0.5); r = lerp(r, cSoil[0], soil * 0.78); g = lerp(g, cSoil[1], soil * 0.78); b = lerp(b, cSoil[2], soil * 0.78);
+        r = lerp(r, cBank[0], bank * 0.5 * (0.6 + n2 * 0.6)); g = lerp(g, cBank[1], bank * 0.5 * (0.6 + n2 * 0.6)); b = lerp(b, cBank[2], bank * 0.5 * (0.6 + n2 * 0.6));
+        const wet = 1 - smoothstep(-0.3, 0.6, h), wk = 1 - wet * 0.46; r *= wk; g *= wk * 1.02; b *= wk; }
       const dd = Math.hypot(x, (z - 30) * 0.8), town = 1 - smoothstep(130, 280, dd); r = r * (1 - town * 0.5) + cDirt[0] * town * 0.5 * (0.6 + t * 0.6); g = g * (1 - town * 0.5) + cDirt[1] * town * 0.5 * (0.6 + t * 0.6); b = b * (1 - town * 0.5) + cDirt[2] * town * 0.5 * (0.6 + t * 0.6);
       { const dr = W.dread ? W.dread(x, z) : 0; if (dr > 0.01) { const gr = (r + g + b) / 3 * 0.8; r = lerp(r, gr * 0.95, dr * 0.7); g = lerp(g, gr * 0.9, dr * 0.7); b = lerp(b, gr * 0.85, dr * 0.7); } }
       const shade = 0.8 + 0.4 * n2; return [r * shade, g * shade, b * shade];
   }
-  function buildTerrain(cx, cz) {
+  function* buildTerrain(cx, cz) {   // generator: yields between rows when the frame budget is used up (see the job queue below)
     const V = (TN + 1) * (TN + 1), pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), idx = new Uint32Array(TN * TN * 6);
-    for (let j = 0; j <= TN; j++) for (let i = 0; i <= TN; i++) {
+    for (let j = 0; j <= TN; j++) { if (over()) yield; for (let i = 0; i <= TN; i++) {
       const x = cx * TC + i * TS, z = cz * TC + j * TS, k = (j * (TN + 1) + i) * 3, h = heightAt(x, z); pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;
       const gx = (heightAt(x + 2, z) - heightAt(x - 2, z)) / 4, gz = (heightAt(x, z + 2) - heightAt(x, z - 2)) / 4, nl = Math.hypot(gx, 1, gz); nor[k] = -gx / nl; nor[k + 1] = 1 / nl; nor[k + 2] = -gz / nl;
       { let c3; if (z < LP.z0) c3 = colorAt(x, z, h, gx, gz); else if (z >= LP.zc) c3 = colorAt(x, z - LP.P, h, gx, gz); else { const a1 = colorAt(x, z, h, gx, gz), a2 = colorAt(x, z - LP.P, h, gx, gz), sb = smoothstep(LP.z0, LP.zc, z); c3 = [lerp(a1[0], a2[0], sb), lerp(a1[1], a2[1], sb), lerp(a1[2], a2[2], sb)]; } colr[k] = c3[0]; colr[k + 1] = c3[1]; colr[k + 2] = c3[2]; }
-    }
+    } }
     let q = 0; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const a = j * (TN + 1) + i, b = a + 1, c = a + TN + 1, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(colr, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, tmat); W.group.add(m); tchunks.set(cx * 10007 + cz, { m, cx, cz });
   }
   // near the seam of the loop the land around the mirror position (LP.P to the north) is streamed in too, so after the jump nothing has to pop in
   const centers = (px, pz) => (pz > LP.zb - 1100 ? [[px, pz], [px, pz - LP.P]] : [[px, pz]]);
-  W.updateTerrain = (px, pz, radius, budget = 3) => {
-    const cs = centers(px, pz), need = [];
+  const terrainNeed = (px, pz, radius, cs) => { const need = [];
     for (const [qx, qz] of cs) { const c0 = Math.floor((qx - radius) / TC), c1 = Math.floor((qx + radius) / TC), z0 = Math.floor((qz - radius) / TC), z1 = Math.floor((qz + radius) / TC);
-      for (let cx = c0; cx <= c1; cx++) for (let cz = z0; cz <= z1; cz++) if (!tchunks.has(cx * 10007 + cz) && !need.some(n => n[1] === cx && n[2] === cz)) need.push([Math.hypot((cx + 0.5) * TC - qx, (cz + 0.5) * TC - qz), cx, cz]); }
-    need.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(budget, need.length); i++) buildTerrain(need[i][1], need[i][2]);
-    for (const [k, ch] of tchunks) if (cs.every(([qx, qz]) => Math.hypot((ch.cx + 0.5) * TC - qx, (ch.cz + 0.5) * TC - qz) > radius + TC * 2.2)) { W.group.remove(ch.m); ch.m.geometry.dispose(); tchunks.delete(k); }
-    return need.length;
-  };
+      for (let cx = c0; cx <= c1; cx++) for (let cz = z0; cz <= z1; cz++) if (!tchunks.has(cx * 10007 + cz) && !need.some(n => n[2] === cx && n[3] === cz)) need.push([Math.hypot((cx + 0.5) * TC - qx, (cz + 0.5) * TC - qz), 't', cx, cz]); }
+    return need; };
+  const terrainDrop = (radius, cs) => { for (const [k, ch] of tchunks) if (cs.every(([qx, qz]) => Math.hypot((ch.cx + 0.5) * TC - qx, (ch.cz + 0.5) * TC - qz) > radius + TC * 2.2)) { W.group.remove(ch.m); ch.m.geometry.dispose(); tchunks.delete(k); } };
+  W.updateTerrain = (px, pz, radius, budget = 3) => { const cs = centers(px, pz), need = terrainNeed(px, pz, radius, cs); schedule(need); pump(budget > 100 ? Infinity : W.buildMs); terrainDrop(radius, cs); return need.length; };
   // one big water plane that follows the player; wherever the terrain dips below the water line it shows (lakes, rivers, ponds, bogs)
   { const wm = new THREE.Mesh(new THREE.CircleGeometry(2400, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1c3a4a, transparent: true, opacity: 0.86, roughness: 0.06 })); wm.position.y = -0.9; W.group.add(wm); W.water = wm; }
   // ---------- roads ----------
@@ -358,10 +367,10 @@ export function createWorld(pack) {
   const fill = (g, meshes, parts, arr, mul = 1, tint = 1) => { if (!arr.length) return; for (const part of parts) { const im = new THREE.InstancedMesh(part.geo, part.mat, arr.length);
     arr.forEach((t, i) => { ee.set(0, t[4], 0); qq.setFromEuler(ee); m4.compose(v3.set(t[0], t[1], t[2]), qq, s3.set(t[3] * mul, t[3] * t[5] * mul, t[3] * mul)); im.setMatrixAt(i, m4); const h1 = hash2(i, 3, 3), h2 = hash2(i, 5, 5), h3 = hash2(i, 8, 8); im.setColorAt(i, cc.setRGB((0.82 + h1 * 0.34) * tint, (0.86 + h2 * 0.3) * tint, (0.8 + h3 * 0.3) * tint)); });
     im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; if (part.mat.alphaTest > 0) im.userData.noAO = true; g.add(im); meshes.push(im); } };
-  function buildChunk(cx, cz) {
+  function* buildChunk(cx, cz) {   // generator (see the job queue): yields between rows when the frame budget is spent; the random stream and the result are identical to a one-go build
     const key = cx * 1000 + cz, trees = {}, und = { bush: [], rock: [], log: [], stump: [], fern: [], sapling: [] }, cols = [], pois = [], off = cz * CH >= LP.zc ? LP.P : 0, fcz = cz - off / CH, r = rng(Math.imul(cx + 5000, 73856093) ^ Math.imul(fcz + 5000, 19349663) ^ pack.forestSeed), sp = 6.5; // chunks of the copy zone are generated from the land they copy (fcz) and placed LP.P further south
     const g = new THREE.Group(), blocked = (x, z, pad = 0) => blockedAt(x, z, pad), addTree = (kind, x, y, z, sc, rot, sy) => { const vi = Math.floor(r() * K.species[kind].length), k = kind * 10 + vi; (trees[k] || (trees[k] = [])).push([x, y, z, sc, rot, sy]); };
-    for (let gx = 0; gx < CH / sp; gx++) for (let gz = 0; gz < CH / sp; gz++) {
+    for (let gx = 0; gx < CH / sp; gx++) { if (over()) yield; for (let gz = 0; gz < CH / sp; gz++) {
       const x = cx * CH + (gx + r()) * sp, zs = fcz * CH + (gz + r()) * sp, z = zs + off, dd = Math.hypot(x, zs), w = wilderness(x, zs), y = heightAt(x, z); if (y < -0.45) continue;
       let den = 0.62 + (w.dens - 0.5) * 1.1; den *= (1 - w.meadow * 0.88) * (1 - w.bog * 0.55) * (y > 10 ? 1 - smoothstep(10, 22, y) * 0.8 : 1);
       const arrival = zs < -150 && zs > -2100 && Math.abs(x + 15) < 150, rdA = arrival ? W.roadDist(x, zs) : 99; if (arrival && rdA < 55) { den = Math.max(den, 0.99 - smoothstep(25, 55, rdA) * 0.3); w.meadow = 0; w.bog = 0; } // the forest walls the arrival road on both sides, as in the series
@@ -370,17 +379,18 @@ export function createWorld(pack) {
       const v = r(); let kind = w.bog > 0.4 ? (v < 0.5 ? 2 : 1) : y > 12 ? (v < 0.85 ? 0 : 2) : v < 0.52 ? 0 : v < 0.64 ? 3 : v < 0.92 ? 1 : 2; if (dr > 0.2 && r() < dr * 0.85) kind = 2;
       addTree(kind, x, y, z, 0.8 + r() * 0.7, r() * 6.28, 0.8 + r() * 0.4); cols.push(addCircle(x, z, 0.55));
       if (arrival && rdA < 42 && r() < 0.65) { const x2 = x + (r() - 0.5) * 5, z2 = z + (r() - 0.5) * 5, y2 = heightAt(x2, z2); if (y2 > -0.45 && W.roadDist(x2, z2 - off) > 4.5) { addTree(r() < 0.7 ? 0 : 1, x2, y2, z2, 0.9 + r() * 0.8, r() * 6.28, 0.85 + r() * 0.4); cols.push(addCircle(x2, z2, 0.55)); } } // a second, tighter row of trees along the road
-    }
-    for (let gx = 0; gx < CH / 3.4; gx++) for (let gz = 0; gz < CH / 3.4; gz++) { // undergrowth: denser, no colliders except big rocks
+    } }
+    for (let gx = 0; gx < CH / 3.4; gx++) { if (over()) yield; for (let gz = 0; gz < CH / 3.4; gz++) { // undergrowth: denser, no colliders except big rocks
       const x = cx * CH + (gx + r()) * 3.4, zs = fcz * CH + (gz + r()) * 3.4, z = zs + off, dd = Math.hypot(x, zs); if (Math.hypot(x, (zs - 30) * 0.8) < 270 || r() > 0.3) continue; const y = heightAt(x, z); if (y < -0.4 || blocked(x, zs)) continue;
       const w = wilderness(x, zs), v = r(), sc = 0.7 + r() * 0.8; let k = v < 0.3 ? 'bush' : v < 0.5 ? 'fern' : v < 0.64 ? 'rock' : v < 0.74 ? 'log' : v < 0.82 ? 'stump' : 'sapling'; if (y > 9 && v > 0.3) k = 'rock'; if (w.meadow > 0.5 && v < 0.7) k = 'fern';
       if (k === 'sapling') und[k].push([x, y, z, 0.22 + r() * 0.2, r() * 6.28, 1, Math.floor(r() * 2)]); else und[k].push([x, y, z, sc, r() * 6.28, 1]); if (k === 'rock' && sc > 1.1) cols.push(addCircle(x, z, 0.75 * sc));
-    }
+    } }
+    if (over()) yield;
     // points of interest: at most one per chunk cell, never in the town, deterministic
     if (Math.hypot((cx + 0.5) * CH, (fcz + 0.5) * CH) > 280 && r() < 0.5) { const px = cx * CH + 20 + r() * (CH - 40), pzs = fcz * CH + 20 + r() * (CH - 40), pz = pzs + off, py = heightAt(px, pz), def = POI[Math.floor(r() * POI.length)];
       if (py > -0.2 && !blocked(px, pzs, 14) && W.roadDist(px, pzs) > 22) { const o = def.make(); o.position.set(px, py, pz); o.rotation.y = r() * 6.28; g.add(o); cols.push(addCircle(px, pz, def.r)); pois.push({ x: px, z: pz, kind: def.kind, name: { en: def.name, nl: def.name }, desc: def.desc, id: 'poi:' + key }); } }
     const meshes = [], hi = [], lo = [], small = [];
-    for (const k in trees) { const kind = Math.floor(k / 10), vi = k % 10, mul = kind === 1 ? 0.95 : kind === 2 ? 1 : 0.8; fill(g, hi, K.species[kind][vi].hi, trees[k], mul); fill(g, lo, K.species[kind][vi].lo, trees[k], mul); }
+    for (const k in trees) { if (over()) yield; const kind = Math.floor(k / 10), vi = k % 10, mul = kind === 1 ? 0.95 : kind === 2 ? 1 : 0.8; fill(g, hi, K.species[kind][vi].hi, trees[k], mul); fill(g, lo, K.species[kind][vi].lo, trees[k], mul); }
     for (const k in und) { if (k === 'sapling') { for (let vi = 0; vi < 2; vi++) fill(g, small, K.sapling[vi].lo, und[k].filter(t => t[6] === vi), 1); } else fill(g, small, UND[k], und[k], 1); }
     meshes.push(...hi, ...lo, ...small); for (const m of lo) m.visible = false;
     W.group.add(g); chunks.set(key, { g, cx, cz, cols, pois, meshes, hi, lo, small, fcz, off, tufts: null });
@@ -395,13 +405,12 @@ export function createWorld(pack) {
   let lastFX = 1e9, lastFZ = 1e9;
   W.updateForest = (px, pz, radius = 420, budget = 2) => {
     if (W.water) W.water.position.set(px, -0.9, pz);
-    const first = chunks.size === 0, cs = centers(px, pz), need = []; let tb = first || budget > 100 ? 400 : Math.max(1, Math.min(budget, 2));
-    W.updateTerrain(px, pz, radius, first ? 400 : 2);
+    const first = chunks.size === 0, cs = centers(px, pz), need = terrainNeed(px, pz, radius, cs); let tb = first || budget > 100 ? 400 : 1;
     for (const [qx, qz] of cs) { const c0 = Math.floor((qx - radius) / CH), c1 = Math.floor((qx + radius) / CH), z0 = Math.floor((qz - radius) / CH), z1 = Math.floor((qz + radius) / CH);
-      for (let cx = c0; cx <= c1; cx++) for (let cz = z0; cz <= z1; cz++) if (!chunks.has(cx * 1000 + cz) && !need.some(n => n[1] === cx && n[2] === cz)) need.push([Math.hypot((cx + 0.5) * CH - qx, (cz + 0.5) * CH - qz), cx, cz]); }
-    need.sort((a, b) => a[0] - b[0]); for (let i = 0; i < Math.min(first ? 400 : budget, need.length); i++) buildChunk(need[i][1], need[i][2]);
+      for (let cx = c0; cx <= c1; cx++) for (let cz = z0; cz <= z1; cz++) if (!chunks.has(cx * 1000 + cz) && !need.some(n => n[1] === 'f' && n[2] === cx && n[3] === cz)) need.push([Math.hypot((cx + 0.5) * CH - qx, (cz + 0.5) * CH - qz), 'f', cx, cz]); }
+    schedule(need); pump(first || budget > 100 ? Infinity : W.buildMs); terrainDrop(radius, cs);
     for (const [k, ch] of chunks) { const d = Math.min(...cs.map(([qx, qz]) => Math.hypot((ch.cx + 0.5) * CH - qx, (ch.cz + 0.5) * CH - qz))), dv = Math.hypot((ch.cx + 0.5) * CH - px, (ch.cz + 0.5) * CH - pz);
-      if (d > radius + CH * 2.5) { W.group.remove(ch.g); for (const o of ch.cols) removeCollider(o); for (const m of ch.meshes) m.dispose(); chunks.delete(k); } else { ch.g.visible = dv < Math.min(radius + CH * 0.7, 330 + CH * 0.5); const near = dv < 125; for (const m of ch.hi) m.visible = near; for (const m of ch.lo) m.visible = !near; for (const m of ch.small) m.visible = dv < 175; if (!W.lowDetail && d < 150 && !ch.tufts && tb-- > 0) addTufts(ch); if (ch.tuftMeshes) for (const m of ch.tuftMeshes) m.visible = dv < 150; } }
+      if (d > radius + CH * 2.5) { W.group.remove(ch.g); for (const o of ch.cols) removeCollider(o); for (const m of ch.meshes) m.dispose(); chunks.delete(k); } else { ch.g.visible = dv < Math.min(radius + CH * 0.7, 330 + CH * 0.5); const near = dv < 125; for (const m of ch.hi) m.visible = near; for (const m of ch.lo) m.visible = !near; for (const m of ch.small) m.visible = dv < 175; if (!W.lowDetail && d < 150 && !ch.tufts && !jobs.length && tb-- > 0) addTufts(ch); if (ch.tuftMeshes) for (const m of ch.tuftMeshes) m.visible = dv < 150; } }
     return need.length;
   };
   W._dbg = { chunks, tchunks };
