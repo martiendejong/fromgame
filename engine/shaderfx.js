@@ -11,6 +11,7 @@ export const FX = {
   sunCol: { value: new THREE.Color(1, 0.85, 0.6) },
   wet: { value: 0 },                                         // 0..1 rain wetness
   time: { value: 0 },
+  fogBank: { value: new THREE.Vector2(0, 0) },               // x: drifting ground-fog bank strength (0 = off, tier gated), y: drift time
 };
 
 let installed = false;
@@ -20,10 +21,15 @@ export function installShaderFx() {
   // ---- fog chunks
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogWP;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogWP = cameraPosition + transpose( mat3( viewMatrix ) ) * mvPosition.xyz;\n#endif';
-  C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor;\n varying float vFogDepth;\n varying vec3 vFogWP;\n uniform vec4 uFogX;\n uniform vec3 uSunDirV;\n uniform vec3 uSunColV;\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear;\n uniform float fogFar;\n#endif\n#endif';
+  C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor;\n varying float vFogDepth;\n varying vec3 vFogWP;\n uniform vec4 uFogX;\n uniform vec3 uSunDirV;\n uniform vec3 uSunColV;\n uniform vec2 uFogB;\n float fogH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }\n float fogVN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( fogH( i ), fogH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( fogH( i + vec2( 0.0, 1.0 ) ), fogH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear;\n uniform float fogFar;\n#endif\n#endif';
   C.fog_fragment = `#ifdef USE_FOG
  #ifdef FOG_EXP2
   float hMist = 1.0 + uFogX.y * exp( - max( vFogWP.y - uFogX.z, 0.0 ) * uFogX.x );
+  if ( uFogB.x > 0.001 ) {   // drifting ground-fog banks: slow value noise in world space, hugging the ground
+   vec2 fbp = vFogWP.xz * 0.012 + vec2( uFogB.y * 0.9, uFogB.y * 0.35 );
+   float fbn = fogVN( fbp ) * 0.65 + fogVN( fbp * 2.7 + 7.0 ) * 0.35;
+   hMist += uFogB.x * smoothstep( 0.38, 0.78, fbn ) * exp( - max( vFogWP.y - uFogX.z, 0.0 ) * 0.3 ) * 4.0;
+  }
   float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * hMist );
  #else
   float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
@@ -35,7 +41,7 @@ export function installShaderFx() {
 
   // ---- per-material hook: injects the shared uniforms and the wet / world-uv code
   THREE.Material.prototype.onBeforeCompile = function (shader) {
-    shader.uniforms.uFogX = FX.fogX; shader.uniforms.uSunDirV = FX.sunDir; shader.uniforms.uSunColV = FX.sunCol;
+    shader.uniforms.uFogX = FX.fogX; shader.uniforms.uSunDirV = FX.sunDir; shader.uniforms.uSunColV = FX.sunCol; shader.uniforms.uFogB = FX.fogBank;
     const std = this.isMeshStandardMaterial, wuv = this.defines && this.defines.WORLDUV !== undefined;
     if (!std) return;
     shader.uniforms.uWet = FX.wet; shader.uniforms.uFxTime = FX.time; shader.uniforms.uWorldUV = { value: (this.userData && this.userData.worldUV) || 0.25 };

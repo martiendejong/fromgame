@@ -17,6 +17,7 @@ import { SMAAPass } from '../lib/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from '../lib/addons/shaders/FXAAShader.js';
 import { HDRLoader } from '../lib/addons/loaders/HDRLoader.js';
 import { installShaderFx, FX } from './shaderfx.js';
+import { VisualFX, EFFECTS } from './fx_visual.js';   // V1..V8 visual polish: god rays, DOF, lens, low-health, beams, night sky, weather, water
 
 installShaderFx();
 
@@ -35,7 +36,7 @@ const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; vec4 p = mod
 const SKY_FRAG = `
 varying vec3 vDir;
 uniform vec3 uHorizon, uZenith, uSunDir, uSunCol, uMoonDir, uCloudCol;
-uniform float uSunAmt, uMoonAmt, uCover, uTime, uStars;
+uniform float uSunAmt, uMoonAmt, uCover, uTime, uStars, uFlash;
 float h21( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 float fbm( vec2 p ) { float a = 0.5, s = 0.0; for ( int i = 0; i < 5; i ++ ) { s += a * vn( p ); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
@@ -56,12 +57,31 @@ void main() {
   col += uSunCol * 6.0 * disc * ( 1.0 - dens * 0.9 );
   float mdisc = smoothstep( 0.99965, 0.9999, md ) * uMoonAmt;
   col += vec3( 0.85, 0.9, 1.0 ) * ( mdisc * 1.6 + pow( md, 60.0 ) * 0.25 * uMoonAmt ) * ( 1.0 - dens * 0.85 );
+  col += vec3( 0.5, 0.62, 0.9 ) * uMoonAmt * ( pow( md, 14.0 ) * 0.07 + pow( md, 3.0 ) * 0.012 + pow( md, 500.0 ) * 0.5 ) * ( 1.0 - dens * 0.6 );   // moon glow
+  if ( uStars > 0.01 && d.y > -0.03 ) {
+    // stars: one jittered point per grid cell in (azimuth * cos(elevation), elevation) space, magnitudes skewed to a few bright ones
+    vec2 sp = vec2( atan( d.z, d.x ), asin( clamp( d.y, -1.0, 1.0 ) ) ); sp.x *= cos( sp.y );
+    vec3 gn = normalize( vec3( 0.35, 0.78, -0.52 ) ), gx = normalize( cross( gn, vec3( 0.0, 1.0, 0.0 ) ) ), gy = cross( gn, gx );
+    float gl = dot( d, gn ); vec2 gp = vec2( atan( dot( d, gy ), dot( d, gx ) ), gl );
+    float band = exp( - gl * gl / 0.022 ), cl = fbm( gp * vec2( 3.0, 10.0 ) + 4.0 ), lane = smoothstep( 0.4, 0.72, fbm( gp * vec2( 6.0, 16.0 ) + vec2( 9.0, 2.0 ) ) );
+    float core = exp( - ( 1.0 - cos( gp.x - 0.6 ) ) * 3.0 );
+    float mw = band * ( 0.3 + 0.9 * cl ) * ( 1.0 - 0.6 * lane * exp( - gl * gl / 0.007 ) ) * ( 0.7 + 0.8 * core );
+    vec3 mwc = mix( vec3( 0.42, 0.52, 0.8 ), vec3( 0.95, 0.78, 0.55 ), core * 0.7 ) * mw * 0.16;
+    vec2 gs = sp * 150.0, cid = floor( gs ), cf = fract( gs ) - 0.5; float hh = h21( cid ), hj = h21( cid + 17.3 ), hk = h21( cid + 41.9 );
+    float have = step( 1.0 - ( 0.045 + band * 0.1 ), hh * 0.999 + 0.0005 ); vec2 jit = vec2( hj, hk ) - 0.5; jit *= 0.6;
+    float sdist = length( cf - jit ), mag = pow( h21( cid + 5.5 ), 5.0 );
+    float star = have * smoothstep( 0.2, 0.0, sdist ) * ( 0.35 + mag * 4.0 ) * ( 0.8 + 0.2 * sin( uTime * ( 1.5 + hk * 3.0 ) + hj * 50.0 ) );
+    vec3 stc = mix( vec3( 0.7, 0.8, 1.0 ), vec3( 1.0, 0.85, 0.65 ), hk );
+    float vis = uStars * ( 1.0 - dens * 0.97 ) * ( 1.0 - clamp( pow( md, 20.0 ) * 1.5 * uMoonAmt, 0.0, 0.9 ) ) * smoothstep( -0.03, 0.18, d.y );
+    col += ( stc * star * 1.1 + mwc ) * vis;
+  }
+  if ( uFlash > 0.001 ) col = col * ( 1.0 + uFlash * 0.5 ) + vec3( 0.5, 0.58, 0.82 ) * uFlash * ( 0.08 + dens * 0.9 * ( 0.6 + 0.4 * fbm( cuv * 2.0 ) ) );   // lightning lights the clouds from inside
   gl_FragColor = vec4( col, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 function makeSky() {
-  const u = { uHorizon: { value: new THREE.Color(0x8a9a9a) }, uZenith: { value: new THREE.Color(0x6f8aa8) }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloudCol: { value: new THREE.Color(0xdad6cf) }, uSunAmt: { value: 1 }, uMoonAmt: { value: 0 }, uCover: { value: 0.5 }, uTime: { value: 0 }, uStars: { value: 0 } };
+  const u = { uHorizon: { value: new THREE.Color(0x8a9a9a) }, uZenith: { value: new THREE.Color(0x6f8aa8) }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloudCol: { value: new THREE.Color(0xdad6cf) }, uSunAmt: { value: 1 }, uMoonAmt: { value: 0 }, uCover: { value: 0.5 }, uTime: { value: 0 }, uStars: { value: 0 }, uFlash: { value: 0 } };
   const m = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false }));
   m.renderOrder = -1000; m.frustumCulled = false; m.userData.noShadow = true; m.name = 'skydome'; return { mesh: m, u };
 }
@@ -121,7 +141,7 @@ export class RenderFX {
     this.pm = new THREE.PMREMGenerator(r); this.envs = {}; this.envKey = null; this.envFade = 1; this.envWant = 'overcast';
     this.buildFallbackEnvs(); this.loadHdris(); this.envKey = 'overcast'; this.scene.environment = this.envs.overcast;
     this.seen = new WeakSet(); this.scanT = 0; this.t = 0; this.frameEMA = 16; this.slowT = 0; this.fastT = 0; this.warm = 0; this.curTier = null; this.rain = null; this.rainN = 0;
-    this.fogXBase = FX.fogX.value.clone(); this.wetNow = 0;
+    this.fogXBase = FX.fogX.value.clone(); this.wetNow = 0; this.vis = new VisualFX(this);
     // user setting: auto | low | medium | high | ultra  (URL ?q=... wins, not stored)
     const url = new URLSearchParams(location.search).get('q'); this.setting = ORDER.includes(url) || url === 'auto' ? url : (lsGet('from.q') || 'auto');
     if (!ORDER.includes(this.setting) && this.setting !== 'auto') this.setting = 'auto';
@@ -166,20 +186,24 @@ export class RenderFX {
     }
     g.moon.castShadow = name === 'ultra'; if (name === 'ultra') { g.moon.shadow.mapSize.set(2048, 2048); const c = g.moon.shadow.camera; c.left = -50; c.right = 50; c.top = 50; c.bottom = -50; c.near = 1; c.far = 300; c.updateProjectionMatrix(); g.moon.shadow.bias = -0.0004; g.moon.shadow.normalBias = 0.05; }
     if (was !== sun.castShadow) this.scene.traverse(o => { if (o.material) { for (const m of [].concat(o.material)) m.needsUpdate = true; } });
-    this.rebuildPost(); this.rebuildRain(); this.refreshUI(); this.frameEMA = 16; this.warm = 0;
+    this.vis.apply(name); this.rebuildPost(); this.rebuildRain(); this.refreshUI(); this.frameEMA = 16; this.warm = 0;
   }
   setQuality(s) { this.setting = s; lsSet('from.q', s); this.apply(s === 'auto' ? this.autoMax : s); }
+  setTier(s) { this.setQuality(s); }   // public hook: 'auto' | 'low' | 'medium' | 'high' | 'ultra' (the auto watchdog keeps working in 'auto')
+  setEffect(k, on) { this.vis.setOpt(k, on); this.refreshPanel(); }   // per-effect toggle (rays, dof, lens, hurt, beams, weather, water, fog)
   cycleQuality() { const all = ['auto', ...ORDER]; this.setQuality(all[(all.indexOf(this.setting) + 1) % all.length]); }
 
   rebuildPost() {
     const T = this.T, r = this.r;
     if (this.composer) { this.composer.dispose(); this.composer = null; }
-    this.gtao = null; this.bloom = null; this.grade = null; this.fxaa = null;
+    this.gtao = null; this.bloom = null; this.grade = null; this.fxaa = null; this.vis.pass = null; this.visPass = null;
     if (!T.post) { r.toneMapping = THREE.ACESFilmicToneMapping; return; }
     const w = this.W || window.innerWidth, h = this.H || window.innerHeight, pr = this.pr;
+    const needDepth = !!(this.vis.cfg.rays || this.vis.cfg.dof);   // god rays / DOF read the scene depth
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: T.msaa, depthBuffer: true });
+    if (needDepth) { rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr); rt.depthTexture.type = THREE.UnsignedIntType; }
     const c = this.composer = new EffectComposer(r, rt); c.setPixelRatio(pr); c.setSize(w, h);
-    c.addPass(new RenderPass(this.scene, this.camera));
+    const rp = new RenderPass(this.scene, this.camera); this.vis.hookRenderPass(rp); c.addPass(rp);
     if (T.gtao) {
       const p = this.gtao = new GTAOPass(this.scene, this.camera, w * pr * T.gtao, h * pr * T.gtao);
       { const sz = p.setSize.bind(p), k = T.gtao; p.setSize = (a, b) => sz(a * k, b * k); p.setSize(w * pr / 1, h * pr / 1); }   // composer resizes every pass to full size: keep the AO at its own scale
@@ -191,13 +215,14 @@ export class RenderFX {
       c.addPass(p);
     }
     if (T.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(w * pr * 0.5, h * pr * 0.5), 0.55, 0.7, 0.8); c.addPass(this.bloom); }
+    this.visPass = this.vis.makePass(); c.addPass(this.visPass);   // V1-V4, V6, V7 in linear HDR, before tone mapping
     c.addPass(new OutputPass());
     if (T.grade) { this.grade = new ShaderPass(GradeShader); c.addPass(this.grade); }
     if (T.aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); c.addPass(this.fxaa); }
     if (T.aa === 'smaa') c.addPass(new SMAAPass());
     this.setPostSize();
   }
-  setPostSize() { if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (this.W * this.pr), 1 / (this.H * this.pr)); if (this.grade) { const u = this.grade.uniforms; u.uAspect.value = this.W / this.H; u.uRes.value.set(this.W * this.pr, this.H * this.pr); } }
+  setPostSize() { if (this.vis) this.vis.resize(this.W, this.H, this.pr); if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (this.W * this.pr), 1 / (this.H * this.pr)); if (this.grade) { const u = this.grade.uniforms; u.uAspect.value = this.W / this.H; u.uRes.value.set(this.W * this.pr, this.H * this.pr); } }
   resize(w, h) { this.W = w; this.H = h; this.r.setPixelRatio(this.pr || 1); if (this.composer) { this.composer.setPixelRatio(this.pr); this.composer.setSize(w, h); } this.setPostSize(); }
 
   rebuildRain() {
@@ -236,7 +261,7 @@ export class RenderFX {
     if (g.moon.castShadow) { g.moon.target.position.set(px, 0, pz); if (!g.moon.target.parent) sc.add(g.moon.target); }
     if (g.moon.castShadow) g.moon.shadow.autoUpdate = g.moon.intensity > 0.2 && !under;
     // sky
-    const U = this.sky.u, hor = sc.fog.color, night = new THREE.Color(0x03050c), dayZ = new THREE.Color(0x7690b4), dullZ = new THREE.Color(0x8b949c), duskZ = new THREE.Color(0x4a5f88);
+    const U = this.sky.u, hor = sc.fog.color, night = new THREE.Color(0x050c20), dayZ = new THREE.Color(0x7690b4), dullZ = new THREE.Color(0x8b949c), duskZ = new THREE.Color(0x4a5f88);
     const zen = night.clone().lerp(dayZ.clone().lerp(dullZ, rain * 0.8).lerp(duskZ, dusk * 0.5), f);
     U.uHorizon.value.copy(hor); U.uZenith.value.copy(zen); U.uSunDir.value.copy(sunDir);
     U.uSunCol.value.copy(g.sun.color).multiplyScalar(1.0); U.uSunAmt.value = f * (1 - rain * 0.85) * (sunDir.y > -0.05 ? 1 : 0);
@@ -270,6 +295,7 @@ export class RenderFX {
       if (show && g.rainMesh) g.rainMesh.visible = false;   // our streaks replace the old points
     }
     if ((this.scanT -= dt) <= 0) { this.scanT = 0.8; this.scan(); }
+    this.vis.update(dt);   // visual polish effects (after everything above so it can layer on the light / sky state)
   }
 
   // snap the environment to what the current light wants (tests / after a time jump): no fade
@@ -294,10 +320,25 @@ export class RenderFX {
 
   // ---- settings pill (bottom right)
   buildUI() {
-    const b = this.btn = document.createElement('button'); b.id = 'fxq'; b.title = 'Graphics quality (click to change)';
+    const b = this.btn = document.createElement('button'); b.id = 'fxq'; b.title = 'Graphics settings (click to open, shift+click cycles the quality)';
     b.style.cssText = 'position:fixed;right:12px;bottom:40px;z-index:30;font-size:12px;padding:3px 9px;opacity:.65;border-radius:12px;pointer-events:auto';
-    b.onclick = () => this.cycleQuality(); b.onmouseenter = () => b.style.opacity = 1; b.onmouseleave = () => b.style.opacity = .65;
+    b.onclick = e => { if (e.shiftKey) this.cycleQuality(); else this.togglePanel(); }; b.onmouseenter = () => b.style.opacity = 1; b.onmouseleave = () => b.style.opacity = .65;
     document.body.appendChild(b); this.refreshUI();
   }
-  refreshUI() { if (this.btn) this.btn.textContent = 'Graphics: ' + (this.setting === 'auto' ? 'Auto (' + this.tier + ')' : this.tier[0].toUpperCase() + this.tier.slice(1)); }
+  // settings panel: quality tier + one switch per visual effect
+  togglePanel(open) {
+    if (!this.panel) {
+      const p = this.panel = document.createElement('div'); p.id = 'fxpanel'; p.hidden = true;
+      p.style.cssText = 'position:fixed;right:12px;bottom:68px;z-index:31;background:rgba(10,12,16,.92);color:#dfe5e0;font:12px sans-serif;padding:10px 12px;border:1px solid #3a4540;border-radius:8px;min-width:200px;pointer-events:auto';
+      document.body.appendChild(p);
+    }
+    this.panel.hidden = open === undefined ? !this.panel.hidden : !open; this.refreshPanel();
+  }
+  refreshPanel() {
+    const p = this.panel; if (!p || p.hidden) return; const h = [];
+    h.push('<b>Graphics quality</b><div style="margin:4px 0 8px">' + ['auto', ...ORDER].map(t => `<label style="margin-right:6px"><input type="radio" name="fxt" value="${t}"${this.setting === t ? ' checked' : ''}> ${t}</label>`).join('') + '</div><b>Effects</b>');
+    for (const k of Object.keys(EFFECTS)) h.push(`<div><label><input type="checkbox" data-k="${k}"${this.vis.opts[k] ? ' checked' : ''}> ${EFFECTS[k]}</label></div>`);
+    p.innerHTML = h.join(''); p.onchange = e => { const t = e.target; if (t.name === 'fxt') this.setTier(t.value); else if (t.dataset.k) this.setEffect(t.dataset.k, t.checked); };
+  }
+  refreshUI() { if (this.btn) this.btn.textContent = 'Graphics: ' + (this.setting === 'auto' ? 'Auto (' + this.tier + ')' : this.tier[0].toUpperCase() + this.tier.slice(1)); this.refreshPanel(); }
 }
