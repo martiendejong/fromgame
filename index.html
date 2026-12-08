@@ -30,19 +30,35 @@ button{background:#23262b;color:var(--ink);border:1px solid #555;border-radius:6
 #title{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,.25),rgba(0,0,0,.85));display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
 #title h1{font-size:min(18vw,120px);letter-spacing:.3em;margin:0 0 6px;font-weight:normal;text-shadow:0 0 30px #000}#title p{max-width:640px;color:#cfc8b6}#title #ctl{font-size:13px;color:var(--dim)}#btns{display:flex;gap:10px;margin-top:14px}#btns button{font-size:18px;padding:10px 22px}
 #death{position:absolute;inset:0;background:rgba(40,0,0,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}#death h2{font-size:48px;font-weight:normal;margin:0}#why{max-width:520px;text-align:center;color:#d8b8b0;margin:0}
+#boot{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 40%,#10151a,#030405);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;transition:opacity .9s}
+#boot.gone{opacity:0;pointer-events:none}
+#boot h1{font-weight:normal;letter-spacing:.4em;margin-right:-.4em;font-size:min(16vw,84px);margin:0;color:#e8dfc6}
+#boot .bar{width:min(420px,78vw);height:3px;background:rgba(232,226,212,.12);border-radius:2px;overflow:hidden}#boot .bar i{display:block;height:100%;width:0;background:#d8b46a;transition:width .35s}
+#boot .tip{max-width:520px;min-height:3.2em;color:#bdb6a2;font-size:15px;font-style:italic}
+#boot .st{font-size:12px;color:var(--dim);letter-spacing:.2em;text-transform:uppercase}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0"></canvas>
+<div id="boot"><h1>FROM</h1><div class="st">Loading</div><div class="bar"><i></i></div><div class="tip">Be indoors before sunset. Nobody who stays outside after dark is found again.</div></div>
+<script>
+// loading screen: eased progress bar + rotating tips (the tips live in engine/ui_tips.js, imported without blocking)
+window.__boot = (() => { const el = document.getElementById('boot'), bar = el.querySelector('i'), tip = el.querySelector('.tip'), st = el.querySelector('.st'); let target = 8, w = 0, tips = null, done = false, q = location.search.includes('auto');
+  const tick = setInterval(() => { w += (target - w) * 0.18; bar.style.width = w.toFixed(1) + '%'; }, 120);
+  import('./engine/ui_tips.js').then(m => { tips = m.TIPS[(localStorage.getItem('from.lang2') || 'en')] || m.TIPS.en; const rot = () => { if (!done) tip.textContent = tips[Math.floor(Math.random() * tips.length)]; }; rot(); setInterval(rot, 4500); }).catch(() => {});
+  const finish = () => { if (done) return; done = true; clearInterval(tick); bar.style.width = '100%'; el.classList.add('gone'); setTimeout(() => el.remove(), q ? 0 : 1000); if (q) el.remove(); };
+  return { set(p, label) { target = Math.max(target, p); if (label) st.textContent = label; }, ready() { target = 100; setTimeout(finish, q ? 0 : 450); }, done: finish }; })();
+</script>
 <div id="ui"></div>
 <script type="module">
 import pack from './worlds/from/pack.js';
 import { Game } from './engine/game.js';
 import { preload } from './engine/assets.js';
-await preload();
+window.__boot.set(15, 'Loading models');
+await preload(); window.__boot.set(45, 'Loading people');
 import { load as loadPeople } from './engine/characters.js';
-await loadPeople();   // skeletal-animated people (CC0, Quaternius); falls back to the blocky characters
+await loadPeople(); window.__boot.set(70, 'Building the town');   // skeletal-animated people (CC0, Quaternius); falls back to the blocky characters
 // (open-source models are CC0; the game falls back to the procedural ones if they are missing)
 const g = new Game(document.getElementById('c'), pack);
 window.__game = g; import('./engine/requests.js').then(m => { window.__req = m; });
