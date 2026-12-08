@@ -11,7 +11,8 @@ export const FX = {
   sunCol: { value: new THREE.Color(1, 0.85, 0.6) },
   wet: { value: 0 },                                         // 0..1 rain wetness
   time: { value: 0 },
-  fogBank: { value: new THREE.Vector2(0, 0) },               // x: drifting ground-fog bank strength (0 = off, tier gated), y: drift time
+  fogBank: { value: new THREE.Vector2(0, 0) },
+  refl: { value: 0 }, sunAmt: { value: 0 }, skyH: { value: new THREE.Color(0x8a9a9a) }, skyZ: { value: new THREE.Color(0x6f8aa8) },   // Visual II: fake sky reflection on puddles / wet road / glass (vis2.js sets them; refl = tier strength)               // x: drifting ground-fog bank strength (0 = off, tier gated), y: drift time
 };
 
 let installed = false;
@@ -44,7 +45,7 @@ export function installShaderFx() {
     shader.uniforms.uFogX = FX.fogX; shader.uniforms.uSunDirV = FX.sunDir; shader.uniforms.uSunColV = FX.sunCol; shader.uniforms.uFogB = FX.fogBank;
     const std = this.isMeshStandardMaterial, wuv = this.defines && this.defines.WORLDUV !== undefined;
     if (!std) return;
-    shader.uniforms.uWet = FX.wet; shader.uniforms.uFxTime = FX.time; shader.uniforms.uWorldUV = { value: (this.userData && this.userData.worldUV) || 0.25 };
+    shader.uniforms.uWet = FX.wet; shader.uniforms.uRefl = FX.refl; shader.uniforms.uSunAmtR = FX.sunAmt; shader.uniforms.uSunDirR = FX.sunDir; shader.uniforms.uSunColR = FX.sunCol; shader.uniforms.uSkyH = FX.skyH; shader.uniforms.uSkyZ = FX.skyZ; shader.uniforms.uSkyRefl = { value: (this.userData && this.userData.skyRefl) || 0 }; shader.uniforms.uFxTime = FX.time; shader.uniforms.uWorldUV = { value: (this.userData && this.userData.worldUV) || 0.25 };
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vWWP;\n#ifdef WORLDUV\n uniform float uWorldUV;\n#endif\nvoid main() {')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -71,11 +72,12 @@ export function installShaderFx() {
  }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `varying vec3 vWWP;
-uniform float uWet; uniform float uFxTime;
+uniform float uWet; uniform float uFxTime; uniform float uRefl, uSunAmtR, uSkyRefl; uniform vec3 uSkyH, uSkyZ, uSunDirR, uSunColR;
 float fxH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float fxN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( fxH( i ), fxH( i + vec2( 1, 0 ) ), f.x ), mix( fxH( i + vec2( 0, 1 ) ), fxH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 void main() {`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', `float fxRefl = 0.0;
+#include <normal_fragment_maps>
  if ( uWet > 0.001 ) {
   vec3 fxUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
   float fxUpF = smoothstep( 0.55, 0.92, dot( normal, fxUp ) );
@@ -87,7 +89,17 @@ void main() {`)
   roughnessFactor = mix( roughnessFactor, 0.03, fxP );
   diffuseColor.rgb *= mix( 1.0, 0.6, fxP );
   normal = normalize( mix( normal, fxUp, fxP * 0.92 ) );
- }`);
+  fxRefl = fxP * 1.0 + fxWetK * 0.28;
+ }`)
+      .replace('#include <opaque_fragment>', `
+ if ( uRefl > 0.001 && ( fxRefl > 0.001 || uSkyRefl > 0.001 ) ) {   // Visual II: cheap sky reflection (no cubemap read, the dome colours + sun glint, fresnel weighted)
+  vec3 fxV = normalize( vViewPosition ), fxR = reflect( - fxV, normal ), fxRw = normalize( fxR * mat3( viewMatrix ) );
+  float fxF = pow( 1.0 - clamp( dot( normal, fxV ), 0.0, 1.0 ), 4.0 );
+  vec3 fxSky = mix( uSkyH, uSkyZ, pow( clamp( fxRw.y, 0.0, 1.0 ), 0.45 ) ) + uSunColR * pow( max( dot( fxRw, uSunDirR ), 0.0 ), 90.0 ) * 5.0 * uSunAmtR;
+  float fxK = ( fxRefl + uSkyRefl ) * ( 0.05 + 0.95 * fxF ) * uRefl;
+  outgoingLight += fxSky * fxK; diffuseColor.a = clamp( diffuseColor.a + uSkyRefl * fxK * 0.8, 0.0, 1.0 );
+ }
+ #include <opaque_fragment>`);
   };
   // shaders differ only by uniforms/defines (defines are part of the cache key) -> one stable key
   const protoHook = THREE.Material.prototype.onBeforeCompile;

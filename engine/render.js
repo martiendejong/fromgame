@@ -17,6 +17,7 @@ import { SMAAPass } from '../lib/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from '../lib/addons/shaders/FXAAShader.js';
 import { HDRLoader } from '../lib/addons/loaders/HDRLoader.js';
 import { installShaderFx, FX } from './shaderfx.js';
+import { Vis2 } from './vis2.js';   // Visual II (round 2): reflections, clouds, interior light, grade, fog, flare, motion blur, photo mode, cinematics, status effects, sky details
 import { VisualFX, EFFECTS } from './fx_visual.js';   // V1..V8 visual polish: god rays, DOF, lens, low-health, beams, night sky, weather, water
 
 installShaderFx();
@@ -141,7 +142,7 @@ export class RenderFX {
     this.pm = new THREE.PMREMGenerator(r); this.envs = {}; this.envKey = null; this.envFade = 1; this.envWant = 'overcast';
     this.buildFallbackEnvs(); this.loadHdris(); this.envKey = 'overcast'; this.scene.environment = this.envs.overcast;
     this.seen = new WeakSet(); this.scanT = 0; this.t = 0; this.frameEMA = 16; this.slowT = 0; this.fastT = 0; this.warm = 0; this.curTier = null; this.rain = null; this.rainN = 0;
-    this.fogXBase = FX.fogX.value.clone(); this.wetNow = 0; this.vis = new VisualFX(this);
+    this.fogXBase = FX.fogX.value.clone(); this.wetNow = 0; this.vis = new VisualFX(this); this.vis2 = new Vis2(this);
     // user setting: auto | low | medium | high | ultra  (URL ?q=... wins, not stored)
     const url = new URLSearchParams(location.search).get('q'); this.setting = ORDER.includes(url) || url === 'auto' ? url : (lsGet('from.q') || 'auto');
     if (!ORDER.includes(this.setting) && this.setting !== 'auto') this.setting = 'auto';
@@ -186,7 +187,7 @@ export class RenderFX {
     }
     g.moon.castShadow = name === 'ultra'; if (name === 'ultra') { g.moon.shadow.mapSize.set(2048, 2048); const c = g.moon.shadow.camera; c.left = -50; c.right = 50; c.top = 50; c.bottom = -50; c.near = 1; c.far = 300; c.updateProjectionMatrix(); g.moon.shadow.bias = -0.0004; g.moon.shadow.normalBias = 0.05; }
     if (was !== sun.castShadow) this.scene.traverse(o => { if (o.material) { for (const m of [].concat(o.material)) m.needsUpdate = true; } });
-    this.vis.apply(name); this.rebuildPost(); this.rebuildRain(); this.refreshUI(); this.frameEMA = 16; this.warm = 0;
+    this.vis.apply(name); this.vis2.apply(name); this.rebuildPost(); this.rebuildRain(); this.refreshUI(); this.frameEMA = 16; this.warm = 0;
   }
   setQuality(s) { this.setting = s; lsSet('from.q', s); this.apply(s === 'auto' ? this.autoMax : s); }
   setTier(s) { this.setQuality(s); }   // public hook: 'auto' | 'low' | 'medium' | 'high' | 'ultra' (the auto watchdog keeps working in 'auto')
@@ -196,7 +197,7 @@ export class RenderFX {
   rebuildPost() {
     const T = this.T, r = this.r;
     if (this.composer) { this.composer.dispose(); this.composer = null; }
-    this.gtao = null; this.bloom = null; this.grade = null; this.fxaa = null; this.vis.pass = null; this.visPass = null;
+    this.gtao = null; this.bloom = null; this.grade = null; this.fxaa = null; this.vis.pass = null; this.visPass = null; this.vis2.pass = null;
     if (!T.post) { r.toneMapping = THREE.ACESFilmicToneMapping; return; }
     const w = this.W || window.innerWidth, h = this.H || window.innerHeight, pr = this.pr;
     const needDepth = !!(this.vis.cfg.rays || this.vis.cfg.dof);   // god rays / DOF read the scene depth
@@ -216,13 +217,14 @@ export class RenderFX {
     }
     if (T.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(w * pr * 0.5, h * pr * 0.5), 0.55, 0.7, 0.8); c.addPass(this.bloom); }
     this.visPass = this.vis.makePass(); c.addPass(this.visPass);   // V1-V4, V6, V7 in linear HDR, before tone mapping
+    { const p2 = this.vis2.makePass(); if (p2) c.addPass(p2); }   // Visual II pass: grade, lens flare, motion blur, status warp
     c.addPass(new OutputPass());
     if (T.grade) { this.grade = new ShaderPass(GradeShader); c.addPass(this.grade); }
     if (T.aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); c.addPass(this.fxaa); }
     if (T.aa === 'smaa') c.addPass(new SMAAPass());
     this.setPostSize();
   }
-  setPostSize() { if (this.vis) this.vis.resize(this.W, this.H, this.pr); if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (this.W * this.pr), 1 / (this.H * this.pr)); if (this.grade) { const u = this.grade.uniforms; u.uAspect.value = this.W / this.H; u.uRes.value.set(this.W * this.pr, this.H * this.pr); } }
+  setPostSize() { if (this.vis) this.vis.resize(this.W, this.H, this.pr); if (this.vis2) this.vis2.resize(); if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (this.W * this.pr), 1 / (this.H * this.pr)); if (this.grade) { const u = this.grade.uniforms; u.uAspect.value = this.W / this.H; u.uRes.value.set(this.W * this.pr, this.H * this.pr); } }
   resize(w, h) { this.W = w; this.H = h; this.r.setPixelRatio(this.pr || 1); if (this.composer) { this.composer.setPixelRatio(this.pr); this.composer.setSize(w, h); } this.setPostSize(); }
 
   rebuildRain() {
@@ -244,6 +246,7 @@ export class RenderFX {
 
   // ---- per-frame state: sky, light, fog, wetness, shadows (reads the game's own clock / weather, never writes game state)
   update(dt) {
+    this.vis2.pre(dt);   // photo mode / cinematic camera + fog restore, before anything reads the camera
     const g = this.g, sc = this.scene, cam = this.camera, clock = g.pack.clock, m = g.clock ? g.clock.min : 720;
     if (!(typeof window !== 'undefined' && window.__freezeFx)) this.t += dt; FX.time.value = this.t;   // __freezeFx: deterministic frames for tests (clouds, grain, rain)
     const f = clamp(g.f == null ? 1 : g.f, 0, 1), rain = clamp(g.rain || 0, 0, 1), under = !!g.underground;
@@ -296,6 +299,7 @@ export class RenderFX {
     }
     if ((this.scanT -= dt) <= 0) { this.scanT = 0.8; this.scan(); }
     this.vis.update(dt);   // visual polish effects (after everything above so it can layer on the light / sky state)
+    this.vis2.update(dt);  // Visual II (after vis: it adjusts fog, sky and the shared pass uniforms)
   }
 
   // snap the environment to what the current light wants (tests / after a time jump): no fade
