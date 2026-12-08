@@ -121,7 +121,7 @@ export function initMenus(g, X) {
   };
   // losing the pointer lock with nothing else open is how a browser shows "Esc": treat it as pause
   let hadLock = false; document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === g.canvas) { hadLock = true; return; } if (!hadLock) return; hadLock = false; setTimeout(() => { const a = document.activeElement; if (g.state === 'play' && !g.dead && !g.paused && !g.talking && ui.jr.hidden && ui.map.hidden && ui.inv.hidden && ui.sum.hidden && !X.modalOpen() && !(a && a.tagName === 'INPUT')) openPause(); }, 80); });
-  const origUpdate = g.update.bind(g); g.update = dt => { if (g.paused && g.state === 'play') return; origUpdate(dt); };
+  const origUpdate = g.update.bind(g); g.update = dt => { if (g.paused && g.state === 'play') return; origUpdate(Math.max(0, dt)); };   // first rAF timestamp can precede performance.now(): a negative dt froze the HUD refresh (updateHud._h)
 
   // ---------------------------------------------------------------- first-run onboarding
   function onboarding() {

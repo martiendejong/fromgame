@@ -6,7 +6,7 @@ export const CSS = `
 .rm *,.rm *::before,.rm *::after{animation:none!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:-1px;padding:0;border:0}
 #fxq{display:none!important}
-.zoomable{zoom:var(--ts)}
+.zoomable,#log,#inv{zoom:var(--ts)}
 .sr-only{position:absolute;left:-9999px}
 /* ---- legacy HUD becomes screen-reader/test only text; the new HUD draws from the same state ---- */
 #hud #clock,#hud #compass,#hud #stats,#hud #obj{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -48,14 +48,15 @@ kbd.k{display:inline-block;min-width:22px;padding:1px 6px;text-align:center;bord
 #blang{font-size:12px!important;min-width:0!important;letter-spacing:.1em!important;margin-top:10px;opacity:.7}
 /* ---- HUD ---- */
 #hudx{position:absolute;inset:0;pointer-events:none;z-index:5}
-#hudx .tl{position:absolute;left:16px;top:14px;display:flex;flex-direction:column;gap:7px;width:min(250px,44vw)}
+#hudx .tl::before{content:'';position:absolute;inset:-14px -34px -16px -18px;background:radial-gradient(ellipse at 20% 30%,rgba(0,0,0,.55),rgba(0,0,0,0) 72%);z-index:-1;pointer-events:none}
+#hudx .tl{position:absolute;z-index:0;isolation:isolate;left:16px;top:14px;display:flex;flex-direction:column;gap:7px;width:min(250px,44vw)}
 .bar{position:relative;height:7px;border-radius:4px;background:rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(232,226,212,.14);overflow:hidden}
 .bar i{display:block;height:100%;width:100%;border-radius:4px;transition:width .25s}
 .hpbar i{background:linear-gradient(90deg,var(--hp2),var(--hp))}
 .hpbar.low{animation:pulse 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 1px var(--hp),0 0 10px var(--hp)}}
 .brow{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#cfc8b6;text-shadow:0 1px 3px #000}
-.brow .bar{flex:1}.brow .n{flex:0 0 38px}.brow .x{flex:0 0 34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.brow .bar{flex:1}.brow .n{flex:0 0 38px}.brow .x{flex:0 0 34px;text-align:right;font-variant-numeric:tabular-nums;color:#d8d2c0;text-shadow:0 1px 3px #000}
 .torch i{background:var(--torch)}.fuel i{background:var(--fuel)}.tal i{background:var(--tal)}
 .pips{display:flex;gap:3px;flex:1;flex-wrap:wrap}.pips b{width:7px;height:11px;border-radius:2px;background:var(--ammo)}.pips b.e{background:rgba(255,255,255,.12)}
 #hudx .clock{display:flex;align-items:center;gap:9px;font-size:15px;text-shadow:0 1px 4px #000;margin-bottom:2px}
@@ -63,7 +64,7 @@ kbd.k{display:inline-block;min-width:22px;padding:1px 6px;text-align:center;bord
 #hudx .clock .sub{display:block;font-size:11px;color:var(--dim);letter-spacing:.08em}
 #hudx .clock .nt{color:var(--bad)}#hudx .clock .sf{color:var(--good)}
 #hudx .objx{font-size:13px;color:#d8c98a;text-shadow:0 1px 3px #000;margin-top:2px;max-width:min(360px,60vw)}
-#compassx{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(560px,60vw);height:62px}
+#compassx{position:absolute;right:auto;bottom:auto;left:50%;top:10px;transform:translateX(-50%);width:min(560px,60vw);height:62px}
 #promptx{pointer-events:none;position:absolute;left:50%;bottom:150px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.62);border:1px solid var(--line);padding:6px 14px 6px 8px;border-radius:20px;font-size:14px;text-shadow:0 1px 2px #000;transition:opacity .15s;white-space:nowrap;max-width:94vw}
 #promptx[hidden]{display:none}
 #promptx.plain{padding-left:14px}
@@ -108,7 +109,7 @@ kbd.k{display:inline-block;min-width:22px;padding:1px 6px;text-align:center;bord
 .person{display:flex;gap:9px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:7px;font-size:12px}
 .person .av{flex:0 0 34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .person.dead{opacity:.45;text-decoration:line-through}
-#board{width:100%;height:auto;display:block;border-radius:6px;background:radial-gradient(circle at 50% 50%,#1b1f25,#0c0e11)}
+#board{position:static!important;inset:auto!important;width:100%;height:auto;max-height:44vh;object-fit:contain;display:block;border-radius:6px;background:radial-gradient(circle at 50% 50%,#1b1f25,#0c0e11)}
 .legendrow{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:6px}.legendrow i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px}
 /* ---- map ---- */
 #map{z-index:30}
@@ -118,10 +119,10 @@ kbd.k{display:inline-block;min-width:22px;padding:1px 6px;text-align:center;bord
 #map .legx span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
 /* ---- summary card ---- */
 #summary{width:min(560px,94vw)!important;padding:0!important;overflow:hidden;z-index:30;border-radius:12px!important}
-.dawn{height:130px;position:relative;background:linear-gradient(#1c2a44 0,#7a5a6a 55%,#e8a868 100%);display:flex;align-items:flex-end;padding:14px 22px}
-.dawn svg{position:absolute;left:0;right:0;bottom:0;width:100%;height:70px}
-.dawn h3{position:relative;margin:0!important;font-weight:normal;font-size:26px;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-.dawn small{position:absolute;right:20px;top:14px;color:rgba(255,255,255,.8);letter-spacing:.1em}
+.dawn{height:130px;position:relative;background:linear-gradient(#1c2a44 0,#7a5a6a 55%,#e8a868 100%);display:flex;align-items:flex-start;padding:18px 22px}
+.dawn svg{position:absolute;left:0;right:0;bottom:0;width:100%;height:70px;z-index:1}
+.dawn h3{position:relative;z-index:2;margin:0!important;font-weight:normal;font-size:26px;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.dawn small{position:absolute;z-index:2;right:20px;top:20px;color:rgba(255,255,255,.8);letter-spacing:.1em}
 .sbody{padding:16px 22px 18px}
 .sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
 .stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;text-align:center}.stat b{display:block;font-size:24px;font-weight:normal}.stat span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
@@ -149,5 +150,7 @@ kbd.k{display:inline-block;min-width:22px;padding:1px 6px;text-align:center;bord
 #touch .tb.big{width:68px;height:68px}#touch .tb.on,#touch .tb:active{background:rgba(216,180,106,.5)}
 #touch .tm{position:absolute;top:52px;right:10px;display:flex;gap:8px;pointer-events:none}#touch .tm .tb{position:static;width:42px;height:42px;font-size:11px;pointer-events:auto}
 @media (max-width:760px){#hudx .tl{width:min(190px,48vw)}#compassx{width:min(300px,52vw)}#promptx{bottom:210px}#actform{display:none}#dlg{bottom:20px;width:calc(100vw - 20px)!important;grid-template-columns:56px 1fr}#dlg .portrait{width:56px;height:56px;font-size:22px}#log{bottom:150px!important}#subs{bottom:170px}#title .tw{padding:0 22px}}
-body.touch #log{left:210px!important;bottom:20px!important;width:min(520px,calc(100vw - 440px))!important}
+body.touch #actform{left:176px!important;width:min(420px,calc(100vw - 440px))!important;bottom:8px!important}
+body.touch #compassx{width:min(340px,38vw)}
+body.touch #log{left:176px!important;bottom:56px!important;width:min(420px,calc(100vw - 440px))!important}
 `;

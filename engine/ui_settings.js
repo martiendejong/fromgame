@@ -42,6 +42,7 @@ export function settingsPanel(g, onClose) {
   const select = (label, path, opts, conv = x => x) => { const r = $(`<div class="rowx"><label>${label}</label><select></select></div>`), s = r.querySelector('select'); for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); } s.value = String(get(path)); s.onchange = () => set(path, conv(s.value)); body.appendChild(r); };
   const pc = x => Math.round(x * 100) + '%';
   h(L('Graphics', 'Beeld')); select(L('Quality', 'Kwaliteit'), 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]);
+  if (g.fx && g.fx.urlForced) { const q = body.querySelector('select'); q.disabled = true; q.title = L('Set by ?q= in the address', 'Ingesteld door ?q= in het adres'); }
   slider(L('Field of view', 'Beeldhoek'), 'fov', 50, 95, 1, x => x + '°');
   h(L('Controls', 'Besturing')); slider(L('Mouse / stick sensitivity', 'Muis-/stickgevoeligheid'), 'sens', 0.2, 3, 0.05, x => x.toFixed(2) + 'x'); toggle(L('Invert vertical look', 'Verticaal omkeren'), 'invertY'); toggle(L('Gamepad', 'Gamepad'), 'gamepad');
   select(L('Touch controls', 'Touchbesturing'), 'touch', [['auto', 'Auto'], ['on', L('Always on', 'Altijd aan')], ['off', L('Off', 'Uit')]]);

@@ -16,7 +16,7 @@ try:
         ctx = b.new_context(viewport={'width': 1024, 'height': 576}); pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'favicon' not in m.text else None)
         shot = lambda n: pg.screenshot(path=os.path.join(OUT, f'ui_{n}.png'))
-        pg.goto(URL + '?q=low'); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=60000); pg.wait_for_timeout(2500)
+        pg.goto(URL); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=60000); pg.wait_for_timeout(2500)
         shot('01_title'); check('title visible', pg.evaluate("() => !window.__game.ui.title.hidden && !!document.querySelector('#title .tmenu')"))
         pg.click('#bset'); pg.wait_for_timeout(300); shot('02_settings'); check('settings panel', pg.evaluate("() => !!document.querySelector('#setp') && !!window.__settings"))
         pg.evaluate("() => { const r = document.querySelector('#setp input[type=range]'); r.value = 80; r.dispatchEvent(new Event('input', {bubbles:true})); }")
@@ -54,15 +54,15 @@ try:
         check('markers placed', pg.evaluate("() => (window.__game.flags.markers || []).length === 2"))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
         # dawn card
-        pg.evaluate("() => { const g = window.__game; g.clock.min = 6 * 60 + 39; g.lastMinute = -1; g.flags['dawn' + g.clock.day] = false; for (let i = 0; i < 80; i++) g.update(1/30); }"); pg.wait_for_timeout(300); shot('16_dawn'); check('dawn card', pg.evaluate("() => !window.__game.ui.sum.hidden && !!document.querySelector('#summary .dawn')"))
+        pg.evaluate("() => { const g = window.__game; g.clock.min = 6 * 60 + 39; g.lastMinute = -1; g.flags['dawn' + g.clock.day] = false; for (let i = 0; i < 80; i++) g.update(1/30); }"); pg.wait_for_function("() => !window.__game.ui.sum.hidden", timeout=20000); pg.wait_for_timeout(300); shot('16_dawn'); check('dawn card', pg.evaluate("() => !window.__game.ui.sum.hidden && !!document.querySelector('#summary .dawn')"))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
         # pause
         pg.keyboard.press('Escape'); pg.wait_for_timeout(300); shot('17_pause'); check('Esc opens pause', pg.evaluate("() => window.__game.paused === true && !!document.querySelector('#pausex')"))
         t0 = pg.evaluate("() => window.__game.clock.min"); pg.wait_for_timeout(800); check('time frozen while paused', pg.evaluate("(t) => window.__game.clock.min === t", t0))
         pg.click('#pausex [data-a=save]'); pg.wait_for_timeout(200); pg.click('.slot:nth-child(2) button'); pg.wait_for_timeout(200); shot('18_slots'); check('slot saved', pg.evaluate("() => !!JSON.parse(localStorage.getItem('from.slots') || '{}')[1]"))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.click('#pausex [data-a=set]'); pg.wait_for_timeout(200)
-        pg.evaluate("() => { const sel = document.querySelector('#setp select'); sel.value = 'medium'; sel.dispatchEvent(new Event('change', {bubbles:true})); document.querySelectorAll('#setp .sw input').forEach(i => { if (i.checked === false) { i.click(); } }); }"); pg.wait_for_timeout(600); shot('19_settings_ingame')
-        s = pg.evaluate("() => window.__settings"); check('settings: quality applied', s['quality'] == 'medium' and pg.evaluate("() => window.__game.fx.setting") == 'medium', s)
+        pg.evaluate("() => { const sel = document.querySelector('#setp select'); sel.value = 'low'; sel.dispatchEvent(new Event('change', {bubbles:true})); document.querySelectorAll('#setp .sw input').forEach(i => { if (i.checked === false) { i.click(); } }); }"); pg.wait_for_timeout(600); shot('19_settings_ingame')
+        s = pg.evaluate("() => window.__settings"); check('settings: quality applied', s['quality'] == 'low' and pg.evaluate("() => window.__game.fx.setting") == 'low', s)
         check('settings: accessibility classes', pg.evaluate("() => document.documentElement.classList.contains('cb') && document.documentElement.classList.contains('rm')"))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.keyboard.press('Escape'); pg.wait_for_timeout(200); check('resume via Esc', pg.evaluate("() => window.__game.paused === false && !document.querySelector('.modal')"))
         pg.wait_for_timeout(1200); shot('20_hud_cb')
@@ -77,15 +77,16 @@ try:
         pg.evaluate("() => { navigator.getGamepads = () => []; }")
         check('no page errors (desktop)', not errs, errs[:4]); errs.clear()
         # ---- touch / phone layout
+        pg.close(); ctx.close()
         tctx = b.new_context(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True, device_scale_factor=1); tp = tctx.new_page(); terrs = []
         tp.on('pageerror', lambda e: terrs.append(str(e)))
         tp.goto(URL + '?q=low&auto=1&at=town'); tp.wait_for_function("() => window.__game && window.__game.state === 'play'", timeout=60000); tp.wait_for_timeout(2500)
-        tp.screenshot(path=os.path.join(OUT, 'ui_22_touch.png')); check('touch controls visible on phone', tp.evaluate("() => !document.getElementById('touch').hidden && document.querySelectorAll('#touch .tb').length >= 8"))
+        tp.screenshot(path=os.path.join(OUT, 'ui_22_touch.png'), timeout=120000); check('touch controls visible on phone', tp.evaluate("() => !document.getElementById('touch').hidden && document.querySelectorAll('#touch .tb').length >= 8"))
         yaw0 = tp.evaluate("() => window.__game.camYaw")
         tp.evaluate("""() => { const lp = document.querySelector('#touch .look'); const mk = (t, x, y) => lp.dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: x, clientY: y, bubbles: true })); lp.setPointerCapture = () => {}; mk('pointerdown', 600, 200); mk('pointermove', 660, 200); }""")
         check('touch look pad turns the camera', tp.evaluate("(y) => Math.abs(window.__game.camYaw - y) > 0.05", yaw0))
         tp.evaluate("() => { const st = document.querySelector('#touch .stick'); st.setPointerCapture = () => {}; const r = st.getBoundingClientRect(); st.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, clientX: r.left + 66, clientY: r.top + 5, bubbles: true })); }"); tp.wait_for_timeout(300)
-        check('touch stick sets W', tp.evaluate("() => window.__game.keys.KeyW === true")); tp.screenshot(path=os.path.join(OUT, 'ui_23_touch_move.png'))
+        check('touch stick sets W', tp.evaluate("() => window.__game.keys.KeyW === true")); tp.screenshot(path=os.path.join(OUT, 'ui_23_touch_move.png'), timeout=120000)
         check('no page errors (touch)', not terrs, terrs[:4])
         b.close()
 finally:
