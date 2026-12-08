@@ -178,7 +178,7 @@ export function createWorld(pack) {
     W.group.add(S.buildPowerLines(poles, M.Builder, M.col)); for (const p of poles) addCircle(p.x, p.z, 0.25); }
   W.group.add(S.atmosphere(W)); W.lanternKit = S.lanternKit; W.ambient = createAmbient(W, W.group);   // ambient life: wind, fireflies, smoke, wildlife (engine/ambient_world.js)
   // ---------- buildings ----------
-  const door = 1.25, th = 0.35, glassMat = new THREE.MeshLambertMaterial({ color: 0x9db3be, transparent: true, opacity: 0.2, depthWrite: false });
+  const door = 1.25, th = 0.35, glassMat = new THREE.MeshLambertMaterial({ color: 0x9db3be, transparent: true, opacity: 0.2, depthWrite: false }); glassMat.userData.skyRefl = 0.9;   // Visual II: windows mirror the sky (fresnel)
   function frontAngle(p) { if (p.faceRoad) { let best = null, bd = 1e9; for (let i = 0; i < mainJoin; i++) { const q = mainPts[i], dd = Math.hypot(q[0] - p.at[0], q[1] - p.at[1]); if (dd < bd) { bd = dd; best = q; } } const fx = best[0] - p.at[0], fz = best[1] - p.at[1], L = Math.hypot(fx, fz) || 1; return Math.atan2(fx / L, fz / L) + (p.rot || 0); }
     const [x, z] = p.at, d = Math.hypot(x, z); const fx = d > 100 ? -x / d : 0, fz = d > 100 ? -z / d : (z < 0 ? 1 : -1); return Math.atan2(fx, fz) + (p.rot || 0); }
   function toWorld(p, lx, lz) { const a = p.a, c = Math.cos(a), s = Math.sin(a); return [p.at[0] + lx * c + lz * s, p.at[1] - lx * s + lz * c]; }
