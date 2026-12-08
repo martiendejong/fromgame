@@ -27,11 +27,11 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 20. DONE Witnesses remember; trust and fear per NPC; rumours via world-wide trust drops
 21. DONE Burial: bury the dead at the cemetery; graves with names; grief and trust effects
 22. DONE Day summary at dawn (who died, who arrived, what happened, weak talismans, trust)
-23. TODO Daily jobs (chop wood, cook, repair talismans) visible on the map
+23. DONE Daily jobs (chop wood, cook, repair talismans) visible on the map
 24. TODO NPC-to-NPC conversations and gossip lines (GM-generated)
-25. TODO Barter and trading
+25. DONE Barter and trading
 26. TODO Mourning scenes, funerals, sermons at the chapel
-27. TODO Boyd's rounds, checking talismans each dusk
+27. DONE Boyd's rounds, checking talismans each dusk
 28. TODO Colony House membership rules (earn your bed)
 29. TODO Sitting, leaning, eating idle animations
 30. TODO Children playing, Victor's drawings pinned up
@@ -62,7 +62,7 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 51. DONE Doors, windows with frames, talismans (take, place, strengthen), weapons, kick, shout, GTA-style consequences
 52. DONE Exploration map (M), cave map
 53. DONE Seeded story engine, event library, GM-added events, saves
-54. TODO Crafting (talismans from stone, torches), hunger and thirst (optional)
+54. DONE Crafting (talismans from stone, torches), hunger and thirst (optional)
 55. TODO Handheld radio, phone camera
 56. TODO Fire and lanterns as light sources
 57. TODO Spatial audio, footsteps, voices (TTS option)
@@ -72,8 +72,8 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 61. TODO Touch controls, gamepad, accessibility (subtitles for sounds)
 62. TODO Jump and climb, ladders
 63. TODO Vehicles: other cars, horn, headlight signalling
-64. TODO Throwables (rocks, bottles) to lure creatures
-65. TODO Traps (tripwires, bells) and alarms
+64. DONE Throwables (rocks, bottles) to lure creatures
+65. DONE Traps (tripwires, bells) and alarms
 
 ## E. World
 66. DONE Endless streamed terrain, rivers, lakes, ridges, undergrowth, procedural points of interest
@@ -92,7 +92,7 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 77. TODO Overheard NPC conversations, NPC memory of what they were told
 78. TODO Multiple endings, the control room, threads across days
 79. TODO World events (storm, outbreak, fire spread, power loss)
-80. TODO Replay seeds and shareable runs
+80. DONE Replay seeds and shareable runs
 81-100. TODO (see JengoWork board): animation polish (gun, melee, death), better models, interiors, more music and ambience, stealth takedowns, creature variants (children, alphas), item durability, talisman crafting recipes, NPC skills, colony building, siege events, rescue missions, cave exploration events, dialogue topics learned, photo clues, evidence board, secret doors, achievements, tutorial and onboarding, mod hooks for new world packs.
 
 ## Added after playtest feedback

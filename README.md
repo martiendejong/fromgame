@@ -22,6 +22,7 @@ GM_MOCK=1 node server/server.js                # fake game master for tests
 Open the page, click "New game", click the game to capture the mouse. `?scenario=thomas_alone&seed=5` forces an opening for testing.
 
 Controls: WASD move/drive, mouse look, F use/take/talk, hold R strengthen talisman, X put talisman down, click/V attack, K kick, 1/2/3 weapons, G shoot, B bandages, Y/H shout, Z sleep, L torch, Enter type what you do, M map, Tab journal, Esc back.
+Gameplay layer (`engine/play.js`): P actions menu (craft, gather, trunk, trade, repair; in the car: invite a passenger or ask someone to drive), T throw a stone/bottle (Shift = far), O drop passengers off (in the car) or place a trap (on foot), U horn, J headlights (auto/on/off), Space + steer at speed = handbrake drift. People may ask for a lift when you stop; say "can you drive me to the diner" to ride as a passenger. Difficulty comes from `window.__settings.difficulty` (relaxed, normal, hard, permadeath).
 
 ## Online and sign-in
 The server refuses to listen on anything but loopback unless `AUTH_MODE=iam` (sign-in with a Jengo IAM account, OpenID Connect + PKCE). See `DEPLOY.md` for the production setup and `tests/auth.mjs` for the 15 sign-in tests.
