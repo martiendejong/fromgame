@@ -9,6 +9,9 @@ errs = []
 SET = "const g=window.__game; g.inCar=false; g.camAuto=1e9; g.arr={stage:'done'}; g.npcs.forEach(n=>n.override={pos:[n.x,n.z],until:1e9}); g.weather.type='clear'; g.rain=0;"
 def cam(x, z, a, pitch=0.16, dist=7, t=800, extra=''):
     return SET + f"g.clock.min={t}; g.lastMinute={t}; g.player.x={x}; g.player.z={z}; g.player.a={a}; g.camYaw={a}+Math.PI; g.camPitch={pitch}; g.camDist={dist}; g.player.y=g.world.heightAt({x},{z});" + extra
+import math
+def face(dx, dz):   # player angle so that the camera looks towards (dx, dz): view bearing = 180 deg - a
+    return math.pi - math.atan2(dx, -dz)
 def ok(name, cond, info=''):
     print(('PASS ' if cond else 'FAIL ') + name, info); 
     if not cond: errs.append('ASSERT ' + name + ' ' + str(info))
@@ -49,7 +52,7 @@ try:
         shot('playground', cam(-30, -112, 2.3, 0.3, 8, t=800), 3000)
         shot('cemetery_night', cam(-110, -90, 3.14, 0.2, 9, t=1200), 3500)
         # ---- 5/6 farm, sites
-        shot('farm', cam(176, -20, 1.2, 0.3, 14, t=800, extra="g.world2.season.setSeason('summer', true);"), 3500)
+        shot('farm', cam(180, -12, face(29, -22), 0.3, 12, t=800, extra="g.world2.season.setSeason('summer', true);"), 3500)
         for nm, (x, z) in {'camp': (-250, -150), 'wreck': (270, 225), 'victim': (-205, -215), 'carved': (170, -252), 'plane': (300, 118)}.items():
             shot('site_' + nm, cam(x, z + 9, 3.14, 0.22, 9, t=800, extra="g.world2.season.setSeason('summer', true);"), 2500)
         # ---- 2/3 trails, bridges, boat
@@ -61,14 +64,30 @@ try:
         r2 = ev("""const g=window.__game, B=g.world2.boat; g.keys.KeyW=false; return JSON.stringify({aboard:B.aboard, x:B.x, z:B.z, v:B.v, py:g.player.y, h:g.world.heightAt(B.x,B.z)})""")
         print('boat', r, r2); d = json.loads(r2); ok('boat is rowable', d['aboard'] and d['h'] < -0.5, r2)
         shot('boat', "const g=window.__game; const B=g.world2.boat; g.camYaw=B.h; g.camPitch=0.3; g.camDist=7; g.clock.min=800;", 2000, flush=False)
-        ev("window.__game.world2.boat.leave()")
+        ev("window.__game.world2.boat.aboard = false")
         # ---- 12 terrain features: find the nearest feature of each type
         r = ev("""const g=window.__game; return JSON.stringify(g.world2.land.stats())""")
+        # ---- 12 features + crossings: find the nearest ones and look at them
+        found = json.loads(pg.evaluate("""async () => { const m = await import('/engine/w2_terrain.js'), out = {}; for (let R = 0; R < 14; R++) for (let cx = -R; cx <= R; cx++) for (let cz = -R; cz <= R; cz++) { if (Math.max(Math.abs(cx), Math.abs(cz)) !== R) continue; const f = m.featureAt(cx, cz); if (f && !out[f.type] && Math.abs(f.z) < 3000) out[f.type] = f; } const L = window.__game.world2.land; out.crossings = L.crossings.map(c => ({ x: c.x, z: c.z, a: c.a, ford: c.ford, id: c.id })); return JSON.stringify(out); }"""))
+        print('features', {k: (v if k == 'crossings' else [round(v['x']), round(v['z']), round(v['r'])]) for k, v in found.items()})
+        ok('feature types found', all(k in found for k in ['pond', 'hill', 'mesa', 'falls']), list(found))
+        for k in ['pond', 'hill', 'mesa', 'falls']:
+            f = found.get(k)
+            if not f: continue
+            th = f['a'] if k in ('mesa', 'falls') else 1.0; dist = 30 + f['r'] * 0.6
+            shot('feat_' + k, cam(f['x'] + dist * math.cos(th), f['z'] + dist * math.sin(th), face(-math.cos(th), -math.sin(th)), 0.2, 7, t=800, extra="g.world2.season.setSeason('summer', true);"), 3000)
+        for i, c in enumerate(found.get('crossings', [])[:2]):
+            shot('cross_%d_%s' % (i, 'ford' if c['ford'] else 'bridge'), cam(c['x'] - math.sin(c['a']) * 14, c['z'] - math.cos(c['a']) * 14, face(math.sin(c['a']), math.cos(c['a'])), 0.25, 8, t=800, extra="g.world2.season.setSeason('summer', true);"), 3000)
+            if i == 0:
+                r = ev("const g=window.__game, W=g.world; return JSON.stringify({y: W.bridgeY(%f, %f), h: W.heightAt(%f, %f)})" % (c['x'], c['z'], c['x'], c['z'])) if not only or 'none' not in only else '{}'
+                print('bridgeY', r)
         # ---- 4 caves
         r = ev("""const g=window.__game, T=g.world.tunnels; return JSON.stringify({rooms:T.rooms.map(r=>r.id), ent:Object.keys(T.entrances)})"""); print('tunnels', r)
         ok('new caves exist', all(k in r for k in ['lhcellar', 'grotto', 'cove', 'sinkhole']))
         for nm, ex in [('lighthouse', 'lhcellar'), ('sinkhole', 'sinkhole'), ('cove', 'cove')]:
-            shot('cave_' + nm, "const g=window.__game; g.enterTunnels('%s', true); g.clock.min=800;" % nm, 3500, flush=False)
+            ev("const g=window.__game; if (g.underground) g.leaveTunnels(Object.keys(g.world.tunnels.entrances)[0], true);")
+            room = {'lighthouse': 'lhcellar', 'sinkhole': 'sinkhole', 'cove': 'cove'}[nm]
+            shot('cave_' + nm, "const g=window.__game; g.leaveTunnels('%s', true); g.enterTunnels('%s', true); setTimeout(()=>{ const T=g.world.tunnels, r=T.rooms.find(q=>q.id=='%s'); g.player.x=T.nodes['%s'][0]-3; g.player.z=T.nodes['%s'][1]; g.player.a=-1.57; g.camYaw=g.player.a+Math.PI; g.camPitch=0.25; g.camDist=6; }, 900); g.clock.min=800;" % (nm, nm, room, room, room), 3500, flush=False)
         ev("const g=window.__game; g.leaveTunnels('lighthouse', true);")
         pg.wait_for_timeout(800)
         # ---- 11/13 far scenery and anim
