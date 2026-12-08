@@ -3,6 +3,7 @@ import { frame as peopleFrame } from './characters.js';
 import { RenderFX } from './render.js';
 import * as THREE from 'three';
 import { createWorld } from './world.js';
+import { createWorld2 } from './world2.js';   // World II (seasons, trails, farms, power/fuel, village streets, far scenery...)
 import * as M from './models.js';
 import { clamp, lerp, smoothstep, polyDist, fmtTime, rng, fbm } from './util.js';
 import { Director } from './director.js';
@@ -41,7 +42,7 @@ export class Game {
     { const n = 700, p = new Float32Array(n * 3), r = rng(5); for (let i = 0; i < n; i++) { const a = r() * 6.283, b = Math.acos(r() * 0.95), R = 900; p[i * 3] = Math.sin(b) * Math.cos(a) * R; p[i * 3 + 1] = Math.cos(b) * R; p[i * 3 + 2] = Math.sin(b) * Math.sin(a) * R; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); this.scene.add(this.stars); }
     this.fx = new RenderFX(this);   // render pipeline: tone mapping, IBL, shadows, post, sky (engine/render.js)
-    this.world = createWorld(pack); this.scene.add(this.world.group);
+    this.world = createWorld(pack); this.scene.add(this.world.group); this.world2 = createWorld2(this);
     this.audio = makeAudio(this); this.ui = buildUI(this); this.dir = new Director(this); this.story = new Story(this);
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
@@ -171,7 +172,7 @@ export class Game {
   }
   // ---- vertical movement: walk up and down stairs, step onto floors, jump, fall
   supportAt(x, z, y) {
-    const W = this.world, pl = W.placeAt(x, z), ground = pl ? pl.group.position.y + 0.09 : W.heightAt(x, z); if (!pl || !pl.stairs) return ground;   // inside a building the ground is its floor, not the terrain
+    const W = this.world, pl = W.placeAt(x, z), ground = pl ? pl.group.position.y + 0.09 : Math.max(W.heightAt(x, z), W.bridgeY ? W.bridgeY(x, z) : -1e9); if (!pl || !pl.stairs) return ground;   // inside a building the ground is its floor, not the terrain
     const fp = pl.fp, dx = x - pl.at[0], dz = z - pl.at[1], lx = dx * fp.c - dz * fp.s, lz = dx * fp.s + dz * fp.c, g0 = pl.group.position.y, lv = pl.levels, { sx0, sz0, sz1 } = pl.stairs, cand = [ground];
     for (let k = 1; k < lv.length; k++) {
       if (!(Math.abs(lx - sx0) < 0.9 && lz > sz0 && lz < sz1)) cand.push(g0 + pl.levelY(k) + 0.11);
@@ -314,6 +315,7 @@ export class Game {
   takeWard(w) { if (this.carried) { this.say('narrator', 'You already carry a talisman.'); return; } this.scene.remove(w.g); this.wards = this.wards.filter(o => o !== w); this.carried = { hp: w.hp }; this.items.push('Talisman'); }
   wardList() { const l = this.wards.filter(w => w.hp > 0); if (this.carried && this.carried.hp > 0 && !this.inCar) { this.carriedWard = this.carriedWard || { carried: true }; this.carriedWard.x = this.player.x; this.carriedWard.z = this.player.z; l.push(this.carriedWard); } return l; }
   useThing(it) {
+    if (it.onUse) return it.onUse(this, it);   // World II interactables carry their own handler
     const T = this.world.tunnels;
     switch (it.kind) {
       case 'level': { this.player.level = it.to; if (it.dest) { this.player.x = it.dest[0]; this.player.z = it.dest[1]; } this.say('system', it.to > it.level ? 'You climb the stairs.' : 'You go down the stairs.'); this.audio.thump(0.3, 160); return; }
@@ -905,7 +907,7 @@ export class Game {
     const fw = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), rt = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     if (this.talking || this.sleeping || this.dead) { p.speed = 0; return; }
     const cy = this.camYaw, fx = -Math.sin(cy), fz = -Math.cos(cy), rx = Math.cos(cy), rz = -Math.sin(cy); let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const L = Math.hypot(mx, mz);
-    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; if (k.KeyC) sp = 2.0; if (W.heightAt(p.x, p.z) < -0.6) sp *= 0.55; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive && !n.ride), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } if (W.heightAt(r[0], r[1]) < -2.4) { r[0] = p.x; r[1] = p.z; if (!(this.waterMsg > 0)) { this.waterMsg = 8; this.say('narrator', 'The water is too deep and far too cold.'); } } p.x = r[0]; p.z = r[1]; }
+    let sp = 0; if (L > 0.01) { mx /= L; mz /= L; sp = k.ShiftLeft ? 2.2 : 4.4; if (k.ControlLeft) sp = 5.6; if (k.KeyC) sp = 2.0; if (W.heightAt(p.x, p.z) < -0.6 && !(W.bridgeY && W.bridgeY(p.x, p.z) > -1e8)) sp *= 0.55; const ta = Math.atan2(-mx, -mz); p.a += angDiff(p.a, ta) * Math.min(1, dt * 12); let r = W.collide(p.x + mx * sp * dt, p.z + mz * sp * dt, 0.38); for (const o of [...this.npcs.filter(n => n.alive && !n.ride), ...this.extra]) { const dx = r[0] - o.x, dz = r[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-4) { r[0] = o.x + dx / d * 0.8; r[1] = o.z + dz / d * 0.8; } } { const q = this.pushOutOfCar(r[0], r[1], 0.38); r[0] = q[0]; r[1] = q[1]; } if (W.heightAt(r[0], r[1]) < -2.4 && !(W.bridgeY && W.bridgeY(r[0], r[1]) > -1e8)) { r[0] = p.x; r[1] = p.z; if (!(this.waterMsg > 0)) { this.waterMsg = 8; this.say('narrator', 'The water is too deep and far too cold.'); } } p.x = r[0]; p.z = r[1]; }
     p.speed = sp; this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0 && sp > 5) { this.stepT = 0.6; this.makeNoise(p.x, p.z, 16); } if (this.keys.KeyC) sp = Math.min(sp, 2.2); p.t += dt * (sp > 0 ? 1 : 0); p.h.pose(p.t, sp); if (this.weapon && this.weapon !== 'fists') { p.h.parts.armR.rotation.x = -1.45 + (this.recoil > 0 ? this.recoil * 1.2 : 0); if (this.recoil > 0) this.recoil -= dt; } else if (this.punchT > 0) { this.punchT -= dt; p.h.parts.armR.rotation.x = -Math.sin((1 - this.punchT / 0.28) * Math.PI) * 1.9; }
     if (this.kickT > 0) { this.kickT -= dt; p.h.parts.legR.rotation.x = -Math.sin((1 - this.kickT / 0.35) * Math.PI) * 1.5; } if (p.h.syncPlayer) p.h.syncPlayer(this); this.verticalStep(dt); p.h.group.position.set(p.x, p.y, p.z); p.h.group.rotation.y = p.a;
     if (this.prayAt > 0 || k.KeyR) { const t = this.nearTalisman(); if (t) { t.hp = Math.min(100, t.hp + 7 * dt); if (this.world.places[t.place].barrier) this.world.places[t.place].barrier.off = false; } else if (this.carried) this.carried.hp = Math.min(100, this.carried.hp + 5 * dt); this.prayAt = Math.max(0, this.prayAt - dt); }
@@ -968,9 +970,9 @@ export class Game {
     // first-town beat
     const dc = Math.hypot(this.player.x, this.player.z - 30); if (!this.flags.arrivedTown && dc < 270 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
     if (this.flags.vanDone && !this.flags.turned && this.inCar && Math.cos(this.car.a) < -0.6 && this.car.v > 3) { this.flags.turned = true; this.say('narrator', this.lang === 'nl' ? BEAT_NL.turnback : this.pack.beats[2].text); this.setObjective(this.lang === 'nl' ? 'Volg de weg terug en zoek mensen.' : 'Follow the road back and look for people.'); }
-    this.weatherUpdate(dt); this.stepWorldBits(dt);
+    this.weatherUpdate(dt); this.stepWorldBits(dt); if (this.world2) this.world2.tick(dt);
     if (this.sleeping && this.sleepUntil && this.clock.abs >= this.sleepUntil) { this.sleeping = false; this.timeMult = 1; this.sleepUntil = 0; }
-    this.computeInteract(); if (dead) this.deathScene(rdt); else this.updateCamera(dt); this.updateLight(dt); if (!this.underground) this.world.updateForest(this.camera.position.x, this.camera.position.z, 410); if (this.world.crows) this.world.crows.userData.update(this.time);
+    this.computeInteract(); if (dead) this.deathScene(rdt); else this.updateCamera(dt); this.updateLight(dt); if (this.world2) this.world2.postLight(dt); if (!this.underground) this.world.updateForest(this.camera.position.x, this.camera.position.z, 410); if (this.world.crows) this.world.crows.userData.update(this.time);
     this.tension = Math.max(0.05, this.tension - dt * 0.004);
     const cn = this.nearestCreature(this.player.x, this.player.z, 200); this.audio.update(dt, { rain: this.rain, night: this.isNight() ? 1 : 0, tension: this.tension, inCar: this.inCar, speed: this.car.v, creatureNear: cn ? Math.hypot(cn.x - this.player.x, cn.z - this.player.z) : 0 }); this.audio.frame(dt);
     this.ui.tickBubbles(dt); this.updateHud(dt);
@@ -1075,7 +1077,7 @@ export class Game {
   emerge(c) { const e = this.world.tunnels.entrances[c.leaveExit]; if (!e) return; c.ug = false; c.x = e.surface[0] + (Math.random() - 0.5) * 2; c.z = e.surface[1] + (Math.random() - 0.5) * 2; c.route = null; c.leaveExit = null; c.spot = null; c.tgt = null; }
   makeNoise(x, z, r) { r *= 1 - 0.4 * this.rain; for (const c of this.creatures) if (!(c.down > 0) && Math.hypot(c.x - x, c.z - z) < r) { c.alertT = Math.max(c.alertT || 0, 6); c.alertPos = [x, z]; } }
   drawTunnelMap() {
-    const cv = this.ui.map.querySelector('canvas'), ctx = cv.getContext('2d'), S = cv.width, T = this.world.tunnels, P = this.player, N = 76, cs = S / N; this.ugSeen = this.ugSeen || new Set(); ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, S, S);
+    const cv = this.ui.map.querySelector('canvas'), ctx = cv.getContext('2d'), S = cv.width, T = this.world.tunnels, P = this.player, N = T.n || 76, cs = S / N; this.ugSeen = this.ugSeen || new Set(); ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, S, S);
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const wx = 40000 + (x + 0.5) * 2.5, wz = 40000 + (z + 0.5) * 2.5; if (this.ugSeen.has(x * 100 + z) && T.isFloor(wx, wz)) { ctx.fillStyle = '#4a463e'; ctx.fillRect(x * cs, z * cs, cs + 0.5, cs + 0.5); } }
     ctx.font = '12px Georgia'; ctx.textAlign = 'center'; for (const r of T.rooms) { const x = 40000 + (r.cx + 0.5) * 2.5, z = 40000 + (r.cz + 0.5) * 2.5; if (this.ugSeen.has(r.cx * 100 + r.cz) || this.ugSeen.has((r.cx + 2) * 100 + r.cz)) { ctx.fillStyle = '#e8d8b0'; ctx.fillText(r.name, (x - 40000) / 2.5 * cs, (z - 40000) / 2.5 * cs); } }
     for (const k in T.entrances) { const e = T.entrances[k]; if (this.ugSeen.has(Math.floor((e.stairs[0] - 40000) / 2.5) * 100 + Math.floor((e.stairs[1] - 40000) / 2.5))) { ctx.fillStyle = '#80d0ff'; ctx.beginPath(); ctx.arc((e.stairs[0] - 40000) / 2.5 * cs, (e.stairs[1] - 40000) / 2.5 * cs, 5, 0, 7); ctx.fill(); ctx.fillText('exit: ' + e.name, (e.stairs[0] - 40000) / 2.5 * cs, (e.stairs[1] - 40000) / 2.5 * cs - 8); } }

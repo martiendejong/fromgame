@@ -46,12 +46,12 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 37. TODO Bottle tree messages
 38. TODO Clinic: healing, autopsy of a creature with Jade
 39. TODO Playable hidden puzzle (inverted tree hatch, control room)
-40. TODO Water supply, generator, power outages
+40. DONE Water supply (hand pump, electric pump with tank), generator shed with fuel, street lamps that need power, outage hook `from:power` (round 2, engine/w2_utils.js)
 41. TODO Church interior events
 42. TODO Colony House rooms and roles
-43. TODO Fuel station and fuel scarcity
+43. DONE Fuel station: three pumps with their own stock (one dry), power needed (hand-crank gives half), refuel car.fuel and other vehicles, fill fuel cans, `from:fuel` deliveries (round 2)
 44. DONE Weather: clear, fog, rain with thunder at night
-45. TODO Seasons
+45. DONE Seasons: spring/summer/autumn/winter per run seed, advancing every 3 days: leaf colours, bare trees, snow on ground and roofs, frost, light, falling snow/leaves/petals (round 2, engine/w2_season.js)
 
 ## D. Interactivity and systems
 46. DONE Inventory (I) with eat, use, equip, drop, study, barricade, refuel
@@ -77,12 +77,12 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 
 ## E. World
 66. DONE Endless streamed terrain, rivers, lakes, ridges, undergrowth, procedural points of interest
-67. TODO Trails and dirt roads to points of interest
-68. TODO Bridges and fords, boats
+67. DONE Trails to the cabin, ruined church, altars, mine, barn, water tower, cemetery and cave; worn footpaths between the village houses (round 2)
+68. DONE Bridges and fords where trails cross water (walkable decks, stepping stones), a rowing boat on the lake (W/S row, A/D turn) (round 2)
 69. DONE Wildlife (deer that graze and bolt, rabbits, bird flocks that burst out of trees), fireflies at dusk, pollen by day (engine/wildlife.js, engine/ambient_world.js)
 70. DONE Wind gusts that travel across the land, cloud shadows on the ground, chimney smoke that follows the wind (water ripples and moon phases still TODO)
 71. DONE Terrain colour blend (dry grass, soil, silty bank, dark wet shore edge), finer detail normal, ground cover per biome (flowers, mushrooms, reeds, rock clusters, branches, moss)
-72. TODO More caves and a lighthouse cellar
+72. DONE Four more caves (lighthouse cellar, glowing grotto, smugglers' cove, sinkhole) with their own props and three new ways down (round 2)
 73. DONE Chunk building spread over frames (generator job queue, W.buildMs per frame); LOD still as before
 
 ## F. Narrative and the game master

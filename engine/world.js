@@ -7,6 +7,7 @@ import * as M from './models.js';
 import { buildTunnels } from './tunnels.js';
 import * as S from './scenery.js';
 import { createAmbient } from './ambient_world.js';
+import { terrainDelta, setAvoid } from './w2_terrain.js';   // World II: ponds, hills, mesas (pure function of x,z)
 
 const CELL = 16;
 export function createWorld(pack) {
@@ -25,6 +26,7 @@ export function createWorld(pack) {
     { id: 'bottles', pts: smoothPath([[-4, 60], [-60, 70], [-100, 80], [-114, 86]], 5), w: 2.8, col: 0x574a38 },
   ];
   // ---------- height ----------
+  setAvoid(pack.places.map(p => p.at));
   const colony = pack.places.find(p => p.id === 'colony'), radio = pack.places.find(p => p.id === 'radiotower'), lake = pack.lake;
   // Endless terrain from fractal (value) noise. Rivers, lakes and far ridges only appear away from the town and the road corridors, so the authored map stays intact.
   const corridor = (x, z) => { // 1 = free to carve, 0 = keep clear (arrival road, exit roads, town)
@@ -43,6 +45,7 @@ export function createWorld(pack) {
     if (open > 0) {
       const rn = Math.abs(fbm(x / 520 + 11, z / 520 - 7, 91) - 0.5); h -= (1 - smoothstep(0.012, 0.045, rn)) * open * 4.2;      // rivers
       const ln = fbm(x / 1100 + 5, z / 1100 + 9, 77); h -= (1 - smoothstep(0.22, 0.29, ln)) * open * 7;                             // lakes
+      h = terrainDelta(x, z, h, open * smoothstep(0.03, 0.09, rn) * smoothstep(0.29, 0.36, ln));   // World II features stay off rivers and lakes
     }
     { const nr = 1 - corridor(x, z); if (nr > 0) h = lerp(h, Math.max(h, 0.55), nr); } // roads never run through water
     const ch = Math.hypot(x - colony.at[0], z - colony.at[1]); h += 15 * Math.exp(-(ch * ch) / (2 * 70 * 70)); h = lerp(h, colony.elevated, 1 - smoothstep(26, 62, ch));
@@ -63,7 +66,7 @@ export function createWorld(pack) {
     for (let cx = Math.floor((x - R) / CELL); cx <= Math.floor((x + R) / CELL); cx++) for (let cz = Math.floor((z - R) / CELL); cz <= Math.floor((z + R) / CELL); cz++) put(cx, cz, o);
     return o;
   };
-  W.addObb = addObb; W.addCircle = addCircle; W.colLevel = 0;   // interior walls and furniture only collide with people on their own floor
+  W.addObb = addObb; W.addCircle = addCircle; W.removeCollider = removeCollider; W.colLevel = 0;   // interior walls and furniture only collide with people on their own floor
   // resolve a circle (x,z,r); creatures also collide with barriers (talisman lines). returns [x,z,hit]
   W.collide = (x, z, r, creature = false, npc = false) => {
     let hit = false;
@@ -172,6 +175,7 @@ export function createWorld(pack) {
   { const RC = 90, grid = new Map(), add = (pts, w) => { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], m = 72, x0 = Math.floor((Math.min(a[0], b[0]) - m) / RC), x1 = Math.floor((Math.max(a[0], b[0]) + m) / RC), z0 = Math.floor((Math.min(a[1], b[1]) - m) / RC), z1 = Math.floor((Math.max(a[1], b[1]) + m) / RC), seg = [a[0], a[1], b[0], b[1], w / 2];
       for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const k = cx * 100003 + cz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(seg); } } };
     add(roadCoarse, road.width); for (const s of streets) add(s.pts.length > 40 ? s.pts.filter((_, i) => i % 2 === 0 || i === s.pts.length - 1) : s.pts, s.w);
+    W.roadAdd = (pts, w) => add(pts, w);   // World II: trails register here so the forest keeps clear of them
     W.roadDist = (x, z) => { const l = grid.get(Math.floor(x / RC) * 100003 + Math.floor(z / RC)); if (!l) return 99; let best = 99; for (const [ax, az, bx, bz, hw] of l) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - (ax + dx * u), z - (az + dz * u)) - hw; if (d < best) best = d; } return best; }; }
   // ---------- power lines along the arrival road and the town road (the copy at the loop seam gets identical poles) ----------
   { const pA = S.powerLines(roadPath, heightAt, 1, 46, 6.2, 9), pT = S.powerLines(mainSm, heightAt, 1, 46, 6.2, 9), pC = pA.map(p => ({ ...p, z: p.z + LP.P, y: heightAt(p.x, p.z + LP.P) })), poles = pA.concat(pT, pC);
