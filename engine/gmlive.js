@@ -48,7 +48,8 @@ export function installGmLive(g) {
     item(c) { g.items.push(str(c.name, 40)); g.say('narrator', 'You find: ' + str(c.name, 40)); },
     blackout(c) { g.blackout(num(c.sec, 3, 1, 12)); },
     building(c) {
-      const def = KINDS[str(c.kind, 12)] || KINDS.cabin, [x, z] = spot(c, 40), y = W.heightAt(x, z); if (y < -0.5) return;   // not in a lake
+      const def = KINDS[str(c.kind, 12)] || KINDS.cabin; let x, z, y = -9; for (let k = 0; k < 14 && y < -0.3; k++) { const cc = k ? { ...c, bearing: num(c.bearing, 0, -720, 720) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 12, dist: num(c.dist, 120, 40, 900) * (0.8 + (k % 3) * 0.2) } : c; [x, z] = spot(cc, 40); y = W.heightAt(x, z); if (y >= -0.3 && W.roadDist && W.roadDist(x, z) < 12) y = -9; }   // not in a lake, not on the road: nudge the spot
+      if (y < -0.3) { S.log.push('GM building failed: only water here'); return; }
       const o = def.make(); o.position.set(x, y, z); o.rotation.y = Math.random() * 6.28; g.scene.add(o); const col = W.addCircle(x, z, def.r);
       const bc = c.beacon === false ? null : beacon(x, z, y, def.light || 0x9ec0ff); if (bc) g.scene.add(bc);
       const poi = { x, z, kind: str(c.kind, 12), name: { en: str(c.name, 60) || def.name, nl: str(c.name, 60) || def.name }, desc: str(c.desc, 400) || def.desc, id: 'poi:gm' + (++S.seq), gm: true, objs: [o, bc, col] };
