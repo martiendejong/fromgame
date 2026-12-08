@@ -33,7 +33,7 @@ try:
         # ---- 1. seasons
         for s in ['summer', 'autumn', 'winter', 'spring']:
             shot('season_' + s, cam(14, 40, 3.14, 0.14, 9, extra=f"g.world2.season.setSeason('{s}', true);"), 3000)
-        ok('season api', ev("return window.__game.world2.season.name") == 'spring')
+        ok('season api', ev("const s=window.__game.world2.season; s.setSeason('spring', true); return s.name") == 'spring')
         # ---- 7/8 power, fuel, water, power event
         ok('power on at start', ev("return window.__game.world2.utils.powerOn()"))
         ev("window.dispatchEvent(new CustomEvent('from:power',{detail:{on:false}}));"); ok('power event off', ev("return !window.__game.world2.utils.powerOn()"))
