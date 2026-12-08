@@ -18,11 +18,11 @@ try:
           // ---------------- G1 passengers
           T('pax', () => {
             const o = {}, pool = ['kenny', 'donna', 'sara', 'jade', 'tabitha', 'julie', 'ethan', 'fatima', 'jim'].map(by).filter(Boolean).filter(n => !(n.items || []).some(i => i.startsWith('Keys'))), [a, b2, c, d] = pool; o.names = [a, b2, c, d].map(n => n && n.id); for (const n of [a, b2, c, d]) { n.trust = 3; n.x = 0; n.z = 6; n.override = { pos: [0, 6], until: 1e9 }; }
-            g.car.x = 3; g.car.z = 3; g.car.a = 1.57; g.car.v = 0; g.player.x = 2; g.player.z = 8; step(2); g.enterCar(); step(2);
+            g.car.x = 4; g.car.z = -4; g.car.a = 1.57; g.car.v = 0; g.player.x = 3; g.player.z = 1;   // free spot (a street lamp from World II sits near 2,2) step(2); g.enterCar(); step(2);
             o.invited = P.invite(a); o.invite2 = P.invite(b2); o.invite3 = P.invite(c); step(240); o.riders = g.npcs.filter(n => n.ride).map(n => n.id); o.seats = g.npcs.filter(n => n.ride).map(n => n.ride.seat);
             o.full = P.invite(d); o.fullLine = 'ok'; step(240); o.ridersAfterFull = g.npcs.filter(n => n.ride).length; o.hiddenSeated = g.npcs.filter(n => n.ride).every(n => n.h.group.visible === false);
             // moves with the car
-            g.car.v = 10; step(90); o.rideDist = Math.max(...g.npcs.filter(n => n.ride).map(n => Math.hypot(n.x - g.car.x, n.z - g.car.z))); o.moved = Math.hypot(g.car.x - 3, g.car.z - 3);
+            g.car.v = 10; step(90); o.rideDist = Math.max(...g.npcs.filter(n => n.ride).map(n => Math.hypot(n.x - g.car.x, n.z - g.car.z))); o.moved = Math.hypot(g.car.x - 4, g.car.z + 4);
             // speed fear and comments
             const t0 = a.trust; const p0 = g.pathAt(300), p1 = g.pathAt(312); o.road = [p0, p1]; for (let i = 0; i < 12; i++) { g.car.x = p0[0]; g.car.z = p0[1]; g.car.a = Math.atan2(-(p1[0] - p0[0]), -(p1[1] - p0[1])); g.car.v = 30; g.car.hp = 100; step(10); } g.car.x = 3; g.car.z = 3; g.car.a = 1.57; o.speedFear = Math.max(...g.npcs.filter(n => n.ride).map(n => n.ride.fear)); o.trustAfterSpeed = [t0, a.trust]; o.stillRiding = g.npcs.filter(n => n.ride).length;
             g.car.x = 3; g.car.z = 3; g.car.hp = 100; g.car.broken = false; g.car.crashCd = 0; g.car.v = 0; for (const n of g.npcs) if (n.ride) n.ride.fear = 0;
