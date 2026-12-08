@@ -4,6 +4,7 @@
 //   car audio, combat/creature sounds, heartbeat, thunder, stingers, optional TTS and a master mixer.
 // Everything is safe without an AudioContext (headless tests): every public method is a no-op then, and nothing throws.
 // opts.ctx lets tests inject an OfflineAudioContext.
+import { makeAudio2 } from './audio2.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 function hash(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
 const NINE = { semis: [0, 3, 7, 5, 3, -2, 0, 7, 12], beats: [0.5, 0.5, 0.7, 0.5, 0.5, 0.7, 0.6, 0.7, 1.8] };   // the nine-note melody of the bottle tree (A minor)
@@ -11,7 +12,7 @@ const HORN_KEY = 'KeyU';   // J = headlights (play.js); play.js also reacts to U
 if (typeof window !== 'undefined') window.__audioHorn = true;
 
 export function makeAudio(game, opts = {}) {
-  let ctx = null, master, comp, sfx, music, amb, verbA, verbC, noise = {}, L = { x: 0, y: 1.6, z: 0 }, env = 'out', envMix = { out: 1, in: 0, cave: 0 }, muted = false, started = false, gestureHooked = false;
+  let ctx = null, master, comp, sfx, music, amb, verbA, verbC, noise = {}, L = { x: 0, y: 1.6, z: 0 }, env = 'out', envMix = { out: 1, in: 0, cave: 0 }, muted = false, started = false, gestureHooked = false, X2 = null, recOsc = null;
   const stats = { nodes: 0, voices: 0, errors: 0, played: {}, lastError: '' };
   const S = { master: 0.8, music: 0.6, sfx: 1, voice: 0, tts: false, volVoice: 1 };
   const st = { heart: 0, breath: 3, drip: 2, bird: 3, owl: 25, far: 40, cricketLvl: 0, nightF: 0, step: 0, stepSide: 1, growlBudget: 0, setT: 0, motifT: 20, dawnDay: -1, wasInCar: false, sumShown: false, dead: false, hp: 100, thunderAt: 0, thunderFb: 0, lastThunder: 0, pendCreak: -9, doorMoved: false, musicLvl: 0, rpm: 0.2, gear: 1, tts: null };
@@ -24,7 +25,7 @@ export function makeAudio(game, opts = {}) {
   const wake = () => safe('resume', () => { if (ctx && !ctx.startRendering && ctx.state === 'suspended' && ctx.resume) { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); } });
   const G = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; stats.nodes++; return n; };
   const F = (type, f, q = 1) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; stats.nodes++; return n; };
-  const O = (type, f) => { const n = ctx.createOscillator(); n.type = type; n.frequency.value = f; stats.nodes++; return n; };
+  const O = (type, f) => { const n = ctx.createOscillator(); n.type = type; n.frequency.value = f; stats.nodes++; if (recOsc) recOsc.push(n); return n; };
   const B = (buf, loop = true) => { const n = ctx.createBufferSource(); n.buffer = buf; n.loop = loop; stats.nodes++; return n; };
   const setT = (p, v, tc = 0.4) => { try { p.setTargetAtTime(v, ctx.currentTime, tc); } catch { p.value = v; } };
   const adsr = (gn, t, a, peak, dur) => { gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(Math.max(0.0002, peak), t + a); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
@@ -43,11 +44,11 @@ export function makeAudio(game, opts = {}) {
   // ---- a tone and a noise burst, both with an envelope, into a destination node ----
   function tone(o) {
     const t = o.t ?? T0(), os = O(o.type || 'sine', o.f0); os.frequency.setValueAtTime(o.f0, t); if (o.f1) os.frequency.exponentialRampToValueAtTime(Math.max(1, o.f1), t + o.dur); if (o.detune) os.detune.value = o.detune;
-    const gn = G(0); adsr(gn, t, o.a ?? 0.005, o.gain ?? 0.2, o.dur); let tail = os; if (o.filter) { const f = F(o.filter, o.ff || 1000, o.q || 1); os.connect(f); tail = f; } tail.connect(gn); gn.connect(o.dest || sfx); os.start(t); os.stop(t + o.dur + 0.05); stats.voices++; return gn;
+    const gn = G(0); adsr(gn, t, o.a ?? 0.005, o.gain ?? 0.2, o.dur); let tail = os; if (o.filter) { const f = F(o.filter, o.ff || 1000, o.q || 1); os.connect(f); tail = f; } tail.connect(gn); gn.connect(o.dest || sfx); os.start(t); os.stop(t + o.dur + 0.05); stats.voices++; if (X2) X2.track(os, gn, t, o.dur, o.gain ?? 0.2); return gn;
   }
   function nz(o) {
     const t = o.t ?? T0(), s = B(noise[o.buf || 'white']), f = F(o.filter || 'bandpass', o.f0 ?? 1000, o.q ?? 0.8); f.frequency.setValueAtTime(o.f0 ?? 1000, t); if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t + o.dur);
-    const gn = G(0); adsr(gn, t, o.a ?? 0.004, o.gain ?? 0.2, o.dur); s.connect(f); f.connect(gn); gn.connect(o.dest || sfx); s.start(t, Math.random() * 1.5); s.stop(t + o.dur + 0.05); stats.voices++; return gn;
+    const gn = G(0); adsr(gn, t, o.a ?? 0.004, o.gain ?? 0.2, o.dur); s.connect(f); f.connect(gn); gn.connect(o.dest || sfx); s.start(t, Math.random() * 1.5); s.stop(t + o.dur + 0.05); stats.voices++; if (X2) X2.track(s, gn, t, o.dur, o.gain ?? 0.2); return gn;
   }
 
   // ---- spatialisation: listener follows the camera; panner + distance low-pass + occlusion ----
@@ -65,7 +66,7 @@ export function makeAudio(game, opts = {}) {
     try { const P = g.player; if (g.clearShot && P && !g.clearShot(P.x, P.z, x, z)) o = 1; const pa = g.world.placeAt(P.x, P.z), pb = g.world.placeAt(x, z); if (pa !== pb) o = Math.max(o, (pa && pa.door && pa.door.open > 0.3) || (pb && pb.door && pb.door.open > 0.3) ? 0.45 : 0.9); } catch { /* fine */ }
     return o;
   }
-  function wetSend(inp, amt) { if (amt <= 0.001) return; const s = G(amt); inp.connect(s); s.connect(env === 'cave' ? verbC : verbA); }
+  function wetSend(inp, amt) { if (amt <= 0.001) return; const s = G(amt); inp.connect(s); s.connect(X2 && X2.rvIn ? X2.rvIn : env === 'cave' ? verbC : verbA); }
   // o: {at:[x,z,y], wet, pan, bus, occl, ref, roll, gain}; returns a gain node to connect sources into
   function dest(o = {}) {
     const out = G(o.gain ?? 1), bus = o.bus || sfx; let wet = o.wet ?? 0;
@@ -94,6 +95,7 @@ export function makeAudio(game, opts = {}) {
     verbA = ctx.createConvolver(); verbA.buffer = makeIR(1.9, 2.6, 0.5); const ra = G(0.9); verbA.connect(ra); ra.connect(master); stats.nodes += 1;
     verbC = ctx.createConvolver(); verbC.buffer = makeIR(4.2, 2.0, 0.28); const rc = G(1); verbC.connect(rc); rc.connect(master); stats.nodes += 1;
     buildBeds(); buildMusic(); buildCar();
+    X2 = makeAudio2(host); safe('a2build', () => X2.build());
   }
   function loopSrc(buf, filt, f, q, bus, g0 = 0) { const s = B(noise[buf]), fl = F(filt, f, q), gn = G(g0); s.connect(fl); fl.connect(gn); gn.connect(bus || amb); s.start(0, Math.random() * 2); return { s, fl, gn }; }
   function lfo(type, f, depth, target, offset) { const o = O(type, f), d = G(depth); o.connect(d); d.connect(target); o.start(); return { o, d }; }
@@ -108,13 +110,13 @@ export function makeAudio(game, opts = {}) {
     for (const k in beds) if (beds[k].gn) beds[k].gn.gain.value = 0;
   }
   function buildMusic() {
-    const m = beds.mus = { out: G(0), lp: F('lowpass', 500, 0.7), drone: G(0.5), pad: G(0), dis: G(0), hi: G(0) };
+    recOsc = []; const m = beds.mus = { oscs: recOsc, out: G(0), lp: F('lowpass', 500, 0.7), drone: G(0.5), pad: G(0), dis: G(0), hi: G(0) };
     m.lp.connect(m.out); m.out.connect(music); m.drone.connect(m.lp); m.pad.connect(m.lp); m.dis.connect(m.lp); m.hi.connect(m.out);
     for (const [f, d] of [[55, -6], [55, 7], [110.2, 0]]) { const o = O('sawtooth', f); o.detune.value = d; const g = G(0.18); o.connect(g); g.connect(m.drone); o.start(); } { const o = O('sine', 27.5), g = G(0.5); o.connect(g); g.connect(m.drone); o.start(); }
     for (const f of [220, 261.6, 329.6]) { const o = O('triangle', f), g = G(0.12); o.connect(g); g.connect(m.pad); o.start(); lfo('sine', rnd(0.03, 0.09), 0.05, g.gain); }
     for (const f of [233.1, 155.6]) { const o = O('sawtooth', f), g = G(0.08); o.connect(g); g.connect(m.dis); o.start(); }   // minor second and tritone against the root
     { const o = O('sine', 880), g = G(0.02); o.connect(g); g.connect(m.hi); o.start(); lfo('sine', 0.17, 0.02, g.gain); lfo('sine', 0.05, 7, o.frequency); }
-    lfo('sine', 0.06, 380, m.lp.frequency);
+    lfo('sine', 0.06, 380, m.lp.frequency); recOsc = null;
   }
   function buildCar() {
     const e = cars.eng = { gain: G(0), lp: F('lowpass', 260, 1.2), o1: O('sawtooth', 40), o2: O('square', 20), n: null }; e.o1.connect(e.lp); const g2 = G(0.5); e.o2.connect(g2); g2.connect(e.lp); e.o1.start(); e.o2.start();
@@ -124,6 +126,12 @@ export function makeAudio(game, opts = {}) {
     const sq = cars.squeal = { o: O('sawtooth', 1500), f: F('bandpass', 1650, 6), gn: G(0) }; sq.o.connect(sq.f); sq.f.connect(sq.gn); sq.gn.connect(sp); sq.o.start();
     const hn = cars.horn = { a: O('sawtooth', 420), b: O('sawtooth', 520), f: F('lowpass', 1800), gn: G(0) }; hn.a.connect(hn.f); hn.b.connect(hn.f); hn.f.connect(hn.gn); hn.gn.connect(sfx); hn.a.start(); hn.b.start();
   }
+
+  // host API for engine/audio2.js (round 2 audio): the node helpers and buses of this engine
+  const host = {
+    get ctx() { return ctx; }, get game() { return game; }, get env() { return env; }, get opts() { return opts; }, get buses() { return { master, comp, sfx, music, amb }; }, get A() { return A; }, get beds() { return beds; }, get cars() { return cars; },
+    S, st, L, envMix, noise, stats, mark, safe, G, F, O, B, tone, nz, dest, setT, adsr, T0, setPos, makeIR, loopSrc, lfo, surfaceAt, clamp, rnd, pick, hash, playerAt, wetSend,
+  };
 
   // ---- one-shot sounds (all take an optional world position [x, z, y]; none means "at the player") ----
   const A = {
@@ -224,13 +232,15 @@ export function makeAudio(game, opts = {}) {
         const vs = (speechSynthesis.getVoices() || []).filter(v => v.lang && v.lang.toLowerCase().startsWith(lang === 'nl' ? 'nl' : 'en')); if (vs.length) u.voice = vs[Math.floor(h * 997) % vs.length]; if (speechSynthesis.speaking && speechSynthesis.pending) speechSynthesis.cancel(); speechSynthesis.speak(u); mark('tts'); return true; });
     },
     npcSpeak(n, text, lang) { if (!n) return; const id = n.id || 'npc'; if (ctx) A.npcVoice(id, n.x, n.z, clamp((text || '').length * 0.045, 0.7, 2.4)); const P = game && game.player; if (!P || Math.hypot(n.x - P.x, n.z - P.z) < 35) A.speak(id, text, lang); },
-    setMuted(m) { muted = !!m; if (!ctx) return; safe('mute', () => { setT(master.gain, muted ? 0 : S.master * 0.9, 0.05); if (muted && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }); },
+    setMuted(m) { muted = !!m; if (!ctx) return; safe('mute', () => { setT(master.gain, muted ? 0 : S.master * 0.72, 0.05); if (muted && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }); },
     settings() { return { ...S }; },
+    applyVolume() { setAcc = 0; },
+    get a2() { return X2; },
     // ---- per frame: settings, listener, environment, footsteps, entities, doors, car, ambience, music, fear, events ----
     frame(dt) {
       if (!ctx || !game) return; dt = clamp(dt || 0.016, 0, 0.1);
       safe('settings', () => readSettings(dt)); safe('listener', updateListener); safe('env', () => updateEnv(dt)); safe('steps', () => footsteps(dt)); safe('ents', () => entities(dt)); safe('doors', () => doorsFrame(dt)); safe('car', () => carFrame(dt));
-      safe('beds', () => ambience(dt)); safe('music', () => musicFrame(dt)); safe('fear', () => fearFrame(dt)); safe('events', () => eventsFrame(dt));
+      safe('beds', () => ambience(dt)); safe('music', () => musicFrame(dt)); safe('fear', () => fearFrame(dt)); safe('events', () => eventsFrame(dt)); if (X2) safe('a2', () => X2.frame(dt));
     },
   };
 
@@ -238,8 +248,9 @@ export function makeAudio(game, opts = {}) {
   let setAcc = 0;
   function readSettings(dt) {
     setAcc -= dt; if (setAcc > 0) return; setAcc = 0.25; const s = (typeof window !== 'undefined' && window.__settings) || {}, v = (k, d) => { let x = s[k]; if (typeof x !== 'number' || !isFinite(x)) return d; if (x > 1) x /= 100; return clamp(x, 0, 1); };
-    S.master = v('master', 0.8); S.music = v('music', 0.6); S.sfx = v('sfx', 1); S.volVoice = typeof s.voice === 'number' ? v('voice', 1) : 1; S.tts = s.voice === true || s.voiceOn === true || s.tts === true || (typeof s.voice === 'number' && s.voice > 0 && s.voiceOn !== false && s.tts !== false && s.voiceEnabled !== false);
-    if (!muted) setT(master.gain, S.master * 0.9, 0.1); setT(sfx.gain, S.sfx, 0.1); setT(amb.gain, S.sfx, 0.1); setT(music.gain, S.music * 0.8, 0.2);
+    const vol = s.volume && typeof s.volume === 'object' ? s.volume : s, v2 = (k, d) => { let x = vol[k]; if (typeof x !== 'number' || !isFinite(x)) return d; if (x > 1) x /= 100; return clamp(x, 0, 1); };
+    S.master = v2('master', 0.8); S.music = v2('music', 0.6); S.sfx = v2('sfx', 1); S.volVoice = typeof vol.voice === 'number' ? v2('voice', 1) : 1; S.tts = s.voice === true || s.voiceOn === true || s.tts === true || (vol === s && typeof s.voice === 'number' && s.voice > 0 && s.voiceOn !== false && s.tts !== false && s.voiceEnabled !== false);
+    if (!muted) setT(master.gain, S.master * 0.72, 0.1); if (X2) X2.applyBuses(); else { setT(sfx.gain, S.sfx, 0.1); setT(amb.gain, S.sfx, 0.1); setT(music.gain, S.music * 0.8, 0.2); }
   }
   function updateEnv(dt) {
     const g = game, P = g.player; let e = 'out'; if (g.underground) e = 'cave'; else if (P && g.world && g.world.placeAt(P.x, P.z)) e = 'in'; env = e;
@@ -311,7 +322,7 @@ export function makeAudio(game, opts = {}) {
     for (const c of g.creatures || []) { if (c.dead || c.sleeping || !!c.ug !== !!g.underground) continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < nearD) nearD = d; if (c.state === 'hunt' && d < 50) hunt = true; }
     const near = nearD < 70 ? 0.45 + 0.55 * (1 - nearD / 70) : 0, low = P.hp < 50 ? (50 - P.hp) / 50 : 0, T = clamp(Math.max(g.tension || 0, night * 0.35, near, low * 0.9, hunt ? 0.85 : 0, g.underground ? 0.4 : 0), 0, 1);
     const calm = night < 0.2 && nearD > 90 && (g.tension || 0) < 0.25 && P.hp > 60 && !g.underground, tgt = g.state !== 'play' || g.dead ? 0 : calm ? 0 : clamp((T - 0.12) / 0.88, 0, 1) * 0.85 + 0.08;
-    st.musicLvl += (tgt - st.musicLvl) * Math.min(1, dt * 0.4); setT(m.out.gain, st.musicLvl * 0.55, 0.4); setT(m.pad.gain, 0.3 + (1 - T) * 0.7, 1); setT(m.dis.gain, T > 0.5 ? (T - 0.5) * 2.2 : 0, 0.8); setT(m.hi.gain, T > 0.65 ? (T - 0.65) * 1.6 : 0, 0.8); setT(m.lp.Q, 0.7 + T * 3, 1);
+    st.musicLvl += (tgt - st.musicLvl) * Math.min(1, dt * 0.4); setT(m.out.gain, st.musicLvl * 0.55 * (X2 ? X2.droneMul : 1), 0.4); setT(m.pad.gain, 0.3 + (1 - T) * 0.7, 1); setT(m.dis.gain, T > 0.5 ? (T - 0.5) * 2.2 : 0, 0.8); setT(m.hi.gain, T > 0.65 ? (T - 0.65) * 1.6 : 0, 0.8); setT(m.lp.Q, 0.7 + T * 3, 1);
     // dawn motif once per day, and the nine notes under the bottle tree
     const c = g.pack && g.pack.clock, min = g.clock ? g.clock.min : 0, day = g.clock ? g.clock.day : 0;
     if (c && min >= c.sunrise && min < c.sunrise + 30 && st.dawnDay !== day) { st.dawnDay = day; A.dawnBell(); A.dawnMotif(); }
@@ -321,7 +332,7 @@ export function makeAudio(game, opts = {}) {
     const g = game, P = g.player; if (!P || g.state !== 'play' || g.dead) return; let hunt = 999;
     for (const c of g.creatures || []) if (!c.dead && !c.sleeping && c.state === 'hunt' && !!c.ug === !!g.underground) hunt = Math.min(hunt, Math.hypot(c.x - P.x, c.z - P.z));
     const fear = clamp(Math.max(((g.tension || 0) - 0.6) * 2.2, P.hp < 40 ? (40 - P.hp) / 40 : 0, hunt < 30 ? 1 - hunt / 30 : 0), 0, 1);
-    if (fear > 0.12) { st.heart -= dt; if (st.heart <= 0) { st.heart = 1.05 - fear * 0.65; A.heartbeat(0.8 + fear); } } else st.heart = Math.min(st.heart, 0.4);
+    if (fear > 0.12 && !(X2 && X2.t - X2.ext.heart < 2)) { st.heart -= dt; if (st.heart <= 0) { st.heart = 1.05 - fear * 0.65; A.heartbeat(0.8 + fear); } } else st.heart = Math.min(st.heart, 0.4);
     if (fear > 0.45 || P.hp < 30) { st.breath -= dt; if (st.breath <= 0) { st.breath = 1.9 - fear * 0.9; A.breath(fear); } } else st.breath = 1;
   }
   function eventsFrame(dt) {
@@ -341,5 +352,7 @@ export function makeAudio(game, opts = {}) {
     window.addEventListener('keydown', e => { if (e.code === HORN_KEY && game && game.inCar && game.state === 'play' && !e.repeat) { A.horn(true); try { game.makeNoise && game.makeNoise(game.car.x, game.car.z, 30); } catch { /* ignore */ } } });
     window.addEventListener('keyup', e => { if (e.code === HORN_KEY) A.horn(false); });
   }
+  // the first user gesture anywhere (a menu click) creates the audio context, so menu sounds work before 'New game'; never earlier, never in tests that inject a context
+  if (!opts.ctx && typeof window !== 'undefined' && typeof window.addEventListener === 'function') { const first = () => { window.removeEventListener('pointerdown', first, true); window.removeEventListener('keydown', first, true); safe('early', () => A.start()); }; window.addEventListener('pointerdown', first, true); window.addEventListener('keydown', first, true); }
   return A;
 }
