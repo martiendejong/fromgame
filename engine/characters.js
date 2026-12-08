@@ -3,12 +3,32 @@
 // (skinned "shells" cut out of the body mesh by bone weights, so they deform with the skeleton), hair, hat -> AnimationMixer with crossfades, foot speed matched to
 // the clip's own stride, turn-in-place, head look at the player, and states (idle, talk, sit, work, carry, drive, die).
 // Everything degrades to the old models (engine/models.js) when the files are missing: P.ready stays false.
+// ================================================================ PUBLIC API (people)  [polish pass: engine/charfx.js, engine/charprops.js]
+// make(look, opts) -> person { group, pose(t, speed, jerk), setState(name, opts), lookAt(p), fire(clip), setHeld(kind), startActivity(kind), impact(dx, dz, how), hitStop(s), ... }
+//   states: idle talk sit sittalk seat hammer chop pour kneel plant harvest fold lantern drive die hit push interact pickup throw knockback lean sleep celebrate crouch
+//   setState('die', { how: 'fist'|'gun'|'kick'|'car', dir: {x, z} (direction the body is pushed, optional), variant: 'collapse'|'fallback'|'kneel' (optional, else varied) })
+//   held items: person.setHeld('pistol'|'rifle'|'torch'|'planks'|'fuel'|'stone'|null); the game's parts.armR.add(gunMesh) / remove() is intercepted and becomes a held weapon.
+//   the game hooks: peopleAnim -> person.tick(n, game, sp) / person.tickEnd(n, game); hit -> person.impact(dx, dz, how); player update -> person.syncPlayer(game)
+//
+// CAR PASSENGERS (the visual part; the gameplay rules live in engine/game.js):
+//   seatNpc(vehicle, who, seatIndex = 0) -> boolean
+//       vehicle   a game vehicle ({ g: THREE.Object3D, ... }) or the Object3D itself (its local frame: forward = -z, x right)
+//       who       an NPC entity (n, with n.h = person), the player entity (game.player) or a person
+//       seatIndex 0 = driver (left front, Driving_Loop pose), 1 = front passenger, 2/3 = rear left/right, 4/5 = the two extra rows of a van; seatCount(vehicle) tells how many exist
+//   While seated the person is a child of the vehicle mesh (it drives and turns with it, shows through the windows as head and shoulders) and it is always visible.
+//   The game may keep calling n.h.group.position.set(...) / rotation.y = ... and n.h.group.visible = ...: those writes are ignored while seated, so placeNpc needs no change.
+//   Keep n.x / n.z on the vehicle position yourself (collisions, saves). The person's own idle activity ends on seating.
+//   unseatNpc(who) -> { x, y, z, yaw } | null: puts the person back into the scene beside the door of its seat (left seats exit left) and returns that world position so you can set n.x / n.z.
+//   seatedIn(who) -> the vehicle mesh or null; seatCount(vehicle) -> number of seats.
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/loaders/GLTFLoader.js';
 import { clone as skClone } from '../lib/utils/SkeletonUtils.js';
+import * as FXc from './charfx.js';
+import { rim } from './charfx.js';
+import { startActivity, endActivity, npcTick, npcLook, addAccessories, varyLook, buildOf, creatureVariant, CANON } from './charprops.js';
 
 const BASE = './assets/models/people/', loader = new GLTFLoader(), texLoader = new THREE.TextureLoader();
-export const P = { dying: new Set(), lastFrame: performance.now(), ready: false, cam: null, budget: 0, frameNo: 0, maxMixers: 26, stats: { mixers: 0, skipped: 0 } };
+export const P = { dying: new Set(), lastFrame: performance.now(), ready: false, cam: null, budget: 0, frameNo: 0, maxMixers: 26, fxRange: 45, byId: {}, stats: { mixers: 0, skipped: 0 } };
 const S = { body: {}, clips: {}, speed: {}, hair: {}, tex: {} };   // shared data
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
@@ -28,7 +48,7 @@ export async function load() {
     const tpl = S.body.male;
     for (const c of retargetUal1(ual1, tpl)) S.clips[c.name] = c;
     for (const k of ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Carry_Loop', 'Walk_Formal_Loop']) if (S.clips[k]) S.speed[k] = measureSpeed(S.clips[k], S.body.male) * (/Walk/.test(k) ? 0.83 : 1);   // 0.83: measured stance-foot speed on the flat of the foot is below the heel-to-toe estimate
-    P.ready = true; P.S = S; P.ual1 = ual1;
+    FXc.bind(S, P); P.ready = true; P.S = S; P.ual1 = ual1;
     P.debug = { diag: S.diag, clips: Object.keys(S.clips), speed: S.speed };
   } catch (e) { console.warn('people assets unavailable, using the blocky characters', e); P.ready = false; }
   return P.ready;
@@ -206,36 +226,39 @@ const garmentSpec = (t, i, tpl) => {
 };
 const MATS = new Map(), EYE = new Map();
 const EYEGLOW = new THREE.MeshBasicMaterial({ color: 0xfff6d8 }), SMILE = new THREE.MeshBasicMaterial({ color: 0x120608 });
-function cloth(color, side) { const k = color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, vertexColors: true, side: side || THREE.FrontSide }); MATS.set(k, m); } return m; }
-function plainMat(color, side) { const k = 'p' + color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, side: side || THREE.FrontSide }); MATS.set(k, m); } return m; }
+function cloth(color, side) { const k = color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = rim(new THREE.MeshLambertMaterial({ color, vertexColors: true, side: side || THREE.FrontSide })); MATS.set(k, m); } return m; }
+function plainMat(color, side) { const k = 'p' + color.getHexString() + (side || ''); let m = MATS.get(k); if (!m) { m = rim(new THREE.MeshLambertMaterial({ color, side: side || THREE.FrontSide })); MATS.set(k, m); } return m; }
 
 // ---------------------------------------------------------------- textures / materials shared
 function skinTex(g, tone) {
   const k = g + tone; if (S.tex[k]) return S.tex[k]; const t = texLoader.load(`${BASE}${g}_skin${tone}.jpg`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (S.tex[k] = t);
 }
 function hairTex(n) { const k = 'h' + n; if (S.tex[k]) return S.tex[k]; const t = texLoader.load(`${BASE}hair${n}.png`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return (S.tex[k] = t); }
-function skinMat(g, tone, pale) { const k = 'skin' + g + tone + (pale ? 'pale' : ''); let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: skinTex(g, tone), color: pale ? 0xd2dad4 : 0xffffff }); MATS.set(k, m); } return m; }
-function hairMat(color, texN) { const k = 'hair' + color.getHexString() + texN; let m = MATS.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: hairTex(texN), color, alphaTest: 0.45, side: THREE.DoubleSide }); MATS.set(k, m); } return m; }
+function skinMat(g, tone, pale) { const k = 'skin' + g + tone + (pale ? 'pale' : ''); let m = MATS.get(k); if (!m) { m = rim(new THREE.MeshLambertMaterial({ map: skinTex(g, tone), color: pale ? 0xd2dad4 : 0xffffff })); MATS.set(k, m); } return m; }
+function hairMat(color, texN) { const k = 'hair' + color.getHexString() + texN; let m = MATS.get(k); if (!m) { m = rim(new THREE.MeshLambertMaterial({ map: hairTex(texN), color, alphaTest: 0.45, side: THREE.DoubleSide })); MATS.set(k, m); } return m; }
 
 // ---------------------------------------------------------------- a person
 const LOCO = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', carry: 'Walk_Carry_Loop' };
-const STATE_CLIP = { idle: 'Idle_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sittalk: 'Sitting_Talking_Loop', hammer: 'TreeChopping_Loop', pour: 'Farm_Watering', kneel: 'Fixing_Kneeling', plant: 'Farm_PlantSeed', harvest: 'Farm_Harvest', fold: 'Idle_FoldArms_Loop', lantern: 'Idle_Lantern_Loop', drive: 'Driving_Loop', die: 'Death01', hit: 'Hit_Chest', push: 'Push_Loop', interact: 'Interact', pickup: 'PickUp_Table', throw: 'OverhandThrow', knockback: 'Hit_Knockback', lean: 'Idle_Rail_Loop', sleep: 'LayToIdle', celebrate: 'Dance_Loop', crouch: 'Crouch_Idle_Loop' };
+const IS_LOCO = new Set(Object.values(LOCO));
+const STATE_CLIP = { idle: 'Idle_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sittalk: 'Sitting_Talking_Loop', seat: 'Sitting_Idle_Loop', hammer: 'TreeChopping_Loop', chop: 'TreeChopping_Loop', pour: 'Farm_Watering', kneel: 'Fixing_Kneeling', plant: 'Farm_PlantSeed', harvest: 'Farm_Harvest', fold: 'Idle_FoldArms_Loop', lantern: 'Idle_Lantern_Loop', drive: 'Driving_Loop', die: 'Death01', hit: 'Hit_Chest', push: 'Push_Loop', interact: 'Interact', pickup: 'PickUp_Table', throw: 'OverhandThrow', knockback: 'Hit_Knockback', lean: 'Idle_Rail_Loop', sleep: 'LayToIdle', celebrate: 'Dance_Loop', crouch: 'Crouch_Idle_Loop' };
 const ONCE = new Set(['die', 'hit', 'pickup', 'interact', 'throw', 'knockback']);   // play once, then hold the last frame (die) or return to idle
-const FADE = 0.22;
+const NOLOCO = ['die', 'sit', 'sittalk', 'seat', 'drive', 'sleep', 'hammer', 'chop', 'pour', 'kneel', 'plant', 'harvest', 'hit', 'knockback'];
+const FADE = 0.22, ZERO = { x: 0, y: 0, z: 0 };
 
 export function make(look = {}, opts = {}) {
   const female = !!(opts.female ?? look.female), g = female ? 'female' : 'male', tpl = S.body[g], I = tpl.info, seed = hashStr(String(opts.id || JSON.stringify([look.shirt, look.pants, look.hair]))), r = rnd(seed);
+  const canon = CANON.has(opts.id) || !!opts.canon; look = opts.pale ? look : varyLook(look, opts.id, r, female);
   const root = skClone(tpl.scene), holder = new THREE.Group(), inner = new THREE.Group(); inner.add(root); holder.add(inner);
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); }); const body = meshes.find(m => /Superhero/.test(m.name)) || meshes[meshes.length - 1], skel = body.skeleton, bones = {}; for (const b of skel.bones) bones[b.name] = b;
   const tone = (look.skin ?? 0.45) < 0.46 ? 0 : (look.skin ?? 0.45) < 0.8 ? 1 : 2;
-  for (const m of meshes) { m.frustumCulled = false; if (m === body) m.material = skinMat(g, tone, opts.pale); else if (/Eye/i.test(m.name) && !/brow/i.test(m.name)) { const old = m.material; m.material = EYE.get(old.uuid) || (EYE.set(old.uuid, new THREE.MeshLambertMaterial({ map: old.map, color: 0xffffff })), EYE.get(old.uuid)); } else if (/brow/i.test(m.name)) m.material = hairMat(hex(dim(look.hair || [0.15, 0.1, 0.08], 0.8)), female ? 2 : 1); }
+  for (const m of meshes) { m.frustumCulled = false; if (m === body) m.material = skinMat(g, tone, opts.pale); else if (/Eye/i.test(m.name) && !/brow/i.test(m.name)) { const old = m.material; m.material = EYE.get(old.uuid) || (EYE.set(old.uuid, rim(new THREE.MeshLambertMaterial({ map: old.map, color: 0xffffff }))), EYE.get(old.uuid)); } else if (/brow/i.test(m.name)) m.material = hairMat(hex(dim(look.hair || [0.15, 0.1, 0.08], 0.8)), female ? 2 : 1); }
   const attach = (geo, mat, sk = true) => { const sm = new THREE.SkinnedMesh(geo, mat); sm.frustumCulled = false; body.parent.add(sm); sm.bind(skel, body.bindMatrix); return sm; };
   // hair
   const hairCol = hex(look.hair || [0.15, 0.1, 0.08]), hairKind = opts.hair || (female ? (r() < 0.5 ? 'Hair_Long' : 'Hair_Buns') : (look.small ? 'Hair_Buzzed' : r() < 0.7 ? 'Hair_SimpleParted' : 'Hair_Buzzed')), hd = S.hair[hairKind];
   const hairBone = new Map(); skel.bones.forEach((b, i) => hairBone.set(b.name, i));
   const addHair = (kind, col, texN) => { const hh = S.hair[kind]; if (!hh) return; let geo = hh.geo; if (hh.joints.some((n, i) => skel.bones[i]?.name !== n)) { geo = hh.geo.clone(); const a = geo.attributes.skinIndex; for (let v = 0; v < a.count; v++) for (let k = 0; k < 4; k++) a.setComponent(v, k, hairBone.get(hh.joints[a.getComponent(v, k)]) ?? 0); } const sm = attach(geo, hairMat(col, texN)); return sm; };
   if (hd && !opts.pale) addHair(hairKind, hairCol, female ? 2 : 1);
-  if (!female && opts.beard) addHair('Hair_Beard', hairCol, 1);
+  if (!female && (opts.beard || (!canon && !look.small && !opts.pale && r() < 0.14))) addHair('Hair_Beard', hairCol, 1);
   // clothes
   const style = opts.pale ? 'creature' : opts.outfit || look.outfit || STYLE[opts.id] || (look.small ? 'child' : female ? 'tee' : ['jacket', 'tee', 'coverall'][seed % 3]), build = OUTFIT[style] || OUTFIT.worker, garments = build(look, r, I), hats = [];
   for (const gm of garments) {
@@ -245,67 +268,106 @@ export function make(look = {}, opts = {}) {
       for (const ge of geos) { const mesh = new THREE.Mesh(ge, plainMat(col, THREE.DoubleSide)); mesh.matrixAutoUpdate = false; mesh.matrix.copy(tpl.rest[bb.name].inv); bb.add(mesh); hats.push(mesh); } continue; }
     const spec = garmentSpec(gm.t, I, tpl); if (!spec) continue; attach(shellGeo(tpl, spec), cloth(col));
   }
-  // exposed arms in rolled sleeves for workers keep the skin; scale for height
-  const H = (opts.height || (female ? 1.64 : 1.76)) * (look.small ? 0.74 : 1) * (0.97 + r() * 0.06) * (opts.scale || 1), k = H / I.height;
-  inner.scale.setScalar(k); inner.rotation.y = Math.PI; holder.updateMatrixWorld(true);
-  if (look.small) bones.Head.scale.setScalar(1.12);
-  if (opts.pale) {   // the creature: taller, thinner, glowing eyes, a wide painted smile (rest-space geometry baked into the head bone like the hats)
-    inner.scale.set(k * 0.9, k * 1.1, k * 0.9);
+  // build variation (width, height) so no two villagers share a silhouette
+  const bf = opts.pale ? { w: 1, h: 1 } : buildOf(opts.id, r), cv = opts.pale ? creatureVariant(opts.id) : null;
+  const H = (opts.height || (female ? 1.64 : 1.76)) * (look.small ? 0.74 : 1) * (0.97 + r() * 0.06) * (opts.scale || 1) * bf.h * (cv ? cv.h : 1), k = H / I.height;
+  inner.scale.set(k * bf.w, k, k * bf.w); inner.rotation.y = Math.PI; holder.updateMatrixWorld(true);
+  if (look.small) bones.Head.scale.setScalar(1.12); if (cv && cv.name === 'child') bones.Head.scale.setScalar(1.15);
+  if (opts.pale) {   // the creature: taller, thinner, glowing eyes, a wide painted smile (rest-space geometry baked into the head bone like the hats); the variant (lanky, hunched, child, alpha) changes the build
+    inner.scale.set(k * cv.sx, k * cv.sy, k * cv.sx);
     const top = I.top, cx = I.headCx, cz = I.headCz, ey = top - 0.1, fz = cz + 0.092, parts2 = [];
-    for (const sx of [-0.036, 0.036]) { const e = new THREE.SphereGeometry(0.0125, 8, 6); e.scale(1.5, 0.8, 1); e.translate(cx + sx, ey, fz); parts2.push([e, EYEGLOW]); }
+    for (const sx of [-0.036, 0.036]) { const e = new THREE.SphereGeometry(0.0125 * cv.eye, 8, 6); e.scale(1.5, 0.8, 1); e.translate(cx + sx, ey, fz); parts2.push([e, EYEGLOW]); }
     const sm = new THREE.TorusGeometry(0.046, 0.0035, 4, 14, Math.PI); sm.rotateZ(Math.PI); sm.translate(cx, top - 0.158, fz - 0.004); parts2.push([sm, SMILE]);
     for (const [ge, mat] of parts2) { const mesh = new THREE.Mesh(ge, mat); mesh.matrixAutoUpdate = false; mesh.matrix.copy(tpl.rest.Head.inv); bones.Head.add(mesh); mesh.userData.noShadow = true; }
   }
   const mixer = new THREE.AnimationMixer(root);
   const parts = {}; for (const n of ['armR', 'armL', 'head', 'torso', 'legR', 'legL']) parts[n] = new THREE.Object3D();
-  const person = { creature: !!opts.pale, group: holder, parts, glb: true, people: true, bones, mixer, gender: g, style, height: H, state: 'idle', carrying: false, lookTarget: null, _acts: {}, _cur: null, _curName: null, _acc: 0, _last: performance.now(), _vis: 0, _vyaw: null, _turn: 0, _lookY: 0, _lookP: 0, _once: 0 };
+  const person = { creature: !!opts.pale, variant: cv && cv.name, _hunch: cv ? cv.hunch : 1, group: holder, inner, parts, glb: true, people: true, bones, mixer, gender: g, style, height: H, state: 'idle', carrying: false, lookTarget: null, speaking: false, held: null, _seed: seed, _acts: {}, _cur: null, _curName: null, _acc: 0, _last: performance.now(), _vis: 0, _vyaw: null, _turn: 0, _lookY: 0, _lookP: 0, _once: 0 };
+  addAccessories(person, tpl, look, r, { female, canon, pale: !!opts.pale, hasHat: hats.some(m => m.parent === bones.Head) });
+  if (opts.id) (P.byId = P.byId || {})[opts.id] = person;
   const act = name => { const c = S.clips[name]; if (!c) return null; return person._acts[name] || (person._acts[name] = mixer.clipAction(c)); };
   const play = (name, { loop = true, speed = 1, fade = FADE } = {}) => {
     const a = act(name) || act('Idle_Loop'); if (!a) return null; const nameUsed = a.getClip().name;
-    if (person._curName !== nameUsed) { a.reset(); a.enabled = true; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop; a.fadeIn(fade).play(); if (person._cur) person._cur.fadeOut(fade); person._cur = a; person._curName = nameUsed; if (loop) a.time = r() * a.getClip().duration; }
+    if (person._curName !== nameUsed) {
+      const old = person._cur, oldName = person._curName; a.reset(); a.enabled = true; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop;
+      const locoSwap = loop && old && IS_LOCO.has(oldName) && IS_LOCO.has(nameUsed) && oldName !== 'Idle_Loop' && nameUsed !== 'Idle_Loop';
+      a.fadeIn(locoSwap ? 0.3 : fade).play(); if (old) old.fadeOut(locoSwap ? 0.3 : fade); person._cur = a; person._curName = nameUsed;
+      if (loop) a.time = locoSwap ? (old.time / old.getClip().duration) * a.getClip().duration : r() * a.getClip().duration;   // keep the stride phase when changing gait: no foot pop
+    }
     person._cur.timeScale = speed; return person._cur;
   };
-  person.setState = (st, o = {}) => { person.state = st; person._once = 0; person._stateOpt = o; if (ONCE.has(st)) person._curName = null; if (st === 'die') { play(STATE_CLIP.die, { loop: false, fade: 0.1 }); P.dying.add(person); person.lookTarget = null; } else P.dying.delete(person); };
+  person.setState = (st, o = {}) => {
+    if (st === 'die' && person.state === 'die') return;
+    person.state = st; person._once = 0; person._stateOpt = o; if (ONCE.has(st)) person._curName = null;
+    if (st === 'hit') person._hitClip = (person._hn = (person._hn || 0) + 1) % 3 === 0 ? 'Hit_Head' : 'Hit_Chest';
+    if (st === 'die') { FXc.dieStart(person, o); P.dying.add(person); person.lookTarget = null; } else P.dying.delete(person);
+  };
   person.lookAt = v => { person.lookTarget = v; };
   person.clearState = () => { person.state = 'idle'; };
-  const rest = new Map(); // arm override
+  person.fire = (name, o = {}) => FXc.slotPlay(person, 'burst', name, { once: true, ...o });   // one-shot upper-body gesture over whatever the legs do ('Consume', 'Yes', 'Idle_No_Loop', 'Punch_Jab', ...)
+  person.setHeld = k => { person._gunKind = (k === 'pistol' || k === 'rifle') ? k : person._gunKind; FXc.setHeld(person, k); };
+  person.startActivity = kind => { if (person._actv) endActivity(person, 0); return startActivity(person, kind, performance.now() / 1000); };   // sit, read, eat, eatstand, lean, chop, smoke (the game picks them itself by role and time of day)
+  person.endActivity = () => endActivity(person, performance.now() / 1000);
+  person.hitStop = s => FXc.hitStop(person, s);
+  person.impact = (dx, dz, how) => FXc.impact(person, dx, dz, how);
+  person.tick = (n, game, sp) => npcTick(person, n, game, sp);
+  person.tickEnd = (n, game) => { if (!person._actv) { const want = person._gunKind || (n.carrying ? (/fuel/i.test(String(n.carrying)) ? 'fuel' : 'planks') : null); if (person._heldKind !== want && (person._heldKind === null || ['planks', 'fuel', 'pistol', 'rifle'].includes(person._heldKind) || !person._heldKind)) FXc.setHeld(person, want); } npcLook(person, n, game); };
+  // the game keeps the old blocky-model contract: it adds a gun mesh to parts.armR when the player equips one. Here that becomes a real held weapon in the hand.
+  parts.armR.add = function (o) { const L = o && o.geometry && o.geometry.parameters ? o.geometry.parameters.depth : 0.3; person._gunKind = L > 0.5 ? 'rifle' : 'pistol'; FXc.setHeld(person, person._gunKind); return this; };
+  parts.armR.remove = function () { person._gunKind = null; FXc.setHeld(person, person.torchOn ? 'torch' : null); return this; };
+  if (opts.armed) { person._gunKind = opts.armed === 'rifle' ? 'rifle' : 'pistol'; FXc.setHeld(person, person._gunKind); }
+  // the player: weapon, torch, carried talisman, head follows the camera (call once per frame after the movement)
+  person.syncPlayer = game => {
+    const want = person._gunKind || (game.torchOn ? 'torch' : game.carried ? 'stone' : null); person.torchOn = !!game.torchOn; person.carrying = !!game.carried && !person._gunKind && !game.torchOn;
+    if (person._heldKind !== want) FXc.setHeld(person, want);
+    const pl = game.player, cy = game.camYaw || 0; person.lookTarget = game.inCar ? null : { x: pl.x - Math.sin(cy) * 6, z: pl.z - Math.cos(cy) * 6, y: (pl.y || 0) + 0.0, eye: 1.5 + Math.sin((game.camPitch || 0)) * -2 };
+  };
+  const rest = new Map();
   person.pose = (t, speed = 0, jerk = 0) => {
-    const now = performance.now(); let dt = P.fixedDt || Math.min(0.1, Math.max(0, (now - person._last) / 1000)); person._last = now; person._acc += dt;
+    const now = performance.now(), nowS = now / 1000; let dt = P.fixedDt || Math.min(0.1, Math.max(0, (now - person._last) / 1000)); person._last = now; person._acc += dt; person._jerk = jerk;
+    if (person.state === 'die' && person._die) return;   // the death sequence runs in frame()
+    if (person._hs > nowS) { person._acc = 0; return; }   // hit-stop: a few frames of freeze on impact
     // level of detail: how far from the camera decides how often the mixer runs
-    let upd = true; if (P.cam) { holder.getWorldPosition(_v); const d2 = _v.distanceToSquared(P.cam); person._d2 = d2; if (d2 > 140 * 140) upd = false; else if (d2 > 60 * 60) upd = ((P.frameNo + (seed & 3)) & 3) === 0; else if (d2 > 28 * 28) upd = ((P.frameNo + (seed & 1)) & 1) === 0; }
+    let upd = true, near = true; if (P.cam) { holder.getWorldPosition(_v); const d2 = _v.distanceToSquared(P.cam); person._d2 = d2; near = d2 < P.fxRange * P.fxRange; if (d2 > 140 * 140) upd = false; else if (d2 > 60 * 60) upd = ((P.frameNo + (seed & 3)) & 3) === 0; else if (d2 > 28 * 28) upd = ((P.frameNo + (seed & 1)) & 1) === 0; }
     if (upd && P.budget <= 0) upd = false; if (!upd && person._cur && person._everPosed) { P.stats.skipped++; return; }
-    P.budget--; P.stats.mixers++;
+    P.budget--; P.stats.mixers++; const adt = Math.max(1e-3, person._acc), seated = !!person._seat;
     // choose the clip
-    const st = person.state, sp = speed, vW = S.speed.Walk_Loop || 1.4, vJ = S.speed.Jog_Fwd_Loop || 3.4, vS = S.speed.Sprint_Loop || 5.2, vC = S.speed.Walk_Carry_Loop || 1.3, vF = S.speed.Walk_Formal_Loop || 1.2;
-    const locomote = sp > 0.22 && !['die', 'sit', 'sittalk', 'drive', 'sleep', 'hammer', 'pour', 'kneel', 'plant', 'harvest', 'hit', 'knockback'].includes(st);
+    const st = person.state, sp = Math.max(speed, person.speedOverride || 0), vW = S.speed.Walk_Loop || 1.4, vJ = S.speed.Jog_Fwd_Loop || 3.4, vS = S.speed.Sprint_Loop || 5.2, vC = S.speed.Walk_Carry_Loop || 1.3;
+    const locomote = sp > 0.22 && !seated && !NOLOCO.includes(st);
+    if (near) FXc.pre(person, adt, sp, t); else if (person._lay) FXc.layersOff(person);
     if (locomote) {
+      let gt = person._gait || 'walk'; const up1 = vW * 1.4, dn1 = vW * 1.2, up2 = (vJ + vS) / 2 * 1.05, dn2 = (vJ + vS) / 2 * 0.92;   // hysteresis: no flicker between gaits near a threshold
+      if (gt === 'walk' && sp > up1) gt = 'jog'; else if (gt === 'jog') { if (sp < dn1) gt = 'walk'; else if (sp > up2) gt = 'sprint'; } else if (gt === 'sprint' && sp < dn2) gt = 'jog'; person._gait = gt;
       if (person.carrying) play(LOCO.carry, { speed: THREE.MathUtils.clamp(sp / vC, 0.5, 2.3) });
-      else if (sp < vW * 1.25) play(LOCO.walk, { speed: THREE.MathUtils.clamp(sp / vW, 0.5, 1.3) });
-      else if (sp < (vJ + vS) / 2) play(LOCO.jog, { speed: THREE.MathUtils.clamp(sp / vJ, 0.7, 1.4) });
+      else if (gt === 'walk') play(LOCO.walk, { speed: THREE.MathUtils.clamp(sp / vW, 0.5, 1.5) });
+      else if (gt === 'jog') play(LOCO.jog, { speed: THREE.MathUtils.clamp(sp / vJ, 0.7, 1.4) });
       else play(LOCO.sprint, { speed: THREE.MathUtils.clamp(sp / vS, 0.7, 1.35) });
     } else if (ONCE.has(st)) {
-      const a = play(STATE_CLIP[st], { loop: false, fade: 0.12 }); if (a && st !== 'die' && a.time >= a.getClip().duration - 0.05) person.state = 'idle';
-    } else if (st === 'idle' && person._turn > 0) play(LOCO.walk, { speed: 0.55 });   // turn in place: shuffle the feet
+      const a = play(st === 'hit' ? person._hitClip : STATE_CLIP[st], { loop: false, fade: 0.12 }); if (a && st !== 'die' && a.time >= a.getClip().duration - 0.05) person.state = 'idle';
+    } else if (st === 'idle' && person._turn > 0 && !seated) play(LOCO.walk, { speed: 0.55 });   // turn in place: shuffle the feet
     else play(STATE_CLIP[st] || 'Idle_Loop', { speed: person._stateOpt?.speed || 1 });
     mixer.update(person._acc); person._acc = 0; person._everPosed = true;
     // turn in place: the visual yaw follows the heading with a lag (the game sets holder.rotation.y directly)
-    const want = holder.rotation.y; if (person._vyaw === null) person._vyaw = want; const d = angDiff(want, person._vyaw);
-    if (sp > 0.22 || Math.abs(d) < 0.02) person._vyaw = want; else person._vyaw += Math.sign(d) * Math.min(Math.abs(d), Math.max(1.6 * dt, Math.abs(d) * 6 * dt));
-    person._turn = sp <= 0.22 && Math.abs(angDiff(want, person._vyaw)) > 0.25 ? 1 : (Math.abs(angDiff(want, person._vyaw)) < 0.08 ? 0 : person._turn);
-    inner.rotation.y = Math.PI + angDiff(person._vyaw, want);
-    // head and eyes look at the target
-    const lt = person.lookTarget; let tyaw = 0, tpit = 0;
-    if (lt && st !== 'die') { holder.updateWorldMatrix(true, false); bones.Head.getWorldPosition(_v); const dx = lt.x - _v.x, dz = lt.z - _v.z, dy = (lt.y !== undefined ? lt.y + (lt.eye ?? 1.55) : _v.y) - _v.y, hor = Math.hypot(dx, dz); if (hor < 14) { tyaw = THREE.MathUtils.clamp(angDiff(Math.atan2(-dx, -dz), person._vyaw), -1.05, 1.05); tpit = THREE.MathUtils.clamp(Math.atan2(dy, hor), -0.35, 0.4); } }
-    person._lookY += (tyaw - person._lookY) * Math.min(1, dt * 6); person._lookP += (tpit - person._lookP) * Math.min(1, dt * 6);
+    const want = holder.rotation.y; if (person._vyaw === null) person._vyaw = want;
+    if (seated) { person._vyaw = want; inner.rotation.y = Math.PI; }
+    else if (person.state !== 'die') {
+      const d = angDiff(want, person._vyaw);
+      if (sp > 0.22 || Math.abs(d) < 0.02) person._vyaw = want; else person._vyaw += Math.sign(d) * Math.min(Math.abs(d), Math.max(1.6 * adt, Math.abs(d) * 6 * adt));
+      person._turn = sp <= 0.22 && Math.abs(angDiff(want, person._vyaw)) > 0.25 ? 1 : (Math.abs(angDiff(want, person._vyaw)) < 0.08 ? 0 : person._turn);
+      inner.rotation.y = Math.PI + angDiff(person._vyaw, want);
+    }
+    // procedural layers on top: lean, bank, fidgets, talk gestures, kick, recoil, creature hunch
+    const glance = FXc.post(person, adt, t, sp, near) || 0;
+    if (near) { FXc.heldTick(person, t); if (!seated && sp > 0.8) FXc.footsteps(person, sp, nowS); }
+    // body offset (seated on a chair, hit slide)
+    { const off = person._off || ZERO, sl = FXc.slideOffset(person, adt), k = 1 - Math.exp(-9 * adt), ip = inner.position; ip.x += (off.x + (sl ? sl.x : 0) - ip.x) * k; ip.y += (off.y - ip.y) * k; ip.z += (off.z + (sl ? sl.z : 0) - ip.z) * k; }
+    // head and eyes look at the target (clamped), plus idle glances
+    const lt = person.lookTarget; let tyaw = glance, tpit = 0;
+    if (lt && person.state !== 'die') { holder.updateWorldMatrix(true, false); bones.Head.getWorldPosition(_v); const dx = lt.x - _v.x, dz = lt.z - _v.z, dy = (lt.y !== undefined ? lt.y + (lt.eye ?? 1.55) : _v.y) - _v.y, hor = Math.hypot(dx, dz); if (hor < 14) { tyaw += THREE.MathUtils.clamp(angDiff(Math.atan2(-dx, -dz), person._vyaw), -1.05, 1.05); tpit = THREE.MathUtils.clamp(Math.atan2(dy, hor), -0.35, 0.4); } }
+    person._lookY += (tyaw - person._lookY) * Math.min(1, adt * 6); person._lookP += (tpit - person._lookP) * Math.min(1, adt * 6);
     if (Math.abs(person._lookY) > 0.01 || Math.abs(person._lookP) > 0.01) {
       for (const [bn, kf] of [['spine_03', 0.15], ['neck_01', 0.35], ['Head', 0.5]]) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(Y, person._lookY * kf).multiply(_q3.setFromAxisAngle(X, -person._lookP * kf * 0.8)); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); b.updateMatrixWorld(true); }
     }
-    if (person.creature && st !== 'die') {   // hunched, head cocked: bones are rotated about the character's lateral axis after the mixer ran
-      for (const [bn, ang] of [['spine_01', 0.1], ['spine_03', 0.2], ['neck_01', 0.12]]) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(X, ang); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); }
-      const b = bones.Head; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.sin(t * 1.7) * 0.18 + jerk * 0.3); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); b.updateMatrixWorld(true);
-    }
-    // the game's arm override (aiming, punching): rotate the upper arm about the character's lateral axis
-    for (const [pn, bn] of [['armR', 'upperarm_r'], ['armL', 'upperarm_l']]) { const rx = parts[pn].rotation.x; if (rx) { const b = bones[bn]; b.parent.getWorldQuaternion(_q); _q2.setFromAxisAngle(X, rx); b.quaternion.premultiply(_q3.copy(_q).invert().multiply(_q2).multiply(_q)); } }
     if (opts.pale && jerk) inner.rotation.z = jerk * 0.08;
   };
   person.dispose = () => { mixer.stopAllAction(); };
@@ -315,5 +377,7 @@ export function make(look = {}, opts = {}) {
 // call once per rendered frame (camera position for the level-of-detail, and the per-frame mixer budget)
 export function frame(camPos) {
   const now = performance.now(), dt = Math.min(0.1, (now - P.lastFrame) / 1000); P.lastFrame = now;
-  for (const p of P.dying) { if (p.state !== 'die') { P.dying.delete(p); continue; } p.mixer.update(dt); const a = p._cur; if (a && a.time >= a.getClip().duration - 0.02) P.dying.delete(p); }
+  for (const p of P.dying) { if (p.state !== 'die') { P.dying.delete(p); continue; } if (FXc.dieTick(p, P.fixedDt || dt)) P.dying.delete(p); }
+  FXc.rimUpdate(); FXc.decalsUpdate(now / 1000);
   P.cam = camPos || null; P.budget = P.maxMixers; P.frameNo++; P.stats.mixers = 0; P.stats.skipped = 0; }
+export { seatNpc, unseatNpc, seatedIn, seatCount } from './charprops.js';

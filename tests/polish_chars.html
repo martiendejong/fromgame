@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf8"><style>body{margin:0;background:#888}</style><canvas id="c" width="1500" height="560"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three-shim.js"}}</script>
+<script type="module">
+// Test bed for the character polish (C1..C8): a small stage with persons, a car and helpers the python test drives via window.T
+import * as THREE from 'three';
+window.THREE = THREE;
+import { installShaderFx, FX } from '../engine/shaderfx.js';
+installShaderFx();
+import * as Ch from '../engine/characters.js';
+import * as A from '../engine/assets.js';
+import * as M from '../engine/models.js';
+const { load, make, frame, P } = Ch;
+await A.preload(); const ok = await load(); window.ok = ok; window.P = P; window.Ch = Ch;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa7b0); scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 1.6)); const dl = new THREE.DirectionalLight(0xfff0dd, 2); dl.position.set(3, 6, 5); scene.add(dl);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0x4a5a44 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const cam = new THREE.PerspectiveCamera(30, 1500 / 560, 0.1, 100); cam.position.set(0, 1.4, -12); cam.lookAt(0, 0.95, 0);
+const hemi = scene.children[0], sun = dl;
+window.T = { THREE, scene, cam, r, M, A, Ch, FX, hemi, sun, people: [], step(n = 1, dt = 1 / 30) { P.fixedDt = dt; for (let i = 0; i < n; i++) { frame(cam.position); for (const p of T.people) p.update ? p.update(dt) : p.pose(p.t = (p.t || 0) + dt, p.speed || 0); } P.fixedDt = 0; scene.updateMatrixWorld(true); r.render(scene, cam); },
+  night(k) { hemi.intensity = 1.6 - 1.45 * k; sun.intensity = 2 - 1.9 * k; scene.background.setHex(k ? 0x0b1018 : 0x9aa7b0); FX.sunDir.value.set(0, k ? -0.4 : 0.9, 0); floor.material.color.setHex(k ? 0x15200f : 0x4a5a44); } };
+window.ready = true;
+</script>
