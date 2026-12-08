@@ -63,8 +63,23 @@ export class Play {
   // ---------------------------------------------------------------- keys
   key(e) {
     const g = this.g; if (g.dead || g.talking) return; const c = e.code;
-    if (c === 'KeyT') this.throwItem(e.shiftKey); else if (c === 'KeyU') this.horn(g.car, 'player'); else if (c === 'KeyJ') this.toggleLights();
+    if (c === 'KeyT') this.throwItem(e.shiftKey); else if (c === 'KeyU') this.horn(g.car, 'player'); else if (c === 'KeyJ') this.toggleLights(); else if (c === 'KeyH' && g.inCar) this.inviteNearby();
     else if (c === 'KeyO') { if (g.inCar && !g.pax) this.dropOff(); else if (!g.inCar) this.placeTrap(); } else if (c === 'KeyP') { if (this.menuOpen) this.closeMenu(); else this.mainMenu(); }
+  }
+  // H in the car (shout 'Hey!'): wave everybody close by in (up to the free seats); each person decides for themselves (trust, fear, night)
+  inviteNearby() {
+    const g = this.g; if (!g.inCar || g.pax) return; const v = g.car;
+    if (Math.abs(v.v) > 6) { g.say('system', 'Slow down first.'); return; }
+    const near = g.npcs.filter(n => n.alive && !n.ride && !n.hostile && !n.afraid && !n.drive && !n.inVan && !n.boarding && n.h.group.visible && Math.hypot(n.x - v.x, n.z - v.z) < 16).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+    if (!near.length) { g.say('system', 'Nobody close enough to invite.'); return; }
+    let n = 0; for (const o of near) { if (this.freeSeat(v) - n < 0 && n >= MAX_PAX - this.ridersOf(v).length) break; if (this.invite(o)) n++; }
+    g.say('system', n ? `${n} coming along. Wait for them to get in.` : 'Nobody wants a ride right now.');
+  }
+  // one-time hint when you stop next to people
+  hintInvite(dt) {
+    const g = this.g; if (!g.inCar || g.pax || this.hintN >= 3) return; this.hintCd = (this.hintCd || 0) - dt; if (this.hintCd > 0 || Math.abs(g.car.v) > 1.5) return;
+    const n = g.npcs.find(o => o.alive && !o.ride && !o.hostile && !o.afraid && !o.drive && !o.inVan && o.h.group.visible && Math.hypot(o.x - g.car.x, o.z - g.car.z) < 9 && this.freeSeat(g.car) >= 0);
+    if (n) { this.hintN = (this.hintN || 0) + 1; this.hintCd = 60; g.say('system', `Press H to invite ${n.name} to ride along.`); }
   }
   mainMenu() {
     const g = this.g, rows = [], P = g.inCar ? g.car : g.player;
@@ -471,7 +486,7 @@ export class Play {
   update(dt) {
     const g = this.g; this.t += dt; if (this.menuOpen && g.state !== 'play') this.closeMenu();
     for (const n of g.npcs) { if (n.ride) this.rideStep(n, dt); else if (n.boarding) this.boardLoop(n); }
-    if (g.state === 'play' && !g.dead) { this.askLoop(dt); this.fleeByCar(dt); this.roundsStep(dt); }
+    if (g.state === 'play' && !g.dead) { this.askLoop(dt); this.hintInvite(dt); this.fleeByCar(dt); this.roundsStep(dt); }
     this.thrownStep(dt); this.trapStep(dt); this.smokeStep(dt);
     this.checkT -= dt; if (this.checkT <= 0) { this.checkT = 1; this.checkAch(); this.hudStep(); }
     // headlights: J cycles auto / on / off for the car you drive
