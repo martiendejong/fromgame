@@ -9,7 +9,7 @@ const MAXFUEL = { campfire: 300, lantern: 480, torch: 30 };
 export class Fire {
   constructor(S) {
     this.S = S; this.fires = []; this.held = null; this.burning = {}; this.nid = 1; this.reset0 = true;
-    const g = S.g; this.lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffa24a, 0, 26, 1.5); g.scene.add(l); return l; });   // created up front so the shaders never recompile
+    const g = S.g; this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffa24a, 0, 26, 1.5); g.scene.add(l); return l; });   // created up front so the shaders never recompile
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd68a })); m.visible = false; this.handMesh = m;
     this.flameMat = [new THREE.MeshBasicMaterial({ color: 0xff7a1c, transparent: true, opacity: 0.85, depthWrite: false }), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0.9, depthWrite: false })];
     this.logMat = new THREE.MeshLambertMaterial({ color: 0x3b2a1e }); this.ashMat = new THREE.MeshLambertMaterial({ color: 0x2a2a28 });
