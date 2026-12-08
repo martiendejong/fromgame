@@ -9,6 +9,7 @@ import { initDialog } from './ui_dialog.js';
 import { initJournal } from './ui_journal.js';
 import { initInput } from './ui_input.js';
 import { initMenus } from './ui_menus.js';
+import { installUX2 } from './ux2.js';   // round 2 UX layer (help, key rebinding, stats, toasts, minimap, a11y, ...)
 
 export function installUIPlus(g) {
   const had = (() => { try { return !!localStorage.getItem('from.settings'); } catch { return false; } })();
@@ -17,6 +18,7 @@ export function installUIPlus(g) {
   const st = document.createElement('style'); st.id = 'uiplus-css'; st.textContent = CSS; document.head.appendChild(st);
   const root = document.getElementById('ui'), X = { root }; window.__uiplus = X;
   initHud(g, X); initDialog(g, X); initJournal(g, X); initInput(g, X); initMenus(g, X);
+  try { installUX2(g, X); } catch (e) { console.warn('ux2 install failed', e); }
   for (const m of ['newGame', 'continueGame']) { const o = g[m].bind(g); g[m] = (...a) => { X.resetHistory(); return o(...a); }; }
   applySettings(g); saveSettings();
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; try { X.tickHud(dt); X.tickInput(dt); } catch (e) { if (!X.warned) { X.warned = true; console.warn('uiplus tick', e); } } };

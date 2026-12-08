@@ -1,0 +1,53 @@
+{
+ "version": "1.0.0",
+ "entries": [
+  {
+   "version": "1.0.0",
+   "date": "2026-12-08",
+   "en": [
+    "First full release: creatures that see, hear and remember, living villagers, a nightly shelter plan, GTA-style consequences and a game master that steers the story.",
+    "Real skeletal-animated people, wet roads, god rays, fog banks and living water.",
+    "Minimap in the corner (settings), rotating with the camera.",
+    "F1 help that follows what you are doing (on foot, in the car, talking) and can be searched.",
+    "F2 key bindings with conflict detection.",
+    "F10 statistics: play time, distance, nights, kills, items, deaths and your favourites.",
+    "Stacked notifications with icons; every category can be muted.",
+    "Sound captions such as [creature growl · left].",
+    "Accessibility: high contrast, outlines for things you can use, larger prompts, dyslexia friendly font, screen reader announcements, interface scale.",
+    "Friendly handling of problems: offline banner, graphics recovery, error report you can copy.",
+    "Phones: orientation hint, safe areas, vibration on hit, tap to interact, pinch to zoom the map, a light preset.",
+    "Continue shows what your save contains (day, place, health).",
+    "Install the game as an app from your browser (web app manifest)."
+   ],
+   "nl": [
+    "Eerste volledige versie: wezens die zien, horen en onthouden, levende dorpelingen, een nachtelijk schuilplan, GTA-achtige gevolgen en een game master die het verhaal stuurt.",
+    "Echte geanimeerde mensen, natte wegen, lichtstralen door de bomen, mistbanken en levend water.",
+    "Minikaart in de hoek (instellingen), meedraaiend met de camera.",
+    "F1-hulp die volgt wat je doet (te voet, in de auto, in gesprek) en doorzoekbaar is.",
+    "F2-toetsenbinding met conflictdetectie.",
+    "F10-statistieken: speeltijd, afstand, nachten, doden, spullen, sterfgevallen en je favorieten.",
+    "Meldingen met pictogrammen; elke categorie kun je dempen.",
+    "Geluidsondertitels zoals [wezen gromt · links].",
+    "Toegankelijkheid: hoog contrast, omlijning van bruikbare dingen, grotere prompts, dyslexievriendelijk lettertype, schermlezer-meldingen, interfaceschaal.",
+    "Vriendelijke afhandeling van problemen: offline-balk, beeldherstel, foutrapport dat je kunt kopiëren.",
+    "Telefoons: staande-stand-tip, veilige randen, trilling bij een klap, tikken om te gebruiken, knijpen om de kaart te zoomen, een licht profiel.",
+    "Doorgaan toont wat er in je save zit (dag, plek, leven).",
+    "Installeer het spel als app vanuit je browser (webapp-manifest)."
+   ]
+  },
+  {
+   "version": "0.9.0",
+   "date": "2026-11-30",
+   "en": [
+    "Polished interface: title screen, pause menu, save slots, settings, controls, journal and map.",
+    "Gamepad and touch controls.",
+    "English is the default language, Dutch is a toggle."
+   ],
+   "nl": [
+    "Opgepoetste interface: titelscherm, pauzemenu, saveslots, instellingen, besturing, dagboek en kaart.",
+    "Gamepad- en touchbesturing.",
+    "Engels is de standaardtaal, Nederlands is een schakelaar."
+   ]
+  }
+ ]
+}
