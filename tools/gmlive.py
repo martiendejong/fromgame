@@ -22,7 +22,9 @@ def opts(a):
             k = a[i][2:]
             if k in ('rel',): o['rel'] = True
             elif k == 'nohunt': o['hunt'] = False
-            else: o[k] = a[i + 1]; i += 1
+            else:
+                v = a[i + 1]; i += 1
+                o[k] = False if v == 'false' else True if v == 'true' else float(v) if v.replace('.', '', 1).lstrip('-').isdigit() else v
         else: pos.append(a[i])
         i += 1
     return pos, o
