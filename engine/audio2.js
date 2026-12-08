@@ -59,7 +59,7 @@ export function makeAudio2(H) {
   X.rvInFor = (bus) => { let n = rvMap.get(bus); if (!n) { n = H.G(1); if (X.rvIn) n.connect(X.rvIn); rvMap.set(bus, n); } return n; };
   X.applyBuses = (fast) => {
     if (!X.built) return; const b = X.buses, set = H.setT, tc = fast ? 0.01 : 0.08, d = X.duckNow, low = X.lowEnd ? 0.9 : 1;
-    const gs = S.sfx * d.sfx * low, ga = S.sfx * d.amb * (X.snowAmb || 1), gm = S.music * 0.8 * d.music, gv = S.volVoice; set(b.sfx.gain, gs, tc); set(b.amb.gain, ga, tc * 2); set(b.music.gain, gm, tc * 2); set(b.voice.gain, gv, tc);
+    const gs = S.sfx * d.sfx * low, ga = X.ambOff ? 0 : S.sfx * d.amb * (X.snowAmb || 1), gm = S.music * 0.8 * d.music, gv = S.volVoice; set(b.sfx.gain, gs, tc); set(b.amb.gain, ga, tc * 2); set(b.music.gain, gm, tc * 2); set(b.voice.gain, gv, tc);
     for (const [bus, node] of rvMap) set(node.gain, bus === b.sfx ? gs : bus === b.amb ? ga : bus === b.music ? gm : gv, tc);   // reverb sends follow the volume of the bus they came from
   };
   function duckFrame(dt) {

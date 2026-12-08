@@ -31,7 +31,8 @@ JS = r"""async ({ only, secs, sr }) => {
   const res = {};
   for (const it of items) {
     if (only.length && !only.some(o => it.name.startsWith(o) || it.name.includes(o))) continue;
-    g.rain = 0; g.inCar = false; const off = new OfflineAudioContext(2, Math.floor(sr * it.secs), sr), B = mod.makeAudio(g, { ctx: off }); B.start(); B.frame(0.05); B.frame(0.05);
+    g.rain = 0; g.inCar = false; const off = new OfflineAudioContext(2, Math.floor(sr * it.secs), sr), B = mod.makeAudio(g, { ctx: off }); B.start(); B.a2.ambOff = !(it.name.startsWith('weather_') || it.name.startsWith('thunder_')); B.frame(0.05); B.frame(0.05);   // the background beds are muted except for the weather demos, so each sound can be judged alone
+   
     const ps = []; if (it.step) for (let t = 0.5; t < it.secs; t += 0.5) ps.push(new Promise(r => off.suspend(t).then(() => { it.step(B, B.a2); off.resume(); r(); })));
     it.setup(B, B.a2); const buf = await off.startRendering(); await Promise.all(ps); if (it.after) it.after();
     const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, pcm = new Int16Array(n * 2); let pk = 0, s = 0;
