@@ -17,6 +17,7 @@ export function decideGive(g, n, item, own) {
 export function handleRequest(g, n, raw) {
   const t = String(raw || '').toLowerCase(), has = re => re.test(t), S = g.settlement, P = g.player;
   if (!n || !n.alive || n.id === 'creature' || n.hostile && n.afraid) return null;
+  { const pr = g.play && g.play.request(n, t); if (pr) return pr; }   // ride along, drive me, barter, fix the car (engine/play.js)
   // ---- keys ----
   if (has(/\b(keys?|sleutels?)\b/)) {
     const v = vehicleFor(g, t); if (!v) return 'There is no car here to talk about.'; const holder = holderOf(g, v), name = 'Keys: ' + v.label;
@@ -31,7 +32,7 @@ export function handleRequest(g, n, raw) {
     const own = (n.items || []).includes(item); let source = own ? 'own' : null;
     if (!own && S) { if (item === 'Bandages' && n.cast.skill === 'medicine' && (S.stock.Bandages || 0) >= 1) source = 'stock'; else if (item === 'Hot meal' && (n.cast.skill === 'cooking' || n.cast.home === 'diner') && S.meals >= 1) source = 'stock'; else if (item === 'Planks' && n.cast.skill === 'repair' && S.materials >= 2) source = 'stock'; else if (item === 'Fuel can' && n.cast.skill === 'mechanic') source = 'stock'; }
     if (!source) return pick([`I have no ${item.toLowerCase()} to spare.`, `Sorry, I do not have any ${item.toLowerCase()}.`]);
-    const d = decideGive(g, n, item, false); if (!d.ok) return d.line;
+    const d = decideGive(g, n, item, false); if (!d.ok) return d.line + (g.play ? g.play.tradeHint(n) : '');
     if (source === 'own') n.items.splice(n.items.indexOf(item), 1); else if (item === 'Bandages') S.stock.Bandages -= 1; else if (item === 'Hot meal') S.meals -= 1; else if (item === 'Planks') S.materials -= 2;
     g.items.push(item); g.say('system', '+ ' + item); g.dir.note('act', `${n.id} gave ${item}`); return d.line;
   }
