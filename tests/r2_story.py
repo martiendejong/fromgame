@@ -55,6 +55,10 @@ try:
           // ---- 10. canon
           const canon = await import('/worlds/from/canon_r2.js'); out.canon = { streets: canon.STREETS.length, houses: Object.keys(canon.HOUSES).length, season: canon.seasonOf(12).id, seasons: canon.SEASONS.length };
           out.panelClosed = (() => { R.puzzle.hatchPanel(); const open = !!document.querySelector('.r2panel'); g.escape(); return open && !document.querySelector('.r2panel'); })();
+          // ---- interaction: every thing can be reached with F and opens its panel; the save round trip keeps r2 state; old saves without r2 load
+          out.things = {}; for (const [id, t] of R.things) { if (id === 'bunker') { g.useThing(t.it); out.things[id] = !!document.querySelector('.r2panel'); g.escape(); continue; }
+            g.underground = false; g.player.level = 0; g.inCar = false; g.player.x = t.it.x; g.player.z = t.it.z; g.computeInteract(); const it = g.interact; const kind = it && it.target && it.target.r2; g.pressF(); out.things[id] = { picked: kind === id, kind: it && it.kind, panel: !!document.querySelector('.r2panel') }; g.escape(); }
+          const j = JSON.parse(JSON.stringify(S.toJSON())); const nClues = Object.keys(S.r2.clues).length; S.fromJSON(j); out.roundTrip = Object.keys(S.r2.clues).length === nClues && S.r2.puz.hatch === 1; const old = JSON.parse(JSON.stringify(S.toJSON())); delete old.r2; S.fromJSON(old); out.oldSave = !!S.r2 && Object.keys(S.r2.clues).length === 0 && Array.isArray(S.clues);
           return JSON.stringify(out); }""")
         o = json.loads(res); print(json.dumps(o, indent=1))
         check('installed', o['installed']); check('memory summary compact', o['mem']['under900'] and o['mem']['inSnap']); check('GM memory stored from plan', 'GM mock' in (o['gmMemory'] or '')); check('save contains r2', o['persist'])
@@ -66,6 +70,7 @@ try:
         check('bottle tree', o['bottles']['notes'] >= 3 and o['bottles']['solved'] and o['bottles']['clue'])
         check('autopsy', o['autopsy'] == 1 and o['autopsyClue']); check('church', o['secrets'] == 1 and o['confessions'] == 1 and o['sermons'] == 1); check('roles', o['roleMeals'])
         check('canon data', o['canon']['streets'] >= 6 and o['canon']['houses'] >= 12 and o['canon']['seasons'] == 4); check('panel opens and Esc closes', o['panelClosed'])
+        bad = {k: v for k, v in o['things'].items() if v is not True and not (isinstance(v, dict) and v['picked'] and v['panel'])}; check('every r2 thing reachable with F and opens a panel', not bad and len(o['things']) >= 7, [o['things']]); check('save round trip + old save', o['roundTrip'] and o['oldSave'])
         print('page errors:', errs[:5]); print('r2 warnings:', warns[:5]); check('no page errors', not errs); check('no r2 warnings', not warns)
         b.close()
 finally:

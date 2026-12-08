@@ -104,7 +104,9 @@ export function installStoryR2(g) {
   // per-frame hook
   { const up = g.update.bind(g); g.update = dt => { const r = up(dt); try { R.update(dt); } catch (e) { if (!R.warned) { R.warned = 1; console.warn('r2 update', e); } } return r; }; }
   // interactables
-  { const ut = g.useThing.bind(g); g.useThing = it => { if (it && it.kind === 'r2') { const t = R.things.get(it.r2); if (t) { if (t.cond && !t.cond()) return; return t.run(it); } return; } return ut(it); }; }
+  { const ut = g.useThing.bind(g); g.useThing = it => {
+    if (it && it.kind === 'r2') { const t = R.things.get(it.r2); if (t) { if (t.cond && !t.cond()) return; return t.run(it); } return; }
+    const r = ut(it); if (it && it.kind === 'radio') { try { R.places.sheriffRadio(); } catch (e) { console.warn('r2 radio', e); } } return r; }; }
   // escape closes our panel first
   { const es = g.escape.bind(g); g.escape = () => { if (R.cur) { R.closePanel(); return; } return es(); }; }
   // GM: snapshot extras, dir.run extensions, plan memory, offline topic answers

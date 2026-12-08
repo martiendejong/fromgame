@@ -44,6 +44,8 @@ export function installPlaces(R) {
       else text = `Static, in a rhythm: long, long, short. ${rr() < 0.5 ? 'Under it, someone breathes in, as if to speak.' : 'Under it, very faint, eight notes.'}`;
       R.say('radio', text); g.audio.radio && g.audio.radio(); return text;
     },
+    // the radio on the sheriff's desk also picks up the stations: at night numbers or voices, by day the weather (once per hour of game time)
+    sheriffRadio() { const w = R.s.radio; if (R.abs - (w.deskAt || -999) < 60) return; w.deskAt = R.abs; const rr = R.rngFor('desk', R.abs | 0)(); R.later(2.5, () => P.broadcast(g.isNight() ? (rr < 0.6 ? 'numbers' : rr < 0.85 ? 'voice' : 'dead') : (rr < 0.7 ? 'weather' : 'static'))); },
     answer(opt, input) {
       const s = R.s.radio; s.answered++; let res = '';
       if (opt === 'name') { res = 'The voice pauses, as if writing it down. "Thank you. That is the name we have." The static feels warmer, which is worse.'; g.tension = Math.min(1, g.tension + 0.05); g.flags.radio_answered = true; }
