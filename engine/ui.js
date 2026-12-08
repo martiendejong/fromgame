@@ -66,9 +66,10 @@ export function buildUI(game) {
 export function makeAudio() {
   let ctx = null, master, wind, windGain, eng, engGain, heart = 0;
   const A = {
+    applyVolume() { if (master) master.gain.value = 0.55 * ((window.__settings && window.__settings.volume && window.__settings.volume.master) ?? 1); },   // music/sfx/voice buses: audio agent reads window.__settings.volume
     start() {
       if (ctx) return; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-      master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 0.55 * ((window.__settings && window.__settings.volume && window.__settings.volume.master) ?? 1); master.connect(ctx.destination);
       const n = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       wind = ctx.createBufferSource(); wind.buffer = n; wind.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380; windGain = ctx.createGain(); windGain.gain.value = 0.08; wind.connect(f); f.connect(windGain); windGain.connect(master); wind.start();
       eng = ctx.createOscillator(); eng.type = 'sawtooth'; eng.frequency.value = 40; engGain = ctx.createGain(); engGain.gain.value = 0; const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 220; eng.connect(ef); ef.connect(engGain); engGain.connect(master); eng.start();

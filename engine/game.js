@@ -13,6 +13,7 @@ import { handleRequest, shoutRequest, holderOf } from './requests.js';
 import { POOLS } from '../worlds/from/events.js';
 import { buildUI, STR } from './ui.js';
 import { makeAudio } from './audio.js';
+import { installUIPlus } from './ui_plus.js';
 import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
 import { Play } from './play.js';   // gameplay layer: passengers, NPC drivers, car damage, throwables, traps, crafting, barter, chores, achievements, difficulty
 
@@ -45,7 +46,7 @@ export class Game {
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
-    this.play = new Play(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); this.setupTitle();
+    this.play = new Play(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
@@ -98,7 +99,7 @@ export class Game {
   bindInput() {
     const k = this.keys;
     addEventListener('keydown', e => {
-      if (this.state !== 'play') return; const tag = (e.target.tagName || '').toLowerCase();
+      if (this.state !== 'play' || this.paused) return; const tag = (e.target.tagName || '').toLowerCase();
       if (e.code === 'Escape') { e.preventDefault(); this.escape(); return; }
       if (tag === 'input') return;
       k[e.code] = true;
@@ -112,7 +113,7 @@ export class Game {
     this.canvas.addEventListener('mousedown', () => { if (this.state === 'play' && !this.talking) { if (this.mouse.lock) this.attack(); else this.canvas.requestPointerLock?.(); } });
     this.canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (this.state === 'play') this.shootGun(); });
     document.addEventListener('pointerlockchange', () => { this.mouse.lock = document.pointerLockElement === this.canvas; });
-    addEventListener('mousemove', e => { if (this.mouse.lock) { this.camYaw -= e.movementX * 0.0024; this.camPitch = clamp(this.camPitch + e.movementY * 0.0021, -0.25, 1.1); this.camAuto = 2; } });
+    addEventListener('mousemove', e => { if (this.mouse.lock) { { const st = window.__settings || {}, sn = st.sens ?? 1; this.camYaw -= e.movementX * 0.0024 * sn; this.camPitch = clamp(this.camPitch + e.movementY * 0.0021 * sn * (st.invertY ? -1 : 1), -0.25, 1.1); } this.camAuto = 2; } });
     addEventListener('wheel', e => { this.camDist = clamp(this.camDist + Math.sign(e.deltaY) * 0.6, 3, 12); });
     this.ui.act.onsubmit = e => { e.preventDefault(); const i = this.ui.act.querySelector('input'), v = i.value.trim(); i.value = ''; i.blur(); if (this.shoutMode) { this.shoutMode = false; this.ui.refreshText(); this.shout(v); } else if (v) this.act(v); };
     this.ui.dlg.querySelector('#dlgform').onsubmit = e => { e.preventDefault(); const i = e.target.querySelector('input'), v = i.value.trim(); i.value = ''; if (v) this.talk(v); };
@@ -1126,7 +1127,7 @@ export class Game {
     const D = this.inCar ? this.camDist + 3.4 : this.camDist, cy = this.camYaw, pit = this.camPitch, hx = Math.sin(cy) * Math.cos(pit) * D, hz = Math.cos(cy) * Math.cos(pit) * D, hy = Math.sin(pit) * D;
     let cx = tx + hx, cz = tz + hz, cyy = ty + hy; const gh = this.world.heightAt(cx, cz) + 0.6; if (cyy < gh) cyy = gh; if (this.underground) cyy = Math.min(cyy, 2.9); cam.position.set(cx, cyy, cz);
     if (this.underground || this.world.placeAt(tx, tz)) for (let t = 1; t > 0.1; t -= 0.1) { const x = tx + (cx - tx) * t, z = tz + (cz - tz) * t; if (!this.world.collide(x, z, 0.35)[2]) { cam.position.set(x, ty + (cyy - ty) * t, z); break; } }
-    { const tf = this.inCar ? 62 + clamp((Math.abs(this.car.v) - 14) * 0.55, 0, 16) : 62; if (Math.abs(cam.fov - tf) > 0.05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 3 + 0.001); cam.updateProjectionMatrix(); } }
+    { const bf = (window.__settings && window.__settings.fov) || 62, tf = this.inCar ? bf + clamp((Math.abs(this.car.v) - 14) * 0.55, 0, 16) : bf; if (Math.abs(cam.fov - tf) > 0.05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 3 + 0.001); cam.updateProjectionMatrix(); } }
     cam.lookAt(tx, ty + (this.inCar ? 0.2 : 0.1), tz);
     if (this.sleeping) cam.position.y += 0;
   }
