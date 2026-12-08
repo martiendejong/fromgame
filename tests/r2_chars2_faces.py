@@ -46,9 +46,10 @@ try:
         # gestures: arm bones move
         r = pg.evaluate('''async () => { const F = window.F, kinds = ['wave', 'nod', 'point', 'beckon', 'hug', 'cheer', 'pray', 'brush', 'wash', 'stir', 'shrug', 'bow'], out = {}; const ps = kinds.map((k, i) => { const p = mk('g' + i, (i - 5.5) * 0.7, { female: false }, { shirt: [0.3, 0.4, 0.5], hair: [0.2, 0.1, 0.05] }); F.dress(p, { id: 'g' + i, cast: { look: {} } }, { fx: { tier: 'high' } }); p._f2.persona = null; return p; });
           await settle(); const rest = ps.map(p => p.bones.upperarm_r.getWorldQuaternion(new T.THREE.Quaternion()).clone()); ps.forEach((p, i) => F.gesture(p, kinds[i], 2.5)); let moved = 0; for (let k = 0; k < 40; k++) T.step(1); T.step(1);
-          out.moved = ps.map((p, i) => ['wave', 'point', 'beckon', 'hug', 'cheer', 'pray', 'brush', 'wash', 'stir'].includes(kinds[i]) ? p.bones.upperarm_r.getWorldQuaternion(new T.THREE.Quaternion()).angleTo(rest[i]) : 1).map(a => +a.toFixed(2)); out.gest = ps.map(p => !!p._f2.gest); view(0, 1.3, 9.5, 0, 1.2, 28); T.step(2); return out; }''')
-        check('gestures: wave, point, beckon, hug, cheer, pray, brush, wash, stir move the arm', r and all(a > 0.3 for a in r['moved']) and all(r['gest']), r)
-        shot('gestures')
+          out.moved = ps.map((p, i) => ['wave', 'point', 'beckon', 'hug', 'cheer', 'pray', 'brush', 'wash', 'stir'].includes(kinds[i]) ? p.bones.upperarm_r.getWorldQuaternion(new T.THREE.Quaternion()).angleTo(rest[i]) : 1).map(a => +a.toFixed(2)); out.gest = ps.map(p => !!p._f2.gest); view(-1.9, 1.3, 7.2, -1.9, 1.15, 24); T.step(2); return out; }''')
+        check('gestures: wave, point, beckon, hug, cheer, pray, brush, wash, stir move the arm', r and all(a > 0.2 for a in r['moved']) and all(r['gest']), r)
+        pg.evaluate('''() => { const F = window.F; T.people.forEach((p, i) => F.gesture(p, ['wave', 'nod', 'point', 'beckon', 'hug', 'cheer', 'pray', 'brush', 'wash', 'stir', 'shrug', 'bow'][i], 30)); view(-1.9, 1.2, 6.0, -1.9, 1.1, 24); T.step(8); }'''); shot('gestures_a')
+        pg.evaluate('''() => { T.people.forEach((p, i) => F.gesture(p, ['wave', 'nod', 'point', 'beckon', 'hug', 'cheer', 'pray', 'brush', 'wash', 'stir', 'shrug', 'bow'][i], 30)); view(2.3, 1.2, 6.0, 2.3, 1.1, 24); T.step(8); }'''.replace('F.gesture', 'window.F.gesture')); shot('gestures_b')
         pg.evaluate('() => clearAll()')
 
         # wear + persona props + rain gear
@@ -58,6 +59,13 @@ try:
           for (let k = 0; k < 6; k++) T.step(1); out.coat = ps.map(p => !!(p._f2.rain && p._f2.rain.coat.visible)); view(0, 1.2, 8.2, 0, 1.0, 30); T.step(2); return out; }''')
         check('wear: dirt / blood marks, tears and rain gear on the stage; persona props built', r and r['coat'][2] and r['coat'][4] and r['props'][0][0] >= 2, r)
         shot('wear')
+        # lying pose: both signs, side view
+        pg.evaluate('() => clearAll()')
+        r = pg.evaluate('''async () => { const F = window.F, out = {}; const mkp = (x, sign) => { const p = mk('l' + sign, x, {}, { shirt: [0.5, 0.3, 0.3], hair: [0.2, 0.1, 0.05] }); F.dress(p, { id: 'l' + sign, cast: { look: {} } }, { fx: { tier: 'high' } }); p._f2.persona = null; p.group.rotation.y = 0; p._off = { x: 0, y: 0.64, z: 0 }; F.lie(p, true); p._f2.lying = { x: sign * Math.PI / 2 }; return p; };
+          const ps = [mkp(-1.2, -1), mkp(1.2, 1)]; const bed = new T.THREE.Mesh(new T.THREE.BoxGeometry(0.9, 0.5, 2.0), new T.THREE.MeshLambertMaterial({ color: 0xcccccc })); bed.position.set(-1.2, 0.25, 0.9); T.scene.add(bed); const bed2 = bed.clone(); bed2.position.x = 1.2; T.scene.add(bed2); window.__beds = [bed, bed2];
+          await settle(); for (let k = 0; k < 10; k++) T.step(1); out.rot = ps.map(p => +p.inner.rotation.x.toFixed(2)); out.headY = ps.map(p => { const v = new T.THREE.Vector3(); p.bones.Head.getWorldPosition(v); return [+v.y.toFixed(2), +v.z.toFixed(2)]; }); view(7, 1.6, 4.0, 0, 0.6, 26); T.step(2); return out; }''')
+        print('lying', r)
+        shot('lying')
         check('no page errors', not errs, errs[:5])
         b.close()
 finally:

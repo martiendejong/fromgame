@@ -23,28 +23,30 @@ function hairGeos(style, I, hi) {   // rest space: y up, front +z. head centre a
   const key = style + (hi ? 'h' : 'l') + I.top.toFixed(3); if (HAIR_CACHE.has(key)) return HAIR_CACHE.get(key);
   const cx = I.headCx, cz = I.headCz, top = I.top, hc = top - 0.095, seg = hi ? 16 : 10, parts = [];
   const place = (g, x, y, z) => { g.translate(x, y, z); parts.push(g); return g; };
-  const cap = (r, phi, tilt, sy = 1.05, dz = -0.005) => { const g = new THREE.SphereGeometry(r, seg, hi ? 11 : 7, 0, Math.PI * 2, 0, phi); g.scale(1, sy, 1.02); g.rotateX(tilt); return place(g, cx, hc, cz + dz); };
+  const cap = (r, phi, hl, sy = 1.05, dz = -0.005) => {   // hl = height of the front hairline above eye level (m): the cap is tilted back until it sits there
+    const yy = r * sy * Math.cos(phi), zz = r * 1.02 * Math.sin(phi); let t = 0; while (t < 0.9 && yy * Math.cos(t) + zz * Math.sin(t) < hl) t += 0.01;
+    const g = new THREE.SphereGeometry(r, seg, hi ? 11 : 7, 0, Math.PI * 2, 0, phi); g.scale(1, sy, 1.02); g.rotateX(-t); return place(g, cx, hc, cz + dz); };
   const lathe = (pts, a0, a1, x, y, z) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg, a0, a1); return place(g, x, y, z); };
   const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const g = new THREE.SphereGeometry(r, 8, 6); g.scale(sx, sy, sz); return place(g, x, y, z); };
   const spike = (dx, dy, dz, len, rad) => { const d = new THREE.Vector3(dx, dy, dz).normalize(), g = new THREE.ConeGeometry(rad, len, 5); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Yv, d)); return place(g, cx + d.x * 0.1, hc + d.y * 0.105, cz - 0.005 + d.z * 0.1); };
   switch (style) {
-    case 'crew': cap(0.103, 0.58 * Math.PI, -0.27, 1.06); break;
-    case 'slick': cap(0.106, 0.62 * Math.PI, -0.24, 1.07); ball(0.05, cx, hc - 0.045, cz - 0.075, 1.5, 1, 1); break;
-    case 'side': cap(0.106, 0.62 * Math.PI, -0.2, 1.08); ball(0.062, cx + 0.04, top - 0.02, cz + 0.045, 1.2, 0.55, 1.1); break;
-    case 'spiky': cap(0.1, 0.52 * Math.PI, -0.4, 1.04); for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, ph = 0.35 + (i % 3) * 0.28; spike(Math.sin(a) * Math.sin(ph), Math.cos(ph), Math.cos(a) * Math.sin(ph) - 0.2, 0.05 + (i % 2) * 0.025, 0.02); } break;
-    case 'mohawk': cap(0.096, 0.4 * Math.PI, -0.2, 1.02); for (let i = 0; i < 7; i++) { const z = -0.075 + i * 0.027, g = new THREE.BoxGeometry(0.02, 0.06 - Math.abs(i - 3) * 0.006, 0.03); place(g, cx, top + 0.015, cz + z); } break;
+    case 'crew': cap(0.103, 0.58 * Math.PI, 0.045, 1.06); break;
+    case 'slick': cap(0.106, 0.62 * Math.PI, 0.05, 1.07); ball(0.05, cx, hc - 0.045, cz - 0.075, 1.5, 1, 1); break;
+    case 'side': cap(0.106, 0.62 * Math.PI, 0.05, 1.08); ball(0.062, cx + 0.04, top - 0.02, cz + 0.045, 1.2, 0.55, 1.1); break;
+    case 'spiky': cap(0.1, 0.52 * Math.PI, 0.05, 1.04); for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, ph = 0.35 + (i % 3) * 0.28; spike(Math.sin(a) * Math.sin(ph), Math.cos(ph), Math.cos(a) * Math.sin(ph) - 0.2, 0.05 + (i % 2) * 0.025, 0.02); } break;
+    case 'mohawk': cap(0.096, 0.4 * Math.PI, 0.06, 1.02); for (let i = 0; i < 7; i++) { const z = -0.075 + i * 0.027, g = new THREE.BoxGeometry(0.02, 0.06 - Math.abs(i - 3) * 0.006, 0.03); place(g, cx, top + 0.015, cz + z); } break;
     case 'afro': { const g = new THREE.SphereGeometry(0.142, seg, hi ? 12 : 8); g.scale(1, 0.92, 1); place(g, cx, top - 0.03, cz - 0.045); break; }
-    case 'curly': cap(0.105, 0.6 * Math.PI, -0.25, 1.05); for (let i = 0; i < (hi ? 16 : 9); i++) { const a = i * 2.4, ph = 0.25 + (i % 5) * 0.2, s = Math.sin(ph); ball(0.034, cx + Math.sin(a) * s * 0.11, hc + Math.cos(ph) * 0.115, cz - 0.03 + Math.cos(a) * s * 0.11 * (Math.cos(a) > 0.5 ? 0.6 : 1)); } break;
-    case 'bob': cap(0.108, 0.58 * Math.PI, -0.2, 1.05); lathe([[0.103, 0.0], [0.118, -0.06], [0.112, -0.115]], 0.95, Math.PI * 2 - 1.9, cx, hc, cz - 0.01); break;
-    case 'long': cap(0.108, 0.58 * Math.PI, -0.2, 1.05); lathe([[0.103, 0.0], [0.122, -0.08], [0.125, -0.2], [0.1, -0.34], [0.07, -0.4]], 0.9, Math.PI * 2 - 1.8, cx, hc, cz - 0.015); break;
-    case 'longbangs': cap(0.109, 0.47 * Math.PI, -0.02, 1.06, -0.012); lathe([[0.105, 0.0], [0.122, -0.08], [0.124, -0.2], [0.1, -0.32]], 1.0, Math.PI * 2 - 2.0, cx, hc, cz - 0.015); break;
-    case 'pigtails': cap(0.103, 0.56 * Math.PI, -0.35, 1.05); for (const s of [-1, 1]) { const g = new THREE.CapsuleGeometry(0.028, 0.17, 4, 8); g.rotateZ(s * 0.35); place(g, cx + s * 0.13, hc - 0.1, cz - 0.03); ball(0.016, cx + s * 0.1, hc - 0.02, cz - 0.03); } break;
-    case 'braid': cap(0.105, 0.56 * Math.PI, -0.32, 1.05); for (let i = 0; i < 6; i++) ball(0.03 - i * 0.002, cx, hc - 0.07 - i * 0.052, cz - 0.1 - i * 0.012, 1, 1.25, 1); break;
-    case 'topknot': cap(0.102, 0.55 * Math.PI, -0.4, 1.05); ball(0.048, cx, top + 0.045, cz - 0.02); ball(0.02, cx, top + 0.005, cz - 0.02, 1.6, 0.5, 1.6); break;
+    case 'curly': cap(0.105, 0.6 * Math.PI, 0.05, 1.05); for (let i = 0; i < (hi ? 16 : 9); i++) { const a = i * 2.4, ph = 0.25 + (i % 5) * 0.2, s = Math.sin(ph); ball(0.034, cx + Math.sin(a) * s * 0.11, hc + Math.cos(ph) * 0.115, cz - 0.03 + Math.cos(a) * s * 0.11 * (Math.cos(a) > 0.5 ? 0.6 : 1)); } break;
+    case 'bob': cap(0.108, 0.58 * Math.PI, 0.045, 1.05); lathe([[0.103, 0.0], [0.118, -0.06], [0.112, -0.115]], 0.95, Math.PI * 2 - 1.9, cx, hc, cz - 0.01); break;
+    case 'long': cap(0.108, 0.58 * Math.PI, 0.045, 1.05); lathe([[0.103, 0.0], [0.122, -0.08], [0.125, -0.2], [0.1, -0.34], [0.07, -0.4]], 0.9, Math.PI * 2 - 1.8, cx, hc, cz - 0.015); break;
+    case 'longbangs': cap(0.109, 0.47 * Math.PI, 0.03, 1.06, -0.012); lathe([[0.105, 0.0], [0.122, -0.08], [0.124, -0.2], [0.1, -0.32]], 1.0, Math.PI * 2 - 2.0, cx, hc, cz - 0.015); break;
+    case 'pigtails': cap(0.103, 0.56 * Math.PI, 0.045, 1.05); for (const s of [-1, 1]) { const g = new THREE.CapsuleGeometry(0.028, 0.17, 4, 8); g.rotateZ(s * 0.35); place(g, cx + s * 0.13, hc - 0.1, cz - 0.03); ball(0.016, cx + s * 0.1, hc - 0.02, cz - 0.03); } break;
+    case 'braid': cap(0.105, 0.56 * Math.PI, 0.045, 1.05); for (let i = 0; i < 6; i++) ball(0.03 - i * 0.002, cx, hc - 0.07 - i * 0.052, cz - 0.1 - i * 0.012, 1, 1.25, 1); break;
+    case 'topknot': cap(0.102, 0.55 * Math.PI, 0.045, 1.05); ball(0.048, cx, top + 0.045, cz - 0.02); ball(0.02, cx, top + 0.005, cz - 0.02, 1.6, 0.5, 1.6); break;
     case 'balding': { const g = new THREE.SphereGeometry(0.1, seg, 6, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.42 * Math.PI, 0.22 * Math.PI); g.scale(1, 1.05, 1.02); place(g, cx, hc, cz - 0.005); break; }
-    case 'mullet': cap(0.103, 0.55 * Math.PI, -0.38, 1.05); lathe([[0.1, 0.0], [0.115, -0.07], [0.11, -0.17], [0.085, -0.22]], Math.PI - 0.85, 1.7, cx, hc, cz - 0.02); break;
-    case 'bowl': cap(0.112, 0.5 * Math.PI, -0.08, 1.04, -0.008); break;
-    default: cap(0.103, 0.58 * Math.PI, -0.27, 1.06);
+    case 'mullet': cap(0.103, 0.55 * Math.PI, 0.045, 1.05); lathe([[0.1, 0.0], [0.115, -0.07], [0.11, -0.17], [0.085, -0.22]], Math.PI - 0.85, 1.7, cx, hc, cz - 0.02); break;
+    case 'bowl': cap(0.112, 0.5 * Math.PI, 0.03, 1.04, -0.008); break;
+    default: cap(0.103, 0.58 * Math.PI, 0.045, 1.06);
   }
   const g = mergeGeometries(parts.map(p => { const q = p.index ? p.toNonIndexed() : p; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; }), false); g.computeBoundingSphere(); HAIR_CACHE.set(key, g); return g;
 }
@@ -206,7 +208,7 @@ export const holdFlashlight = (p, on) => { if (!p || !p.setHeld) return; if (on)
 
 // ================================================================ gestures (player emotes, hugs, beckons): procedural arm / head layers
 const GEST = {   // [duration, fn(p, u (0..1), env (0..1 smooth in/out), t)]
-  wave: [1.7, (p, u, e, t) => { const B = p.bones; roll(B.upperarm_r, -1.9 * e); pitch(B.upperarm_r, -0.3 * e); pitch(B.lowerarm_r, -1.0 * e + Math.sin(t * 11) * 0.45 * e); }],
+  wave: [1.7, (p, u, e, t) => { const B = p.bones; roll(B.upperarm_r, -2.3 * e); pitch(B.upperarm_r, -0.25 * e); pitch(B.lowerarm_r, -0.7 * e + Math.sin(t * 11) * 0.5 * e); }],
   nod: [1.0, (p, u, e) => { const B = p.bones; pitch(B.Head, Math.sin(u * Math.PI * 2) * 0.4 * e); pitch(B.neck_01, Math.sin(u * Math.PI * 2) * 0.1 * e); }],
   point: [1.8, (p, u, e) => { const B = p.bones; pitch(B.upperarm_r, -1.45 * e); pitch(B.lowerarm_r, -0.1 * e); yawB(B.upperarm_r, 0.1 * e); pitch(B.Head, -0.05 * e); }],
   beckon: [1.8, (p, u, e, t) => { const B = p.bones; pitch(B.upperarm_r, -1.2 * e); pitch(B.lowerarm_r, (-1.3 + Math.sin(t * 9) * 0.55) * e); pitch(B.hand_r, Math.sin(t * 9) * 0.4 * e); }],
@@ -238,9 +240,9 @@ export function frameHook(p, dt, t, sp, near) {
   }
   const f = F.face; if (f && !p.creature && !down) { if (f.emo === 'fear') { roll(B.clavicle_l, 0.1); roll(B.clavicle_r, -0.1); pitch(B.Head, -0.06); } else if (f.emo === 'sad') { pitch(B.spine_03, 0.08); pitch(B.Head, 0.14); } else if (f.emo === 'anger') { pitch(B.spine_03, -0.04); pitch(B.Head, 0.05); } else if (f.emo === 'joy') pitch(B.Head, -0.05); }
   if (F.lying) { p.inner.rotation.x = F.lying.x; }
-  const gs = F.gest; if (gs) { const u = (now - gs.t0) / gs.dur; if (u >= 1) F.gest = null; else { const env = Math.max(0, Math.min(1, u * 5, (1 - u) * 5)), d = GEST[gs.kind]; if (d) d[1](p, u, env * (reduced() ? 0.7 : 1), now); } }
+  const gs = F.gest; if (gs) { const u = (now - gs.t0) / gs.dur; if (u >= 1) F.gest = null; else { const el = now - gs.t0, env = Math.max(0, Math.min(1, el / 0.25, (gs.dur - el) / 0.3)), d = GEST[gs.kind]; if (d) d[1](p, u, env * (reduced() ? 0.7 : 1), now); } }
 }
-export function lie(p, on) { const F = p._f2 || (p._f2 = {}); if (on) F.lying = { x: -Math.PI / 2 }; else { F.lying = null; p.inner.rotation.x = 0; } }
+export function lie(p, on) { const F = p._f2 || (p._f2 = {}); if (on) F.lying = { x: Math.PI / 2 }; else { F.lying = null; p.inner.rotation.x = 0; } }
 
 // ================================================================ install on a person
 const CANON = ['boyd', 'kenny', 'donna', 'jade', 'tabitha', 'victor', 'sara', 'jim', 'julie', 'ethan', 'fatima', 'kristi', 'thomas'];
