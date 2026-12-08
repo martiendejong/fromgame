@@ -32,7 +32,7 @@ export function togglePanel(g, X, id, { title, render, after, pause = true, cls 
   m.ux2 = { id, render: () => { panel.querySelector('h2').textContent = typeof title === 'function' ? title() : title; body.innerHTML = render(); panel.querySelector('[data-x=close]').textContent = g.lang === 'nl' ? 'Sluiten' : 'Close'; after && after(body, m); } };
   m.close = () => { if (!m.isConnected && !open.has(id)) return; m.remove(); open.delete(id); if (willPause && !(X.isPaused && X.isPaused()) && !X.onbOpen) g.paused = false; try { g.canvas.focus(); } catch { /* */ } };
   m.ux2.realClose = m.close; panel.querySelector('[data-x=close]').onclick = () => m.close();
-  open.set(id, m); m.ux2.render(); setTimeout(() => (body.querySelector('input,button') || panel.querySelector('button'))?.focus(), 30);
+  open.set(id, m); m.ux2.render(); setTimeout(() => (body.querySelector('input,button') || panel.querySelector('button'))?.focus({ preventScroll: true }), 30);
   return m;
 }
 export const openPanels = () => open;

@@ -2,6 +2,7 @@
 // translate(text, lang) returns the Dutch sentence when lang === 'nl' and a rule matches, otherwise the text unchanged. A pair is [english, dutch];
 // {1} {2} ... are wildcards that are carried over (and themselves translated through WORDS / place names / item names).
 // tools/check_i18n.py runs every English literal in the engine through translate() and fails when one has no Dutch rule.
+import { STORY_PAIRS } from './ux2_nl_story.js';
 const PAIRS = [
   // ---- game.js: interaction labels
   ['Take {1}\'s {2} (F)', 'Pak het {2} van {1} (F)'], ['Search {1} (F)', 'Doorzoek {1} (F)'], ['Harvest the crops (F)', 'Oogst de gewassen (F)'], ['Tend the crops (F) {1} {2}% grown', 'Verzorg de gewassen (F) {1} {2}% gegroeid'],
@@ -102,9 +103,10 @@ const PAIRS = [
   ['I\'m {1}. Are you here to help us? Can we go home now?', 'Ik ben {1}. Kom je ons helpen? Kunnen we nu naar huis?'], ['I\'m {1}. I\'m a {2}. My GPS died and I think we are lost. Where is this?', 'Ik ben {1}. Ik ben {2}. Mijn gps is uitgevallen en ik denk dat we verdwaald zijn. Waar is dit?'],
   ['Somebody knocked at {1} in the night.', 'Iemand klopte \'s nachts aan bij {1}.'], ['Somebody knocked at a door in the night.', 'Iemand klopte \'s nachts aan bij een deur.'], ['Marked on your map: {1}.', 'Gemarkeerd op je kaart: {1}.'],
   ['It is getting dark. Come and stay at {1} with me.', 'Het wordt donker. Kom bij mij logeren in {1}.'], ['Be at {1} before dark ({2} invited you).', 'Wees voor het donker bij {1} ({2} nodigde je uit).'],
-  // ---- short UI words used in menus / labels
+  // ---- short UI words used in menus / labels (story library pairs are appended below)
   ['Actions', 'Acties'], ['Passengers', 'Passagiers'], ['Car', 'Auto'], ['Craft', 'Maken'], ['Gather', 'Verzamelen'], ['Noise and traps', 'Geluid en vallen'], ['Talk', 'Praten'], ['Chore', 'Karwei'], ['Horn (U)', 'Claxon (U)'], ['Pick up stones and scraps here', 'Raap hier stenen en restjes op'],
 ];
+PAIRS.push(...STORY_PAIRS);
 // single words and fragments (items, trap names, fragments of menu labels); lookup is case-insensitive and keeps a leading capital
 const WORDS = {
   bandages: 'verband', planks: 'planken', plank: 'plank', stone: 'steen', stones: 'stenen', bottle: 'fles', 'water bucket': 'emmer water', firewood: 'brandhout', water: 'water', 'hot meal': 'warme maaltijd', tripwire: 'struikeldraad', 'bell alarm': 'belalarm', torch: 'zaklamp', talisman: 'talisman',

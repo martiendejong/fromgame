@@ -77,12 +77,18 @@ if found:
 for f, t in miss: problems.append(f'untranslated in {f}: {t}')
 print(f'checked {len(found)} sentence literals, {len(found) - len(miss)} translated')
 
-# 5: story data (information only)
-story = 0
+# 5: story data (worlds/from/events*.js): the sentence templates must have a Dutch rule too
+story = {}
 for f in glob.glob('worlds/from/events*.js'):
     for line in open(f, encoding='utf8'):
-        for m in re.finditer(r"\b(?:text|say|narrate|line)\s*:\s*'((?:[^'\\]|\\.){20,})'", line): story += 1
-print(f'info: {story} story sentences in worlds/from/events*.js are English only')
+        for m in re.finditer(r"\b(?:text|say|narrate|line)\s*:\s*'((?:[^'\\]|\\.){20,})'", line): story.setdefault(m.group(1).replace("\\'", "'"), f)
+smiss = []
+if story:
+    tmp2 = os.path.join(os.environ.get('TEMP', '.'), 'from_i18n_story.json'); json.dump(list(story), open(tmp2, 'w', encoding='utf8'))
+    out2 = node("import fs from 'node:fs'; import {translate} from './engine/ux2_nl.js'; const inp = JSON.parse(fs.readFileSync(" + json.dumps(tmp2) + ", 'utf8')); console.log(JSON.stringify(inp.map(t => translate(t, 'nl') !== t)))")
+    if out2: smiss = [t for t, ok in zip(story, out2) if not ok]
+for t in smiss: problems.append('untranslated story sentence: ' + t)
+print(f'checked {len(story)} story sentences, {len(story) - len(smiss)} translated')
 if '--list' in sys.argv:
     for t, f in found.items(): print(' ', f, '|', t)
 for p in problems: print('PROBLEM', p)

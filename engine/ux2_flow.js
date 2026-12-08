@@ -26,7 +26,7 @@ export function initFlow(g, X) {
   window.addEventListener('from:settings', relabel);
   // show it once per version for returning players (anyone who finished onboarding before), never during automated runs
   const seen = store.get('from.seenVersion', null), returning = (() => { try { return !!localStorage.getItem('from.onboarded'); } catch { return false; } })();
-  if (seen !== VERSION) { store.set('from.seenVersion', VERSION); if (returning && !new URLSearchParams(location.search).has('auto') && !navigator.webdriver) setTimeout(() => { if (g.state === 'title' && !X.modalOpen()) X.whatsNew(); }, 900); }
+  if (seen !== VERSION) { store.set('from.seenVersion', VERSION); if (returning && !new URLSearchParams(location.search).has('auto') ) setTimeout(() => { if (g.state === 'title' && !X.modalOpen()) X.whatsNew(); }, 900); }
   void load;
   return { summary, VERSION };
 }

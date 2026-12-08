@@ -29,8 +29,8 @@ ul.wn{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.5}ul.wn li{m
 .cap{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.74);padding:4px 11px;border-radius:5px;font-size:15px;color:#e8e2d4;text-shadow:0 1px 2px #000;animation:toastin .18s ease-out}
 .cap .ar{font-style:normal;font-weight:700;color:var(--amber);font-size:20px;line-height:1;min-width:20px;text-align:center}
 /* ---- minimap ---- */
-#minimapx{position:absolute;right:14px;top:12px;border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 4px 18px rgba(0,0,0,.5)}
-body.touch #minimapx{top:100px;right:12px}
+#minimapx{position:absolute;inset:12px 14px auto auto;width:auto;height:auto;border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 4px 18px rgba(0,0,0,.5)}
+body.touch #minimapx{inset:100px 12px auto auto}
 /* ---- banners ---- */
 #ux2off,#ux2gl{position:fixed;left:0;right:0;top:0;z-index:1200;text-align:center;font:13px/1.35 system-ui,sans-serif;padding:6px 12px;pointer-events:none}
 #ux2off{background:rgba(120,70,20,.94);color:#fff3e0}#ux2gl{background:rgba(110,24,24,.96);color:#fff;font-size:15px;padding:12px}

@@ -10,7 +10,7 @@ export function initPerf(g, X) {
   const wrapT = (obj, name, set) => { const o = obj[name].bind(obj); obj[name] = (...a) => { const t = performance.now(); try { return o(...a); } finally { set(performance.now() - t); } }; };
   wrapT(g, 'update', ms => { updMs = ms; });
   if (g.fx && g.fx.render) wrapT(g.fx, 'render', ms => { renMs = ms; });
-  const frame = now => { requestAnimationFrame(frame); const dt = now - last; last = now; if (dt > 1000) return; ft[i] = dt; ut[i] = updMs; rt[i] = renMs; i = (i + 1) % N; filled = Math.min(N, filled + 1); };
+  const frame = now => { requestAnimationFrame(frame); const dt = now - last; last = now; if (dt > 5000 || dt <= 0) return; ft[i] = dt; ut[i] = updMs; rt[i] = renMs; i = (i + 1) % N; filled = Math.min(N, filled + 1); };
   requestAnimationFrame(frame);
   const pct = (a, p) => { const s = Array.from(a.subarray(0, filled)).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
   const avg = a => { let t = 0; for (let k = 0; k < filled; k++) t += a[k]; return filled ? t / filled : 0; };
@@ -23,23 +23,38 @@ export function initPerf(g, X) {
   const publish = () => { const a = window.__devStats = window.__devStats || []; if (Array.isArray(a) && !a.includes(devFn)) a.push(devFn); };
   const devFn = () => 'perf: ' + line(); devFn.label = 'perf'; devFn.stats = stats; publish(); setTimeout(publish, 1500); setTimeout(publish, 5000);
 
+  // frustum culling pass: the forest/undergrowth InstancedMeshes are created with frustumCulled = false (a default instanced bounding sphere would be the single
+  // base geometry and make trees vanish), so every chunk behind the camera is drawn too. Give each one a real bounding sphere over its instances and let three cull per chunk
+  // (per camera, so the shadow pass still culls against the light frustum). Done from here so engine/world.js stays untouched; ?nocull in the URL disables it.
+  const seen = new WeakSet(), culled = []; let scanT = 0, culling = !/[?&]nocull/.test(location.search);
+  const cullScan = () => { if (!g.world || !g.world.group) return; g.world.group.traverse(o => { if (!o.isInstancedMesh || o.frustumCulled !== false || seen.has(o) || !(o.count > 0) || o.userData.noCull) return; seen.add(o);
+    try { o.computeBoundingSphere(); const bs = o.boundingSphere; if (bs && isFinite(bs.radius) && bs.radius > 0) { bs.radius += 6; o.frustumCulled = culling; culled.push(o); } } catch { /* leave it uncullable */ } }); };
+  const setCulling = on => { culling = !!on; for (const o of culled) o.frustumCulled = culling; };
   // optional small HUD
   let hud = null; const showHud = on => { if (on && !hud) { hud = document.createElement('div'); hud.id = 'ux2perf'; document.body.appendChild(hud); } if (hud) hud.hidden = !on; X.perfHudOn = !!on; };
   if (/[?&]perf(=1|&|$)/.test(location.search)) showHud(true);
-  let acc = 0; X.tickPerf = dt => { acc += dt; if (acc > 0.5) { acc = 0; if (hud && !hud.hidden) hud.textContent = line(); } };
+  let acc = 0; X.tickPerf = dt => { scanT -= dt; if (scanT <= 0) { scanT = 1.2; cullScan(); } acc += dt; if (acc > 0.5) { acc = 0; if (hud && !hud.hidden) hud.textContent = line(); } };
 
+  // adaptive HUD: the HUD module redraws its compass every frame; when frames are slow (> 28 ms) run it at ~20 Hz instead
+  { const th = X.tickHud; let hacc = 0; if (th) X.tickHud = dt => { hacc += dt; if (avg(ft) > 28 && hacc < 0.05) return; const d = hacc; hacc = 0; th(d); }; }
   // phone preset: pixel ratio 1, cap the auto tier at medium; applied when perfPreset is 'phone' or (auto and this is a phone)
   const preset = () => { const S = window.__settings, want = S.perfPreset === 'phone' || (S.perfPreset === 'auto' && isPhone()); if (X.phoneMode === want) return; X.phoneMode = want; document.documentElement.classList.toggle('phone', want);
     try { if (want) { g.renderer.setPixelRatio(1); if (g.fx) { g.fx.pr = 1; if (g.fx.autoMax === 'high' || g.fx.autoMax === 'ultra') g.fx.autoMax = 'medium'; if (g.fx.setting === 'auto') g.fx.apply(g.fx.autoMax); } g.resize(); } } catch (e) { console.warn('phone preset', e); } };
   window.addEventListener('from:settings', preset); setTimeout(preset, 50);
 
-  // leak test: teleport around for n frames and report geometry / texture counts (used by tests/r2_ux2.py)
-  const leak = async (n = 2000, step = 40) => {
-    const r0 = stats(), P = g.player, ox = P.x, oz = P.z, samples = []; const frame1 = () => new Promise(r => requestAnimationFrame(r));
-    for (let k = 0; k < n; k++) { if (k % step === 0) { const a = (k / step) * 2.399, d = 60 + (k / step) * 9; P.x = ox + Math.cos(a) * d; P.z = oz + Math.sin(a) * d; if (g.world.updateForest) g.world.updateForest(P.x, P.z); }
-      await frame1(); if (k % 250 === 249) { const s = stats(); samples.push({ k: k + 1, geo: s.geometries, tex: s.textures, prog: s.programs, heap: Math.round(s.heapMB) }); } }
-    P.x = ox; P.z = oz; return { start: { geo: r0.geometries, tex: r0.textures }, samples, end: stats() };
+  // leak test: run n simulation frames while teleporting around (a new spot every `step` frames) and report geometry / texture / program counts every 250 frames.
+  // The simulation steps synchronously (update every frame, a real render every `renderEvery` frames so resources get uploaded and counted), which makes 2000 frames
+  // affordable even on software GL. Used by tests/r2_ux2.py; the counts must not grow.
+  const leak = async (n = 2000, step = 40, renderEvery = 20) => {
+    const r0 = stats(), P = g.player, ox = P.x, oz = P.z, samples = [], tick = () => new Promise(r => setTimeout(r, 0)), was = g.paused; g.paused = false;
+    for (let k = 0; k < n; k++) {
+      if (k % step === 0) { const a = (k / step) * 2.399, d = 60 + ((k / step) % 40) * 9; P.x = ox + Math.cos(a) * d; P.z = oz + Math.sin(a) * d; }
+      g.update(1 / 30); if (k % renderEvery === 0) g.fx.render(1 / 30);
+      if (k % 50 === 49) await tick();
+      if (k % 250 === 249) { g.fx.render(1 / 30); const s = stats(); samples.push({ k: k + 1, geo: s.geometries, tex: s.textures, prog: s.programs, heap: Math.round(s.heapMB) }); }
+    }
+    P.x = ox; P.z = oz; g.paused = was; return { start: { geo: r0.geometries, tex: r0.textures }, samples, end: stats() };
   };
-  X.perf = { stats, line, leak, showHud, isPhone, clamp };
+  X.perf = { stats, line, leak, showHud, isPhone, clamp, setCulling, cullScan, culledCount: () => culled.length };
   return X.perf;
 }

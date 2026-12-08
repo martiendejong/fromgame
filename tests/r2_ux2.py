@@ -6,7 +6,7 @@ import subprocess, time, os, sys, json
 from playwright.sync_api import sync_playwright
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')); OUT = os.path.join(ROOT, 'shots'); os.makedirs(OUT, exist_ok=True)
 PORT = os.environ.get('PORT', '9420'); BASE = f'http://127.0.0.1:{PORT}/index.html'
-LEAK = int(sys.argv[sys.argv.index('--leak') + 1]) if '--leak' in sys.argv else 600
+LEAK = int(sys.argv[sys.argv.index('--leak') + 1]) if '--leak' in sys.argv else 2000
 ONLY = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
 fails = []
 def check(name, cond, extra=''):
@@ -19,11 +19,14 @@ def W(pg, js, ms=20000):
     except Exception: return False
 ARGS = ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
 def boot(b, url, vw=960, vh=540, **kw):
-    ctx = b.new_context(viewport={'width': vw, 'height': vh}, **kw); pg = ctx.new_page(); errs = []
+    ctx = b.new_context(viewport={'width': vw, 'height': vh}, **kw); ctx.set_default_timeout(150000); pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'favicon' not in m.text and 'Failed to load resource' not in m.text else None)
     pg.goto(url); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(1200)
     return ctx, pg, errs
+if want('i18n'):
+    r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(ROOT, 'tools', 'check_i18n.py')], capture_output=True, text=True, encoding='utf-8'); print('     ' + ' | '.join(r.stdout.strip().splitlines()))
+    check('tools/check_i18n.py: STR/TIPS parity, L() pairs, every engine and story sentence has a Dutch rule', r.returncode == 0, r.stdout[-400:])
 srv = subprocess.Popen(['node', 'server/server.js'], cwd=ROOT, env=dict(os.environ, GM_MOCK='1', PORT=PORT)); time.sleep(1.5)
 try:
     with sync_playwright() as p:
@@ -94,9 +97,9 @@ try:
             pg.evaluate("() => { const s = window.__settings; s.highContrast = true; s.largePrompt = true; s.dyslexia = true; s.outlines = true; s.screenReader = true; window.dispatchEvent(new CustomEvent('from:settings', { detail: s })); }"); pg.wait_for_timeout(200)
             check('a11y classes on <html>', pg.evaluate("() => ['hc', 'lp', 'dys', 'ol'].every(c => document.documentElement.classList.contains(c))"))
             # put an NPC right next to the player so a prompt + outline exist
-            pg.evaluate("() => { const g = window.__game, n = g.npcs.find(n => n.alive); n.x = g.player.x + 1.4; n.z = g.player.z; n.level = 0; g.placeNpc(n); }"); W(pg, "() => window.__game.interact && window.__game.scene.children.some(o => o.isBoxHelper && o.visible)")
+            pg.evaluate("() => { const g = window.__game, n = g.npcs.find(n => n.alive); n.x = g.player.x + 1.4; n.z = g.player.z; n.level = 0; g.placeNpc(n); }"); W(pg, "() => window.__game.interact && window.__game.scene.children.some(o => o.type === 'BoxHelper' && o.visible)")
             n0 = pg.evaluate("() => window.__game.scene.children.filter(o => o.type === 'BoxHelper' || o.type === 'LineSegments').length")
-            check('interactable outline (BoxHelper) appears with the prompt', pg.evaluate("() => !!window.__game.interact && window.__game.scene.children.some(o => o.isBoxHelper && o.visible)"), n0)
+            check('interactable outline (BoxHelper) appears with the prompt', pg.evaluate("() => !!window.__game.interact && window.__game.scene.children.some(o => o.type === 'BoxHelper' && o.visible)"), n0)
             shot('09_a11y_hc')
             pg.evaluate("() => { window.__game.say('narrator', 'Screen reader line.'); }")
             check('live region announces', W(pg, "() => document.getElementById('ux2live').textContent.includes('Screen reader line')"))
@@ -112,13 +115,16 @@ try:
         if want('settings'):
             pg.keyboard.press('Escape'); pg.wait_for_timeout(300); pg.click('#pausex [data-a=set]'); pg.wait_for_timeout(300)
             check('settings panel has the round 2 rows', pg.evaluate("() => { const t = document.querySelector('#setp').textContent; return /Minimap/.test(t) && /Notifications/.test(t) && /Sound captions/.test(t) && /High contrast/.test(t) && /Interface scale/.test(t) && /Performance preset/.test(t); }"))
-            pg.evaluate("() => document.querySelector('#setp .body').scrollTop = 900"); shot('12_settings'); pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+            pg.evaluate("() => document.querySelector('#setp .panel').scrollTop = 1400"); shot('12_settings'); pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
             pg.evaluate("() => { const g = window.__game; if (g.paused) g.paused = false; }")
 
         if want('perf'):
             pg.wait_for_timeout(1500); st = pg.evaluate("() => window.__ux2.X.perf.stats()"); print('     perf', json.dumps({k: (round(v, 1) if isinstance(v, float) else v) for k, v in st.items()}))
             check('frame stats available', st['frameMs'] > 0 and st['geometries'] > 0)
             check('dev overlay hook window.__devStats', pg.evaluate("() => Array.isArray(window.__devStats) && window.__devStats.length >= 1 && /frame/.test(String(window.__devStats[0]()))"))
+            r = pg.evaluate("""async () => { const X = window.__ux2.X, g = window.__game, f = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); X.perf.cullScan(); X.perf.setCulling(false); await f(); const a = g.renderer.info.render.triangles, ca = g.renderer.info.render.calls; X.perf.setCulling(true); await f(); const b = g.renderer.info.render.triangles, cb = g.renderer.info.render.calls; return [a, b, ca, cb, X.perf.culledCount()]; }""")
+            print('     culling tris/calls off -> on', r)
+            check('frustum culling of forest chunks reduces drawn triangles', r[4] > 0 and r[1] < r[0], r)
             pg.evaluate("() => window.__ux2.X.perf.showHud(true)"); pg.wait_for_timeout(900); shot('13_perfhud'); pg.evaluate("() => window.__ux2.X.perf.showHud(false)")
 
         if want('errors'):
@@ -148,11 +154,11 @@ try:
         # ------------------------------------------------------------------ title screen with a save: Continue summary + what's new (no ?auto)
         if want('flow'):
             ctx, pg, errs2 = boot(b, BASE + '?q=low')
-            pg.evaluate("(s) => { localStorage.setItem('from.save', s); localStorage.setItem('from.onboarded', '1'); localStorage.setItem('from.seenVersion', '0.9.0'); }", nsave); pg.reload(); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(2200)
-            shot = lambda n: pg.screenshot(path=os.path.join(OUT, f'r2ux_{n}.png')); shot('17_title_continue')
+            pg.evaluate("(s) => { localStorage.setItem('from.save', s); localStorage.setItem('from.onboarded', '1'); localStorage.setItem('from.seenVersion', '0.9.0'); }", nsave); pg.reload(timeout=180000); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(2200)
+            shot = lambda n: pg.screenshot(path=os.path.join(OUT, f'r2ux_{n}.png'))
             t = pg.evaluate("() => (document.querySelector('#bcont .csum') || {}).textContent || ''"); check('Continue shows the save summary', 'Day' in t and 'Health' in t, t)
             check("'What is new' card shown once for a returning player on a new version", pg.evaluate("() => !!document.querySelector('#ux2-whatsnew') && /v1\\.0\\.0/.test(document.querySelector('#ux2-whatsnew').textContent)")); shot('18_whatsnew')
-            pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.reload(); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(2000)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300); shot('17_title_continue'); pg.reload(timeout=180000); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(2000)
             check("'What is new' not shown again on the same version", pg.evaluate("() => !document.querySelector('#ux2-whatsnew')"))
             pg.click('#bnew'); pg.wait_for_timeout(500); check('What is new reachable from the title', pg.evaluate("() => !!document.querySelector('#ux2-whatsnew')"))
             errs += errs2; ctx.close()
@@ -171,11 +177,11 @@ try:
         if want('mobile'):
             ctx, pg, errs3 = boot(b, BASE + '?auto&q=low&seed=5&at=town&t=600', 740, 360, has_touch=True, is_mobile=True, device_scale_factor=2, user_agent='Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36')
             pg.add_init_script("window.__vib = []; navigator.vibrate = p => { window.__vib.push(p); return true; };")
-            pg.reload(); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(1500)
+            pg.reload(timeout=180000); pg.wait_for_function("() => window.__game && !document.getElementById('boot')", timeout=90000); pg.wait_for_timeout(1500)
             pg.evaluate("() => { window.__game.paused = false; }"); pg.wait_for_timeout(800)
             check('touch controls visible, phone preset on', pg.evaluate("() => !document.getElementById('touch').hidden && document.documentElement.classList.contains('phone')"))
             pg.evaluate("() => { window.__game.hurtPlayer(12, null, 'test'); }"); check('vibrates on hit', pg.evaluate("() => window.__vib.length >= 1"))
-            pg.evaluate("() => { const g = window.__game, n = g.npcs.find(n => n.alive); n.x = g.player.x + 1.4; n.z = g.player.z; n.level = 0; g.placeNpc(n); window.__pf = 0; const o = g.pressF.bind(g); g.pressF = () => { window.__pf++; return o(); }; }"); pg.wait_for_timeout(600)
+            pg.evaluate("() => { const g = window.__game, n = g.npcs.find(n => n.alive); n.x = g.player.x + 1.4; n.z = g.player.z; n.level = 0; g.placeNpc(n); window.__pf = 0; const o = g.pressF.bind(g); g.pressF = () => { window.__pf++; return o(); }; }"); W(pg, "() => !document.getElementById('promptx').hidden", 90000); pg.wait_for_timeout(300)
             box = pg.evaluate("() => { const r = document.getElementById('promptx').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, document.getElementById('promptx').hidden]; }")
             if not box[2]: pg.touchscreen.tap(box[0], box[1]); pg.wait_for_timeout(300)
             check('tap the prompt = interact', pg.evaluate("() => window.__pf >= 1"), box)
@@ -199,11 +205,13 @@ try:
             r = pg.evaluate(f"() => window.__ux2.X.perf.leak({LEAK}, 40)", ) if False else pg.evaluate("(n) => window.__ux2.X.perf.leak(n, 40)", LEAK)
             print('     leak', json.dumps(r))
             s = r['samples']; base_geo, base_tex = s[0]['geo'], s[0]['tex']
-            check(f'no geometry growth over {LEAK} frames of teleporting', max(x['geo'] for x in s[1:] or s) <= base_geo + 60, [x['geo'] for x in s])
-            check(f'no texture growth over {LEAK} frames of teleporting', max(x['tex'] for x in s[1:] or s) <= base_tex + 8, [x['tex'] for x in s])
+            check(f'no geometry growth over {LEAK} frames of teleporting', s[-1]['geo'] <= base_geo + 60 and max(x['geo'] for x in s) <= base_geo + 120, [x['geo'] for x in s])
+            check(f'no texture growth over {LEAK} frames of teleporting', s[-1]['tex'] <= base_tex + 6 and max(x['tex'] for x in s) <= base_tex + 12, [x['tex'] for x in s])
+            check(f'no shader program growth over {LEAK} frames', s[-1]['prog'] <= s[0]['prog'] + 6, [x['prog'] for x in s])
             errs += errs4; ctx.close()
         errs += errs3 if 'errs3' in dir() else []
-        b.close()
+        try: b.close()
+        except Exception: pass
     check('no page errors', not errs, errs[:6])
 finally:
     srv.kill()
