@@ -74,7 +74,7 @@ export class Settlement {
     }
   }
   dawn() {
-    const g = this.g, alive = g.npcs.filter(n => n.alive).length, need = alive * 0.4; let left = need; const m = Math.min(this.meals, left); this.meals -= m; left -= m; const f = Math.min(this.food, left); this.food -= f; left -= f;
+    const g = this.g, alive = g.npcs.filter(n => n.alive).length, need = alive * 0.4 * (g.play ? g.play.hungerMult() : 1); let left = need; const m = Math.min(this.meals, left); this.meals -= m; left -= m; const f = Math.min(this.food, left); this.food -= f; left -= f;
     this.hungry = left > 0.5; if (this.hungry) { g.flags.hunger = true; for (const n of g.npcs) if (n.alive) n.trust = (n.trust || 0) - 0.3; this.say('There was not enough food for everybody.'); } else g.flags.hunger = false;
     const carp = this.workers('repair').length; if (carp && this.materials >= 8 && this.projects.filter(p => p.progress < 100).length < 2 && g.clock.day >= 2 && Math.random() < 0.5) this.startProject();
   }
