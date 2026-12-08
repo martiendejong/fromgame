@@ -106,7 +106,8 @@ export class Places {
     const b = g.npcs.find(n => n.id === 'boyd'); if (b && b.alive && b.h && b.h.people) { if (b.round && !b.h._l2light) FA.holdFlashlight(b.h, true); else if (!b.round && b.h._l2light) FA.holdFlashlight(b.h, false); }
   }
   visuals(dt) {
-    const g = this.g, b = g.npcs.find(n => n.id === 'boyd'); if (b && b.alive && b.round && b.h && b.h._f2 && Math.hypot(b.round.list[b.round.i] ? b.round.list[b.round.i].doorOut[0] - b.x : 99, 0) < 5 && b.round.t > 0.5 && !FA.gesturing(b.h)) FA.gesture(b.h, 'point', 1.6);
+    const g = this.g, b = g.npcs.find(n => n.id === 'boyd'); if (b && b.alive && b.h && b.h.people) { if (b.round && !b.h._l2light) FA.holdFlashlight(b.h, true); else if (!b.round && b.h._l2light) FA.holdFlashlight(b.h, false); }
+    if (b && b.alive && b.round && b.h && b.h._f2 && Math.hypot(b.round.list[b.round.i] ? b.round.list[b.round.i].doorOut[0] - b.x : 99, 0) < 5 && b.round.t > 0.5 && !FA.gesturing(b.h)) FA.gesture(b.h, 'point', 1.6);
   }
   loc(pl, lx, lz) { return toW(pl, lx, lz); }
   // ---------------------------------------------------------------- children
@@ -230,7 +231,7 @@ export class Places {
       if (R.kind === 'pray') { this.stats.prayers++; L.say(n, pick(TX.T.ROUTINE.pray[L.lang()])); } if (R.kind === 'board') { this.stats.reads++; L.say(n, pick(TX.T.ROUTINE.notice[L.lang()])); } return;
     }
     if (R.kind === 'sleep') {   // wake up: morning, danger, noise next to the bed, or the activity was dropped (far away)
-      const pc = g.pack.clock, m = g.clock.min, awake = !g.isNight() || (m > pc.sunrise - 10 && m < pc.sunset - 60) || g.tension > 0.85 || g.creatures.some(c => Math.hypot(c.x - n.x, c.z - n.z) < 14) || (L.dP(n) < 1.8 && g.keys.KeyF);
+      const pc = g.pack.clock, m = g.clock.min, awake = (!R.keep && (!g.isNight() || (m > pc.sunrise - 10 && m < pc.sunset - 60))) || g.tension > 0.85 || g.creatures.some(c => Math.hypot(c.x - n.x, c.z - n.z) < 14) || (L.dP(n) < 1.8 && g.keys.KeyF);
       if (!L.actOf(n) || awake) { if (R.bed) { const b = R.bed; n.x = b.x + b.fx * 1.0 - 0.0; n.z = b.z + b.fz * 1.0; } end(); } return;
     }
     if (!L.actOf(n)) { end(); return; }
