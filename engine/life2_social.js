@@ -9,8 +9,8 @@ const rnd = Math.random, pick = a => a[Math.floor(rnd() * a.length)];
 const key = (a, b) => a < b ? a + '|' + b : b + '|' + a;
 const SEED = [   // [a, b, kind, v, love]
   ['boyd', 'kenny', 'friend', 0.6, 0], ['donna', 'kristi', 'friend', 0.5, 0], ['victor', 'ethan', 'friend', 0.6, 0], ['jade', 'fatima', 'friend', 0.4, 0],
-  ['jim', 'tabitha', 'romance', 0.8, 0.8], ['jim', 'julie', 'family', 0.5, 0], ['jim', 'ethan', 'family', 0.5, 0], ['tabitha', 'julie', 'family', 0.5, 0], ['tabitha', 'ethan', 'family', 0.5, 0], ['julie', 'ethan', 'family', 0.4, 0],
-  ['boyd', 'donna', 'rival', -0.4, 0], ['jim', 'boyd', 'rival', -0.3, 0], ['sara', 'kristi', 'friend', 0.4, 0], ['kenny', 'julie', 'none', 0.2, 0.2],
+  ['jim', 'tabitha', 'romance', 0.8, 0.8], ['kenny', 'jade', 'romance', 0.7, 0.55], ['jim', 'julie', 'family', 0.5, 0], ['jim', 'ethan', 'family', 0.5, 0], ['tabitha', 'julie', 'family', 0.5, 0], ['tabitha', 'ethan', 'family', 0.5, 0], ['julie', 'ethan', 'family', 0.4, 0],
+  ['boyd', 'donna', 'rival', -0.4, 0], ['jim', 'boyd', 'rival', -0.3, 0], ['sara', 'kristi', 'friend', 0.4, 0],
 ];
 const MEALS = [[7, 8.5], [12, 13.5], [17.5, 19]];
 
@@ -68,7 +68,7 @@ export class Social {
     const g = this.g, L = this.L; if (this.active(a) || this.active(b)) return null;
     const gap = { hug: 0.95, argue: 1.3, makeup: 0.95, gossip: 0.95, chat: 1.5 }[kind] ?? 1.5, r = this.bond(a.id, b.id); const c = { id: ++this.stats.convs, a, b, kind, gap: r.kind === 'romance' ? Math.min(gap, 0.9) : r.kind === 'friend' ? Math.min(gap, 1.1) : gap, state: 'walk', t: 0, i: 0, next: 0, lines: [], ...extra };
     L.lock(a, 'conv'); L.lock(b, 'conv'); L.endAct(a); L.endAct(b);
-    const d = Math.hypot(a.x - b.x, a.z - b.z) || 1, tx = b.x + (a.x - b.x) / d * c.gap, tz = b.z + (a.z - b.z) / d * c.gap; const q = g.world.collide ? g.world.collide(tx, tz, 0.32) : [tx, tz]; L.walkTo(a, q[0], q[1], 25); L.walkTo(b, b.x, b.z, 30);
+    const d = Math.hypot(a.x - b.x, a.z - b.z) || 1, tx = b.x + (a.x - b.x) / d * c.gap, tz = b.z + (a.z - b.z) / d * c.gap; const q = g.world.collide ? g.world.collide(tx, tz, 0.32) : [tx, tz]; L.move(a, q[0], q[1], 25); L.hold(b);
     this.convs.push(c); this.lastConv = { kind, a: a.id, b: b.id }; return c;
   }
   buildLines(c) {
@@ -86,7 +86,7 @@ export class Social {
     const bad = !a.alive || !b.alive || a.hostile || b.hostile || a.afraid || b.afraid || g.talking === a || g.talking === b || (a.fleeUntil > g.clock.abs) || (b.fleeUntil > g.clock.abs) || !a._l2 || !b._l2 || a._l2.tag !== 'conv' || b._l2.tag !== 'conv' || L.dP(a) > 70;
     if (bad) { this.endConv(c, true); return; }
     if (c.state === 'walk') {
-      const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < c.gap + 0.55 && (!a.wp || !a.wp.length || c.t > 4)) { c.state = 'talk'; c.lines = this.buildLines(c); c.i = 0; c.next = 0.4; this.startTalk(c); } else if (c.t > 28) this.endConv(c, true); return;
+      const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < c.gap + 1.0 && (!a.wp || !a.wp.length || c.t > 4)) { const q = g.world.collide(b.x + (a.x - b.x) / (d || 1) * c.gap, b.z + (a.z - b.z) / (d || 1) * c.gap, 0.3); if (!q[2]) { a.x = q[0]; a.z = q[1]; } L.hold(a); c.state = 'talk'; c.lines = this.buildLines(c); c.i = 0; c.next = 0.4; this.startTalk(c); } else if (c.t > 28) this.endConv(c, true); return;
     }
     L.faceTo(a, b.x, b.z); L.faceTo(b, a.x, a.z);
     if (c.state === 'talk') {
@@ -160,8 +160,8 @@ export class Social {
     const line = this.queue.filter(q => q.state !== 'eat'); this.queue.forEach(q => { q.t += dt; const n = q.n;
       if (q.state === 'eat') { q.eat += dt; if (q.eat > 22) { this.ate.add(n.id); L.unlock(n); q.done = true; } return; }
       const i = line.indexOf(q), s = this.queueSpot(i); if (!s) return; q.i = i; const d = Math.hypot(n.x - s.x, n.z - s.z);
-      if (d > 0.9) { if (!n.override || Math.hypot(n.override.pos[0] - s.x, n.override.pos[1] - s.z) > 0.3 || n.override.until < g.clock.abs + 1) L.walkTo(n, s.x, s.z, 40); q.state = 'go'; if (L.actOf(n)) L.endAct(n); }
-      else { q.state = 'wait'; if (!L.actOf(n)) { L.setAct(n, 'queue', { state: i % 2 ? 'fold' : 'idle' }); } L.faceTo(n, s.cx, s.cz); q.wait = (q.wait || 0) + dt; if (i === 0 && q.wait > 3) { q.state = 'eat'; L.endAct(n); L.setAct(n, 'eatstand', { state: 'idle', held: 'plate', burst: 'Consume', every: [3, 6] }); if (n.override) n.override = null; this.L.say(n, pick(TX.T.ROUTINE.queue[L.lang()])); } }
+      if (d > 0.9) { if (!q.tgt || Math.hypot(q.tgt[0] - s.x, q.tgt[1] - s.z) > 0.3 || (!n._l2.go && !n.override)) { L.move(n, s.x, s.z, 40); q.tgt = [s.x, s.z]; } q.state = 'go'; if (L.actOf(n)) L.endAct(n); }
+      else { q.state = 'wait'; if (!n._l2.hold || n._l2.go) L.hold(n); if (!L.actOf(n)) { L.setAct(n, 'queue', { state: i % 2 ? 'fold' : 'idle' }); } L.faceTo(n, s.cx, s.cz); q.wait = (q.wait || 0) + dt; if (i === 0 && q.wait > 3) { q.state = 'eat'; L.endAct(n); L.setAct(n, 'eatstand', { state: 'idle', held: 'plate', burst: 'Consume', every: [3, 6] }); L.hold(n); this.L.say(n, pick(TX.T.ROUTINE.queue[L.lang()])); } }
     });
     this.queue = this.queue.filter(q => !q.done);
     if (this.queue.length && rnd() < dt * 0.06) { const q = pick(this.queue); if (q.state === 'wait') L.say(q.n, pick(TX.T.ROUTINE.queue[L.lang()])); }
@@ -185,7 +185,7 @@ export class Social {
     for (const a of this.alerts.slice()) { a.t -= dt; if (a.t > 0) continue; this.alerts = this.alerts.filter(q => q !== a); const n = a.n; if (!n.alive || n.hostile) continue; this.startPanic(n, a); }
     for (const n of [...this.panic]) {
       if (!n.alive || !n._l2 || n._l2.tag !== 'panic') { this.panic.delete(n); continue; }
-      const pl = L.placeOf(n); if (pl && pl.protected && g.time > n._l2.t + 4) { if (!n._l2.in) { n._l2.in = g.time; if (n.override) n.override = null; n.wp = []; L.setAct(n, 'hide', { state: 'crouch' }); FA.feel(n, 'fear', 20); } }
+      const pl = L.placeOf(n); if (pl && pl.protected && g.time > n._l2.t + 4) { if (!n._l2.in) { n._l2.in = g.time; L.hold(n); L.setAct(n, 'hide', { state: 'crouch' }); FA.feel(n, 'fear', 20); } }
       else {   // separation from the people around (crowd flow) and from walls: nudge, then let the collision resolver push out of obstacles
         let sx = 0, sz = 0; for (const o of g.npcs) { if (o === n || !o.alive) continue; const dx = n.x - o.x, dz = n.z - o.z, d = Math.hypot(dx, dz); if (d < 0.85 && d > 0.001) { const k = (0.85 - d) / 0.85; sx += dx / d * k; sz += dz / d * k; } }
         if (sx || sz) { const r = W.collide(n.x + sx * 2.2 * dt, n.z + sz * 2.2 * dt, 0.35, false, true); n.x = r[0]; n.z = r[1]; this.stats.sep = (this.stats.sep || 0) + 1; }

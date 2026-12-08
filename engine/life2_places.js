@@ -67,20 +67,24 @@ export class Places {
   }
   drawingsText() { const L = this.L, n = L.S.drawings || 2, lang = L.lang(); return (lang === 'nl' ? 'Aan de plank hangen ' + n + ' tekeningen, in krijt en stift. ' : n + ' drawings are pinned to the board, crayon and felt tip. ') + TX.T.DRAWINGS.slice(0, n).map((d, i) => (i + 1) + '. ' + d[lang]).join(' '); }
   // ---------------------------------------------------------------- the Colony House rules and roster board
-  buildColonyBoard() {
-    const g = this.g, pl = g.world.places.colony; if (!pl || !pl.size) return; const hw = pl.size[0] / 2, hd = pl.size[1] / 2, L = this.L; const lx = -3.4, lz = -hd + 0.14, [wx, wz] = toW(pl, lx, lz);
+  buildColonyBoard() {   // the existing wall board of the great hall gets the rules and the roster painted on it
+    const g = this.g, pl = g.world.places.colony; if (!pl || !pl.size || !pl.plan) return; const hd = pl.size[1] / 2, L = this.L;
+    const items = pl.plan.levels[0].items.filter(i => i.t === 'board'), it0 = items.find(i => i.z > -hd + 3) || items[0] || { x: -3.4, z: -hd + 0.14, len: 2.0 }, len = it0.len || 2.0, [wx, wz] = toW(pl, it0.x, it0.z + 0.05);
     const grp = new THREE.Group(); grp.position.set(wx, pl.group.position.y + 0.09, wz); grp.rotation.y = pl.a; g.scene.add(grp); this.objs.push(grp);
-    this.boardCv = document.createElement('canvas'); this.boardCv.width = 512; this.boardCv.height = 400; this.boardTex = new THREE.CanvasTexture(this.boardCv); this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 4;
-    grp.add(box(1.9, 1.5, 0.06, 0, 1.75, 0, 0x5a3a20)); const face = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 1.36), new THREE.MeshBasicMaterial({ map: this.boardTex })); face.position.set(0, 1.75, 0.035); face.userData.noShadow = true; grp.add(face); this.board = { grp, pl };
-    const [ix, iz] = toW(pl, lx, lz + 1.5), self = this, it = { id: 'l2:colonyboard', kind: 'look', place: 'colony', x: ix, z: iz, r: 2.4, get label() { return L.lang() === 'nl' ? 'Lees het huisbord' : 'Read the house board'; }, get name() { return L.lang() === 'nl' ? 'Huisregels en rooster' : 'House rules and roster'; }, get desc() { return self.boardText(); } }; g.world.interactables.push(it); this.inter.push(it); this.board.front = [ix, iz]; this.drawBoard();
+    this.boardCv = document.createElement('canvas'); this.boardCv.width = 640; this.boardCv.height = Math.round(640 * 0.9 / (len - 0.2)); this.boardTex = new THREE.CanvasTexture(this.boardCv); this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 4;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.2, 0.9), new THREE.MeshBasicMaterial({ map: this.boardTex })); face.position.set(0, 1.5, 0.0); face.userData.noShadow = true; grp.add(face); this.board = { grp, pl };
+    const [ix, iz] = toW(pl, it0.x, it0.z + 1.5), self = this, it = { id: 'l2:colonyboard', kind: 'look', place: 'colony', x: ix, z: iz, r: 2.6, get label() { return L.lang() === 'nl' ? 'Lees het huisbord' : 'Read the house board'; }, get name() { return L.lang() === 'nl' ? 'Huisregels en rooster' : 'House rules and roster'; }, get desc() { return self.boardText(); } }; g.world.interactables.push(it); this.inter.push(it); this.board.front = [ix, iz]; this.drawBoard();
   }
   residents() { const g = this.g, ids = new Set(), out = []; for (const n of g.npcs) if (n.alive && (n.cast.home === 'colony' || (g.story.shelter && g.story.shelter[n.id] && g.story.shelter[n.id].id === 'colony'))) { ids.add(n.id); out.push(n); } return out; }
   bedStatus(n) { const E = this.L.S.colony.earn[n.id] || 0, lost = this.L.S.colony.lost.includes(n.id); return { shifts: E, ok: E >= 1 || !lost }; }
   boardText() { const L = this.L, lang = L.lang(), R = TX.T.RULES[lang], res = this.residents(); return R.join(' ') + ' ' + (lang === 'nl' ? 'Rooster: ' : 'Roster: ') + res.map(n => `${n.name.split(' ')[0]} ${this.bedStatus(n).ok ? (lang === 'nl' ? 'heeft een bed' : 'has a bed') : (lang === 'nl' ? 'moet nog werken' : 'must work first')} (${(L.S.colony.earn[n.id] || 0).toFixed(1)} ${lang === 'nl' ? 'uur' : 'h'})`).join('; ') + '.'; }
   drawBoard() {
-    if (!this.boardCv) return; const L = this.L, x = this.boardCv.getContext('2d'), lang = L.lang(), R = TX.T.RULES[lang], res = this.residents(); x.fillStyle = '#d9cfae'; x.fillRect(0, 0, 512, 400); x.fillStyle = '#3a2a1c'; x.font = 'bold 26px Georgia'; x.textAlign = 'center'; x.fillText(R[0], 256, 36); x.textAlign = 'left'; x.font = '15px Georgia';
-    R.slice(1).forEach((t, i) => x.fillText(t.length > 62 ? t.slice(0, 60) + '..' : t, 18, 66 + i * 21)); x.strokeStyle = '#3a2a1c'; x.beginPath(); x.moveTo(14, 182); x.lineTo(498, 182); x.stroke(); x.font = 'bold 17px Georgia'; x.fillText(lang === 'nl' ? 'ROOSTER' : 'ROSTER', 18, 206); x.font = '16px Georgia';
-    res.slice(0, 8).forEach((n, i) => { const st = this.bedStatus(n), y = 232 + i * 20; x.fillStyle = '#3a2a1c'; x.fillText(`${i + 1}. ${n.name.split(' ')[0]}`, 24, y); x.fillText(`${(L.S.colony.earn[n.id] || 0).toFixed(1)} ${lang === 'nl' ? 'u' : 'h'}`, 230, y); x.fillStyle = st.ok ? '#2a6a2a' : '#8a2a2a'; x.fillText(st.ok ? (lang === 'nl' ? 'bed verdiend' : 'bed earned') : (lang === 'nl' ? 'geen bed' : 'no bed'), 320, y); });
+    if (!this.boardCv) return; const L = this.L, cv = this.boardCv, x = cv.getContext('2d'), lang = L.lang(), R = TX.T.RULES[lang], res = this.residents(), W = cv.width, H = cv.height; x.fillStyle = '#e6dcb8'; x.fillRect(0, 0, W, H); x.strokeStyle = '#4a6a4a'; x.lineWidth = 8; x.strokeRect(4, 4, W - 8, H - 8);
+    x.fillStyle = '#3a2a1c'; x.font = 'bold 30px Georgia'; x.textAlign = 'center'; x.fillText(R[0], W / 2, 46); x.textAlign = 'left'; x.font = '17px Georgia';
+    const wrap = (t, mx) => { const w = t.split(' '), out = []; let l = ''; for (const q of w) { if ((l + ' ' + q).length > mx) { out.push(l); l = q; } else l = l ? l + ' ' + q : q; } if (l) out.push(l); return out; };
+    let y = 78; for (const rule of R.slice(1)) for (const line of wrap(rule, 33)) { x.fillText(line, 22, y); y += 22; } y += 2;
+    x.beginPath(); x.moveTo(W / 2 + 4, 62); x.lineTo(W / 2 + 4, H - 20); x.stroke(); x.font = 'bold 20px Georgia'; x.fillText(lang === 'nl' ? 'ROOSTER' : 'ROSTER', W / 2 + 22, 84); x.font = '19px Georgia';
+    res.slice(0, 8).forEach((n, i) => { const st = this.bedStatus(n), yy = 116 + i * 28; x.fillStyle = '#3a2a1c'; x.fillText(`${n.name.split(' ')[0]}`, W / 2 + 22, yy); x.fillText(`${(L.S.colony.earn[n.id] || 0).toFixed(1)} ${lang === 'nl' ? 'u' : 'h'}`, W / 2 + 130, yy); x.fillStyle = st.ok ? '#2a6a2a' : '#8a2a2a'; x.fillText(st.ok ? (lang === 'nl' ? 'bed verdiend' : 'bed earned') : (lang === 'nl' ? 'geen bed' : 'no bed'), W / 2 + 190, yy); });
     this.boardTex.needsUpdate = true; this.boardLang = lang;
   }
   // ---------------------------------------------------------------- stove pots with steam
@@ -104,6 +108,7 @@ export class Places {
   visuals(dt) {
     const g = this.g, b = g.npcs.find(n => n.id === 'boyd'); if (b && b.alive && b.round && b.h && b.h._f2 && Math.hypot(b.round.list[b.round.i] ? b.round.list[b.round.i].doorOut[0] - b.x : 99, 0) < 5 && b.round.t > 0.5 && !FA.gesturing(b.h)) FA.gesture(b.h, 'point', 1.6);
   }
+  loc(pl, lx, lz) { return toW(pl, lx, lz); }
   // ---------------------------------------------------------------- children
   kidsUpdate(dt, tier) {
     const g = this.g, L = this.L, hr = g.clock.min / 60, rain = g.rain || 0, want = !g.isNight() && hr >= 8 && g.clock.min < g.pack.clock.sunset - 70 && rain < 0.5 && this.play && !g.flags.rampage && g.tension < 0.8;
@@ -116,7 +121,7 @@ export class Places {
   }
   spawnKids(N) {
     const g = this.g, c = this.play; for (let i = 0; i < Math.min(5, N); i++) { const look = { ...KID_LOOKS[i] }, h = M.makeHuman(look, { id: 'kid' + i, female: look.female, canon: false }); if (!h || !h.pose) continue; g.scene.add(h.group); if (h.people) { FA.dress(h, { id: 'kid' + i, cast: { look }, look }, g); }
-      const k = { idx: i, id: 'kid' + i, name: look.name, h, x: c.x + (i - 2) * 1.5, z: c.z + 2, a: 0, vx: 0, vz: 0, game: ['tag', 'tag', 'hop', 'swing', 'bench'][i], t: 0, pause: 0, it: i === 0, step: 0, sp: 0 }; this.kids.push(k); this.placeKid(k); h.group.visible = i < N; }
+      const k = { idx: i, id: 'kid' + i, name: look.name, h, x: c.x + (i - 2) * 1.5, z: c.z + 2, a: 0, vx: 0, vz: 0, game: ['tag', 'tag', 'swing', 'hop', 'bench'][i], t: 0, pause: 0, it: i === 0, step: 0, sp: 0 }; this.kids.push(k); this.placeKid(k); h.group.visible = i < N; }
     this.stats.kids = this.kids.length;
   }
   placeKid(k, yoff = 0) { const W = this.g.world; k.h.group.position.set(k.x, W.heightAt(k.x, k.z) + yoff, k.z); k.h.group.rotation.y = k.a; }
@@ -127,7 +132,7 @@ export class Places {
       if (k.pause <= 0) { let tx, tz, v; if (k.it) { tx = o.x; tz = o.z; v = red ? 1.2 : 3.3; } else { const dx = k.x - o.x, dz = k.z - o.z, d = Math.hypot(dx, dz) || 1; tx = k.x + dx / d * 4 + Math.sin(t * 0.7 + k.idx) * 3; tz = k.z + dz / d * 4 + Math.cos(t * 0.9 + k.idx) * 3; v = red ? 1.1 : 3.0; }
         const rx = tx - c.x, rz = tz - c.z, rr = Math.hypot(rx, rz); if (rr > 8) { tx = c.x + rx / rr * 7.5; tz = c.z + rz / rr * 7.5; }
         const dx = tx - k.x, dz = tz - k.z, d = Math.hypot(dx, dz) || 1, vx = dx / d * v, vz = dz / d * v; k.x += vx * dt; k.z += vz * dt; k.a += angDiff(k.a, Math.atan2(-vx, -vz)) * Math.min(1, dt * 8); sp = v;
-        if (k.it && Math.hypot(k.x - o.x, k.z - o.z) < 0.8) { k.it = false; o.it = true; k.pause = 1.4; o.pause = 1.4; FA.gesture(o.h, 'cheer', 1.2); this.stats.tags = (this.stats.tags || 0) + 1; }
+        if (k.it && Math.hypot(k.x - o.x, k.z - o.z) < 0.8) { k.it = false; o.it = true; o.pause = 2.4; k.pause = 0; FA.gesture(o.h, 'cheer', 1.2); this.stats.tags = (this.stats.tags || 0) + 1; }
       }
     } else if (k.game === 'hop') {
       const sq = [[0, 0], [0, 1], [-0.5, 2], [0.5, 2], [0, 3], [-0.5, 4], [0.5, 4], [0, 5]], hp = this.hop, s = sq[k.step % 8], tx = hp.position.x + c.x + s[0] * 0.4 + 0.0, tz = hp.position.z + c.z - (s[1] - 2.5) * 0.45; k.pause = Math.max(0, k.pause - dt);
@@ -147,8 +152,8 @@ export class Places {
     const dead = deadId ? g.npcs.find(n => n.id === deadId) : null; const pool = g.npcs.filter(n => L.free(n) && n !== dead && Math.hypot(n.x - pl.at[0], n.z - pl.at[1]) < 260).sort((a, b) => Math.hypot(a.x - pl.at[0], a.z - pl.at[1]) - Math.hypot(b.x - pl.at[0], b.z - pl.at[1]));
     if (pool.length < 2) return false; const pref = ['donna', 'sara', 'fatima', 'boyd', 'tabitha']; const preacher = pool.find(n => pref.includes(n.id)) || pool[0]; const att = pool.filter(n => n !== preacher).slice(0, max);
     const seats = this.churchSeats(), S = { kind, dead, deadName: dead ? dead.name.split(' ')[0] : '', preacher, att, state: 'gather', t: 0, line: 0, hymns: 0, props: [], seats, taken: new Map(), said: 0 };
-    L.lock(preacher, 'service'); const lect = toW(pl, -3.2, -pl.size[1] / 2 + 2.6); L.walkTo(preacher, lect[0], lect[1], 60);
-    att.forEach((n, i) => { L.lock(n, 'service'); L.endAct(n); const s = seats[i % Math.max(1, seats.length)]; if (s) { S.taken.set(n, s); L.walkTo(n, s.ax, s.az, 60); } else L.walkTo(n, pl.at[0], pl.at[1], 60); });
+    L.lock(preacher, 'service'); const lect = toW(pl, -3.2, -pl.size[1] / 2 + 2.6); L.move(preacher, lect[0], lect[1], 60);
+    att.forEach((n, i) => { L.lock(n, 'service'); L.endAct(n); const s = seats[i % Math.max(1, seats.length)]; if (s) { S.taken.set(n, s); L.move(n, s.ax, s.az, 60); } else L.move(n, pl.at[0], pl.at[1], 60); });
     if (kind === 'funeral') { const [cx, cz] = toW(pl, 0, -pl.size[1] / 2 + 3.2), cg = new THREE.Group(); cg.add(box(0.7, 0.5, 1.9, 0, 0.45, 0, 0x5a3a20), box(0.74, 0.06, 1.94, 0, 0.72, 0, 0x6a4a2c), box(0.3, 0.06, 0.4, 0, 0.78, -0.4, 0xd8d8d0), box(0.2, 0.08, 0.2, 0.1, 0.8, 0.5, 0x9a2f3a), box(0.16, 0.08, 0.16, -0.1, 0.8, 0.3, 0xd8b64a)); cg.position.set(cx, pl.group.position.y + 0.09, cz); cg.rotation.y = pl.a; g.scene.add(cg); S.props.push(cg); this.dyn.push(cg); }
     this.service = S; this.svcDay = g.clock.day; this.stats.services++; L.note(`${kind === 'funeral' ? 'funeral' : 'sermon'} at the chapel`); return true;
   }
@@ -160,10 +165,10 @@ export class Places {
       if (g.clock.day % 7 === 0 && this.svcDay !== g.clock.day) this.startService('sunday'); return;
     }
     S.t += dt; const alive = [S.preacher, ...S.att].filter(n => n.alive);
-    if (S.preacher.hostile || alive.some(n => n.afraid) || g.tension > 0.9 || this.L.social.panic.size) return this.endService(true);
+    if (S.preacher.hostile || alive.some(n => n.afraid || n.hostile) || g.tension > 0.9 || this.L.social.panic.size) return this.endService(true);
     if (S.state === 'gather') {
-      let ready = 0; for (const n of S.att) { const s = S.taken.get(n); if (!s) { ready++; continue; } if (n._seated) { ready++; continue; } if (Math.hypot(n.x - s.ax, n.z - s.az) < 1.3 || S.t > 45) { n.x = s.x; n.z = s.z; n.override = null; n.wp = []; n.a = s.a; L.setAct(n, 'service', { state: 'sit', off: [0, 0, 0.12] }); n._seated = true; g.placeNpc(n); ready++; } }
-      const lect = toW(pl, -3.2, -pl.size[1] / 2 + 2.6), pr = S.preacher; if (!S.pReady && (Math.hypot(pr.x - lect[0], pr.z - lect[1]) < 1.2 || S.t > 45)) { S.pReady = true; pr.override = null; pr.wp = []; pr.a = pl.a + Math.PI; L.setAct(pr, 'preach', { state: 'idle' }); g.placeNpc(pr); }
+      let ready = 0; for (const n of S.att) { const s = S.taken.get(n); if (!s) { ready++; continue; } if (n._seated) { ready++; continue; } if (Math.hypot(n.x - s.ax, n.z - s.az) < 1.3 || S.t > 45) { n.x = s.x; n.z = s.z; L.hold(n); n.a = s.a; L.setAct(n, 'service', { state: 'sit', off: [0, 0, 0.12] }); n._seated = true; g.placeNpc(n); ready++; } }
+      const lect = toW(pl, -3.2, -pl.size[1] / 2 + 2.6), pr = S.preacher; if (!S.pReady && (Math.hypot(pr.x - lect[0], pr.z - lect[1]) < 1.2 || S.t > 45)) { S.pReady = true; L.hold(pr); pr.a = pl.a + Math.PI; L.setAct(pr, 'preach', { state: 'idle' }); g.placeNpc(pr); }
       if (ready >= S.att.length && S.pReady) { S.state = 'rite'; S.t = 0; this.hymn(S, 'start'); }
       if (S.t > 70) { S.state = 'rite'; S.t = 0; this.hymn(S, 'start'); } return;
     }
@@ -202,22 +207,22 @@ export class Places {
     if (!night && n.id === 'victor' && hr > 9 && hr < 16 && this.wallPos && !L.cooling(n, 'draw') && Math.hypot(n.x - this.wallPos.x, n.z - this.wallPos.z) < 200) return 'draw';
     return null;
   }
-  startRoutine(n, kind, force) {
-    const g = this.g, L = this.L, pl = L.placeOf(n); const R = { n, kind, state: 'go', t: 0, dur: 14 + rnd() * 8 }; L.lock(n, 'routine'); L.endAct(n);
-    if (kind === 'sleep') { const beds = this.anchors(pl, 'bed').concat(this.anchors(pl, 'cotbed'), this.anchors(pl, 'cot')).filter(b => !this.sleepers.has(b.pl.id + b.it.x + ':' + b.it.z)); const b = beds.sort((a, c) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(c.x - n.x, c.z - n.z))[0]; if (b) { R.bed = b; this.sleepers.set(b.pl.id + b.it.x + ':' + b.it.z, n.id); R.key = b.pl.id + b.it.x + ':' + b.it.z; const [hx, hz] = rot(b.it.dir || 0, 0, -1), [hwx, hwz] = dirW(pl, hx, hz); R.head = [hwx, hwz]; R.spot = [b.x - hwx * 1.6 + b.fx * 0.0, b.z - hwz * 1.6]; } else { R.spot = [n.x, n.z]; R.roll = true; } L.walkTo(n, R.spot[0], R.spot[1], 40); R.dur = 1e9; }
-    else if (kind === 'wash' || kind === 'brush') { const s = this.anchors(pl, 'sink')[0]; R.sink = s; R.spot = [s.x + s.fx * 0.75, s.z + s.fz * 0.75]; L.walkTo(n, R.spot[0], R.spot[1], 40); }
-    else if (kind === 'cook') { const s = this.anchors(pl, 'stove')[0]; R.stove = s; R.spot = [s.x + s.fx * 0.75, s.z + s.fz * 0.75]; L.walkTo(n, R.spot[0], R.spot[1], 40); R.dur = 24; }
-    else if (kind === 'pray') { const cp = g.world.places.church, al = g.world.interactables.find(o => o.id === 'church:altar') || { x: cp.at[0], z: cp.at[1] }, dx = cp.doorIn[0] - al.x, dz = cp.doorIn[1] - al.z, d = Math.hypot(dx, dz) || 1; R.spot = [al.x + dx / d * 1.5, al.z + dz / d * 1.5]; R.face = [al.x, al.z]; L.walkTo(n, R.spot[0], R.spot[1], 60); R.dur = 18; }
-    else if (kind === 'board') { const f = this.board.front; R.spot = [f[0], f[1]]; R.face = [this.board.grp.position.x, this.board.grp.position.z]; L.walkTo(n, f[0], f[1], 60); R.dur = 12; }
-    else if (kind === 'draw') { const w = this.wallPos; R.spot = [w.x, w.z]; R.face = [w.x - Math.sin(w.ry) * 2, w.z - Math.cos(w.ry) * 2]; L.walkTo(n, w.x, w.z, 80); R.dur = 24; }
+  startRoutine(n, kind, keep) {
+    const g = this.g, L = this.L, pl = L.placeOf(n); const R = { n, kind, state: 'go', t: 0, dur: 14 + rnd() * 8, keep }; L.lock(n, 'routine'); L.endAct(n);
+    if (kind === 'sleep') { const beds = this.anchors(pl, 'bed').concat(this.anchors(pl, 'cotbed'), this.anchors(pl, 'cot')).filter(b => !this.sleepers.has(b.pl.id + b.it.x + ':' + b.it.z)); const b = beds.sort((a, c) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(c.x - n.x, c.z - n.z))[0]; if (b) { R.bed = b; this.sleepers.set(b.pl.id + b.it.x + ':' + b.it.z, n.id); R.key = b.pl.id + b.it.x + ':' + b.it.z; const [hx, hz] = rot(b.it.dir || 0, 0, -1), [hwx, hwz] = dirW(pl, hx, hz); R.head = [hwx, hwz]; R.spot = [b.x - hwx * 1.6 + b.fx * 0.0, b.z - hwz * 1.6]; } else { R.spot = [n.x, n.z]; R.roll = true; } L.move(n, R.spot[0], R.spot[1], 40); R.dur = 1e9; }
+    else if (kind === 'wash' || kind === 'brush') { const s = this.anchors(pl, 'sink')[0]; R.sink = s; R.spot = [s.x + s.fx * 0.75, s.z + s.fz * 0.75]; L.move(n, R.spot[0], R.spot[1], 40); }
+    else if (kind === 'cook') { const s = this.anchors(pl, 'stove')[0]; R.stove = s; R.spot = [s.x + s.fx * 0.75, s.z + s.fz * 0.75]; L.move(n, R.spot[0], R.spot[1], 40); R.dur = 24; }
+    else if (kind === 'pray') { const cp = g.world.places.church, al = g.world.interactables.find(o => o.id === 'church:altar') || { x: cp.at[0], z: cp.at[1] }, dx = cp.doorIn[0] - al.x, dz = cp.doorIn[1] - al.z, d = Math.hypot(dx, dz) || 1; R.spot = [al.x + dx / d * 1.5, al.z + dz / d * 1.5]; R.face = [al.x, al.z]; L.move(n, R.spot[0], R.spot[1], 60); R.dur = 18; }
+    else if (kind === 'board') { const f = this.board.front; R.spot = [f[0], f[1]]; R.face = [this.board.grp.position.x, this.board.grp.position.z]; L.move(n, f[0], f[1], 60); R.dur = 12; }
+    else if (kind === 'draw') { const w = this.wallPos; R.spot = [w.x, w.z]; R.face = [w.x - Math.sin(w.ry) * 2, w.z - Math.cos(w.ry) * 2]; L.move(n, w.x, w.z, 80); R.dur = 24; }
     this.routines.set(n.id, R); this.lastRoutine = { id: n.id, kind }; return R;
   }
   stepRoutine(R, dt) {
     const g = this.g, L = this.L, n = R.n; R.t += dt; const end = () => { if (R.key) this.sleepers.delete(R.key); this.routines.delete(n.id); if (R.mesh) { R.mesh.parent && R.mesh.parent.remove(R.mesh); this.dyn = this.dyn.filter(o => o !== R.mesh); } FA.lie(n.h, false); n.h._off = { x: 0, y: 0, z: 0 }; L.unlock(n); L.cooldown(n, 'routine', 60 + rnd() * 120); };
-    if (!n.alive || n.hostile || n.afraid || g.talking === n || !n._l2 || n._l2.tag !== 'routine' || (R.kind !== 'sleep' && R.t > 90 && R.state === 'go')) { if (n._l2 && n._l2.tag === 'routine' || !n._l2) end(); else this.routines.delete(n.id); return; }
+    if (!n.alive || n.hostile || n.afraid || g.talking === n || !n._l2 || n._l2.tag !== 'routine' || (R.kind !== 'sleep' && R.t > 60 && R.state === 'go')) { if (n._l2 && n._l2.tag === 'routine' || !n._l2) end(); else this.routines.delete(n.id); return; }
     if (R.state === 'go') {
-      const d = Math.hypot(n.x - R.spot[0], n.z - R.spot[1]); if (d > 1.1 && R.t < 60) return; R.state = 'do'; R.t = 0; if (n.override) n.override = null; n.wp = [];
-      if (R.kind === 'sleep') { if (R.bed) { const b = R.bed, cx = b.x - R.head[0] * 0.85, cz = b.z - R.head[1] * 0.85; n.x = cx; n.z = cz; n.a = Math.atan2(R.head[0], R.head[1]); const top = 0.51 + 0.13; L.setAct(n, 'sleep', { state: 'idle' }); n.h._off = { x: 0, y: top, z: 0 }; FA.lie(n.h, true); g.placeNpc(n); } else { n.a = (n.h._seed % 6.28); const top = 0.13; L.setAct(n, 'sleep', { state: 'idle' }); n.h._off = { x: 0, y: top, z: 0 }; FA.lie(n.h, true); const mat = new THREE.Group(); mat.add(box(0.95, 0.04, 2.0, 0, 0.02, 0.85, 0x5a4a3a)); mat.position.set(n.x, g.world.heightAt(n.x, n.z) + (L.placeOf(n) ? L.placeOf(n).group.position.y + 0.09 - g.world.heightAt(n.x, n.z) : 0), n.z); mat.rotation.y = n.a; g.scene.add(mat); R.mesh = mat; this.dyn.push(mat); g.placeNpc(n); }
+      const d = Math.hypot(n.x - R.spot[0], n.z - R.spot[1]); if (d > 1.5 && R.t < 30) return; R.state = 'do'; R.t = 0; L.hold(n);
+      if (R.kind === 'sleep') { if (R.bed) { const b = R.bed, cx = b.x - R.head[0] * 0.85, cz = b.z - R.head[1] * 0.85; n.x = cx; n.z = cz; n.a = Math.atan2(R.head[0], R.head[1]); const top = 0.51 + 0.13; L.setAct(n, 'sleep', { state: 'idle' }); n.h._off = { x: 0, y: top, z: 0 }; FA.lie(n.h, true); L.hold(n); g.placeNpc(n); } else { n.a = (n.h._seed % 6.28); const top = 0.13; L.setAct(n, 'sleep', { state: 'idle' }); n.h._off = { x: 0, y: top, z: 0 }; FA.lie(n.h, true); const mat = new THREE.Group(); mat.add(box(0.95, 0.04, 2.0, 0, 0.02, 0.85, 0x5a4a3a)); mat.position.set(n.x, g.world.heightAt(n.x, n.z) + (L.placeOf(n) ? L.placeOf(n).group.position.y + 0.09 - g.world.heightAt(n.x, n.z) : 0), n.z); mat.rotation.y = n.a; g.scene.add(mat); R.mesh = mat; this.dyn.push(mat); L.hold(n); g.placeNpc(n); }
         const bl = box(0.9, 0.1, 1.0, 0, 0.62 + (R.bed ? 0 : -0.45) + 0.03, 0.55, [0x8c4a4a, 0x46607a, 0x4f6a4a][n.h._seed % 3]); n.h.group.add(bl); n.h._actv.meshes.push(bl); R.lie = true; this.stats.sleeping++; L.say(n, pick(TX.T.ROUTINE.sleep[L.lang()])); return; }
       const f = R.face || (R.sink ? [R.sink.x, R.sink.z] : R.stove ? [R.stove.x, R.stove.z] : null); if (f) L.faceTo(n, f[0], f[1]);
       const def = R.kind === 'pray' ? { state: 'idle' } : R.kind === 'board' ? { state: 'idle', held: 'book' } : R.kind === 'draw' ? { state: 'kneel' } : { state: 'idle' }; L.setAct(n, R.kind, def);

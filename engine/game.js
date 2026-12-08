@@ -559,6 +559,7 @@ export class Game {
   stepNpc(n, dt) {
     if (n.inVan) { n.h.group.visible = false; return; }
     if (n.ride) return;   // a passenger: Play moves them with the car
+    if (n._l2 && n._l2.hold && n.alive && !n.drive && this.life2.holdStep(n, dt)) return;   // round 2: held in place by a conversation, bed, pew or queue (engine/life2.js)
     if (n.drive && this.npcDriveStep(n, dt)) { n.t += dt; return; }
     this.world.colLevel = n.level || 0; n.t += dt; if (n.say > 0) n.say -= dt; if (n.cd > 0) n.cd -= dt; if (!n.alive) return;
     const W = this.world, P = this.player, pcx = this.inCar ? this.car.x : P.x, pcz = this.inCar ? this.car.z : P.z, dP = Math.hypot(n.x - pcx, n.z - pcz); let sp = 0, aiming = false;

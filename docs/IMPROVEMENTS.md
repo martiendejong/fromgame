@@ -28,13 +28,13 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 21. DONE Burial: bury the dead at the cemetery; graves with names; grief and trust effects
 22. DONE Day summary at dawn (who died, who arrived, what happened, weak talismans, trust)
 23. DONE Daily jobs (chop wood, cook, repair talismans) visible on the map
-24. TODO NPC-to-NPC conversations and gossip lines (GM-generated)
+24. DONE NPC-to-NPC conversations with gestures and subtitles, gossip that spreads facts and shifts trust (engine/life2_social.js, text pool in life2_text.js; a GM provider can plug in via `life2.provider`)
 25. DONE Barter and trading
-26. TODO Mourning scenes, funerals, sermons at the chapel
+26. DONE Funerals (casket, pews, preacher, mourners, attendance in story.l2) and Sunday sermons at the chapel, `from:hymn` window event (engine/life2_places.js)
 27. DONE Boyd's rounds, checking talismans each dusk
-28. TODO Colony House membership rules (earn your bed)
+28. DONE Colony House rules + roster board inside (readable, earn-your-bed shifts tracked in story.l2.colony)
 29. DONE Sitting, reading, eating (at a table and standing with a plate at the diner), leaning on a rail, chopping wood and smoking idle activities, picked by role and time of day (engine/charprops.js)
-30. TODO Children playing, Victor's drawings pinned up
+30. DONE Children playing tag, hopscotch and swing at a playground; Victor's drawings pinned on a board (readable, a new one appears when he draws)
 
 ## C. Series content
 31. TODO Canon pass: street names, house owners, real cast, per-season state
@@ -103,3 +103,18 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 - DONE Generated townsfolk (2-5 veterans with roles, homes, routines) live in town from the start
 - DONE New visitors and returning townsfolk arrive on later days
 - DONE Known landmarks are on your map from the start (you know the series), dirt tracks to Colony House, lighthouse, radio tower and bottle tree, N cycles a navigation target with a compass arrow
+
+
+## Round 2 · Characters and village life II (branch r2-chars2, test: python tests/r2_chars2.py)
+1. DONE NPC-to-NPC conversations (stand close, gesture, short generated lines, subtitles when near) and gossip with trust effects
+2. DONE Funerals and sermons at the chapel with attendance and a `from:hymn` window event
+3. DONE Boyd's flashlight rounds (point at the talisman) and Donna's key ring; Colony House rules board with the roster
+4. DONE Children playing (tag, hopscotch, swing) and Victor's readable pinned drawings
+5. DONE 16 procedural hair styles and an expression overlay (fear, anger, joy, sad, surprise, talking) that follows emotion, also in dialogue
+6. DONE Raincoats and hoods, wet look, dirt / sweat / blood marks that accumulate, torn clothes (high tier)
+7. DONE Persona per cast member: posture, gait sway, voice pitch (`n.voice`, `window.__voices`, used by TTS), signature props (badge, keys, cane, stethoscope ...)
+8. DONE Crowds: the diner queue at mealtimes, group reactions to gunshots, creature sightings and shouts, panic flow with separation and collision avoidance
+9. DONE Routines: sleep in beds under blankets (lying pose), wash and brush teeth at sinks, cook at stoves (steaming pots), pray at the altar, read the notice board
+10. DONE Relationships (friend, rival, romance, family) that develop, hugs, arguments, jealousy and make-ups, saved in story.l2.bonds and shown in the journal board tab
+11. DONE Player emotes: wave (4), nod (5), point (6), sit (7), hug (8), beckon (9) with NPC reactions
+12. DONE 220+ offline lines per language (idle talk by mood, time, weather and trust, no repeats within a day) and emotional dialogue portraits

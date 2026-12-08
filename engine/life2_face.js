@@ -199,7 +199,7 @@ function addProps(p, list, tier) {
   }
 }
 export function setPersona(p, id, tier) {
-  const F = p._f2 || (p._f2 = {}); F.persona = personaOf(id, F.seed); if (id && !p.creature && !F.propsDone && tier >= 1) { F.propsDone = true; try { addProps(p, F.persona.props || [], tier); } catch (e) { console.warn('props', e); } }
+  const F = p._f2 || (p._f2 = {}); F.persona = F.persona || personaOf(id, F.seed); if (id && !p.creature && !F.propsDone && tier >= 1) { F.propsDone = true; try { addProps(p, F.persona.props || [], tier); } catch (e) { console.warn('props', e); } }
   return F.persona;
 }
 export const holdFlashlight = (p, on) => { if (!p || !p.setHeld) return; if (on) { p._l2light = true; p.setHeld('torch'); } else if (p._l2light) { p._l2light = false; p.setHeld(null); } };

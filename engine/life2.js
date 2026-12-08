@@ -12,7 +12,7 @@ import { Social } from './life2_social.js';
 import { Places } from './life2_places.js';
 
 const SIT_Y = -0.05;
-export const CAP = { conv: [1, 2, 3, 4], crowd: [3, 5, 8, 10], kids: [2, 3, 4, 5] };
+export const CAP = { conv: [1, 2, 3, 4], crowd: [3, 5, 8, 10], kids: [3, 4, 5, 5] };
 const rnd = Math.random;
 
 export class Life2 {
@@ -35,8 +35,18 @@ export class Life2 {
   }
   freeLoose(n) { const a = n.h && n.h._actv; if (a && a.l2) return false; const sv = n.h._actv; if (sv) n.h._actv = null; const r = this.free(n); if (sv) n.h._actv = sv; return r; }   // like free(), but an ordinary idle activity (sit, read) does not count
   lock(n, tag) { n._l2 = { tag, t: this.g.time }; }
-  unlock(n) { if (n._l2 && n.override && n._l2.walk) { n.override = null; n.destKey = null; n.wp = []; } n._l2 = null; n._lookAt = null; if (n.h) { this.endAct(n); FA.lie(n.h, false); n.h._off = { x: 0, y: 0, z: 0 }; } }
-  walkTo(n, x, z, secs = 40) { n.override = { pos: [x, z], until: this.g.clock.abs + this.mins(secs) }; n.destKey = null; if (n._l2) n._l2.walk = true; }
+  unlock(n) { if (n._l2 && n.override && n._l2.walk) { n.override = null; n.destKey = null; n.wp = []; } if (n._l2 && n._l2.hold) { n.destKey = null; n.wp = []; } n._l2 = null; n._lookAt = null; if (n.h) { this.endAct(n); FA.lie(n.h, false); n.h._off = { x: 0, y: 0, z: 0 }; } }
+  hold(n) { if (!n._l2) n._l2 = { tag: 'hold' }; n._l2.hold = true; n._l2.go = null; n._l2.walk = false; n.override = null; n.destKey = null; n.wp = []; }   // stand still: stepNpc skips the person (hook in game.js), the schedule does not walk them away
+  walkTo(n, x, z, secs = 40) { if (n._l2) { n._l2.hold = false; n._l2.go = null; n._l2.walk = true; } n.override = { pos: [x, z], until: this.g.clock.abs + this.mins(secs) }; n.destKey = null; }   // the game's own router (doors, roads)
+  goto(n, x, z) {   // walk inside a building along the indoor A* path (the game's router would send a person out of the door first)
+    const g = this.g, pl = this.placeOf(n); if (!n._l2) n._l2 = { tag: 'hold' }; let path = pl && pl.plan ? g.world.navPath(pl, 0, n.x, n.z, x, z) : null; if (path && !path.length) path = null; n._l2.hold = true; n._l2.walk = false; n.override = null; n.destKey = null; n.wp = []; n._l2.go = { path: (path ? path.slice() : [[x, z]]), x, z };
+  }
+  move(n, x, z, secs = 40) { const g = this.g, a = this.placeOf(n), b = g.world.placeAt(x, z); if (a && b && a.id === b.id) this.goto(n, x, z); else this.walkTo(n, x, z, secs); }
+  holdStep(n, dt) {   // called from stepNpc for people with _l2.hold: optional A* walk, then stand and animate
+    const g = this.g, W = g.world, go = n._l2.go; n.t += dt; if (n.say > 0) n.say -= dt; let sp = 0;
+    if (go && go.path.length) { const w = go.path[0], dx = w[0] - n.x, dz = w[1] - n.z, d = Math.hypot(dx, dz); if (d < 0.35) go.path.shift(); else { sp = 1.5; let da = Math.atan2(-dx, -dz) - n.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; n.a += da * Math.min(1, dt * 7); const r = W.collide(n.x - Math.sin(n.a) * sp * dt, n.z - Math.cos(n.a) * sp * dt, 0.3, false, true); n.x = r[0]; n.z = r[1]; } if (!go.path.length) n._l2.go = null; }
+    n.speed = sp; g.peopleAnim(n, sp); n.h.pose(n.t, sp); g.placeNpc(n); return true;
+  }
   say(n, text, force) {   // subtitle + bubble only when the player is near enough to hear; always returns whether it was heard
     const g = this.g; if (!text) return false; if (this.dP(n) > 22 && !force) return false; if (this.g.talking === n) return false; g.npcSpeak(n, text); return true;
   }
@@ -65,6 +75,7 @@ export class Life2 {
     dt = Math.min(dt, 0.1); this.t += dt; const tier = this.tier();
     // dress the cast (hair, face, persona) a couple per frame
     let budget = 2; for (const n of g.npcs) { if (budget <= 0) break; if (n.h && n.h.people && !n.h._f2done && n.alive !== undefined) { FA.dress(n.h, n, g); const per = n.h._f2 && n.h._f2.persona; if (per) { n.voice = { pitch: per.pitch, rate: per.rate }; (window.__voices = window.__voices || {})[n.id] = n.voice; } this.stats.dressed++; budget--; } }
+    if (tier >= 1) for (const n of g.npcs) { const F = n.h && n.h._f2; if (F && F.persona && !F.propsDone && !n.h.creature) { FA.setPersona(n.h, n.id, tier); break; } }   // signature props from the medium tier up
     if (g.player && g.player.h && g.player.h.people && !g.player.h._f2done) FA.dress(g.player.h, { id: 'player', noHair: true, cast: { look: {} } }, g);
     // faces + wear for people near the camera
     const cp = g.camera.position; this.acc += dt;
