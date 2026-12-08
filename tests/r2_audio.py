@@ -19,10 +19,11 @@ JS = r"""async () => {
   out.bus = {};
   for (const [name, vol, fn] of [['music', 'music', (B, X) => X.music.renderCue('dayExplore', 4)], ['sfx', 'sfx', (B) => { B.gun(); B.crash(); B.thump(0.8, 60); }], ['voice', 'voice', (B) => { B.npcVoice('sara', undefined, undefined, 1.4, 'calm'); B.bark('jim', 'hey'); }]]) {
     const res = {};
-    for (const lv of [1, 0]) { settings({ [vol]: lv }); const { off, B, X } = mk(4); B.frame(0.3); fn(B, X); B.frame(0.05); const buf = await R(off); res[lv] = measure(buf, 1.0); }
+    for (const lv of [1, 0]) { settings({ music: 0, sfx: 0, voice: 0, [vol]: lv }); const { off, B, X } = mk(4); B.frame(0.3); fn(B, X); B.frame(0.05); const buf = await R(off); res[lv] = measure(buf, 1.0); }
     out.bus[name] = { on: res[1].rms, off: res[0].rms };
   }
-  settings({}); window.__settings.volume.master = 0; { const { off, B } = mk(3); B.frame(0.3); B.gun(); B.frame(0.05); out.bus.masterOff = measure(await R(off), 0.5).rms; } settings({});
+  settings({}); window.__settings.volume.master = 0; { const { off, B } = mk(3); B.frame(0.3); B.gun(); B.frame(0.05); out.bus.masterOff = measure(await R(off), 1.5).rms; } settings({});
+  if (window.__only === 'bus') return out;
 
   L('buses done'); // ---- 2. ducking: dialogue/stinger duck the music, then it recovers
   { const { B, X } = mk(2); B.frame(0.05); X.duck('t', 0.3, 0.7, 5); for (let i = 0; i < 40; i++) B.frame(0.05); const low = X.duckNow.music; for (let i = 0; i < 160; i++) B.frame(0.05); out.duck = { low, after: X.duckNow.music }; B.stinger('danger'); B.frame(0.05); out.duck.stinger = Object.keys(X.ducks); }
@@ -101,7 +102,11 @@ try:
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: print(m.text, flush=True) if m.text.startswith('[r2]') else None); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'favicon' not in m.text else None)
         pg.goto(f'http://127.0.0.1:{PORT}/index.html?auto=1&at=town&t=700&scenario=empty_road&seed=4'); [pg.wait_for_timeout(1000) for _ in range(150) if not pg.evaluate('() => !!(window.__game && window.__game.player)')]; pg.wait_for_timeout(1500)
         pg.set_default_timeout(300000)
+        ONLY = os.environ.get('R2_ONLY', ''); pg.evaluate('o => { window.__only = o; }', ONLY)
         res = pg.evaluate(JS)
+        if ONLY == 'bus':
+            bus = res['bus']; print(json.dumps(bus)); good = bus['music']['on'] > 1e-4 and bus['music']['off'] < bus['music']['on'] * 0.02 and bus['sfx']['on'] > 1e-3 and bus['sfx']['off'] < bus['sfx']['on'] * 0.02 and bus['voice']['on'] > 1e-4 and bus['voice']['off'] < bus['voice']['on'] * 0.02 and bus['masterOff'] < 1e-5
+            print('RESULT', 'PASS' if good else 'FAIL'); b.close(); srv.terminate(); sys.exit(0 if good else 1)
         print(json.dumps(res, indent=1)[:9000]); print('page errors:', errs[:5])
         C = res['cues']; G = res['groups']; bus = res['bus']; lim = res['limit']
         checks = {

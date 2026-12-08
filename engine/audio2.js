@@ -55,9 +55,12 @@ export function makeAudio2(H) {
 
   // ------------------------------------------------------------------ buses, ducking, loudness
   X.duck = (name, mus = 0.5, amb = 0.85, hold = 2) => { X.ducks[name] = { m: mus, a: amb, until: X.t + hold }; };
+  const rvMap = new Map();   // bus node -> its reverb send input (so a muted bus leaves no reverb tail)
+  X.rvInFor = (bus) => { let n = rvMap.get(bus); if (!n) { n = H.G(1); if (X.rvIn) n.connect(X.rvIn); rvMap.set(bus, n); } return n; };
   X.applyBuses = (fast) => {
     if (!X.built) return; const b = X.buses, set = H.setT, tc = fast ? 0.01 : 0.08, d = X.duckNow, low = X.lowEnd ? 0.9 : 1;
-    set(b.sfx.gain, S.sfx * d.sfx * low, tc); set(b.amb.gain, S.sfx * d.amb * (X.snowAmb || 1), tc * 2); set(b.music.gain, S.music * 0.8 * d.music, tc * 2); set(b.voice.gain, S.volVoice, tc);
+    const gs = S.sfx * d.sfx * low, ga = S.sfx * d.amb * (X.snowAmb || 1), gm = S.music * 0.8 * d.music, gv = S.volVoice; set(b.sfx.gain, gs, tc); set(b.amb.gain, ga, tc * 2); set(b.music.gain, gm, tc * 2); set(b.voice.gain, gv, tc);
+    for (const [bus, node] of rvMap) set(node.gain, bus === b.sfx ? gs : bus === b.amb ? ga : bus === b.music ? gm : gv, tc);   // reverb sends follow the volume of the bus they came from
   };
   function duckFrame(dt) {
     let tm = 1, ta = 1; const gm = g();
@@ -136,7 +139,7 @@ export function makeAudio2(H) {
     os.start(t); os.stop(t + dur + 0.05); H.stats.voices++; X.track(os, gn, t, dur, o.gain ?? 0.1);
     if (o.breath) H.nz({ f0: 2600, q: 0.7, dur: dur * 0.9, gain: o.breath, dest: o.dest || X.voiceBus, t, a: 0.02 }); return gn;
   };
-  X.send = (node, amt) => { if (!X.rvIn || amt <= 0) return; const s = H.G(amt); node.connect(s); s.connect(X.rvIn); };
+  X.send = (node, amt, bus) => { if (!X.rvIn || amt <= 0) return; const s = H.G(amt); node.connect(s); s.connect(X.rvInFor(bus || H.buses.sfx)); };
   X.sound = (name, x, z, extra) => { try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('from:sound', { detail: { name, x, z, ...(extra || {}) } })); } catch { /* */ } };
   X.seedKey = () => { const gm = g(); return ((gm && gm.story && gm.story.seed) >>> 0) || 1; };
   X.rng = (seed) => { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };

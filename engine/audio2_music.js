@@ -42,7 +42,7 @@ export function installMusic(H, X) {
 
   // ---- one cue instance: output chain + scheduler state
   function makeCue(name) {
-    const cfg = CUES[name], out = H.G(0), lp = H.F('lowpass', cfg.lp, 0.7); out.connect(lp); lp.connect(H.buses.music); X.send(lp, 0.5 * cfg.wet);
+    const cfg = CUES[name], out = H.G(0), lp = H.F('lowpass', cfg.lp, 0.7); out.connect(lp); lp.connect(H.buses.music); X.send(lp, 0.5 * cfg.wet, H.buses.music);
     return { name, cfg, out, lp, t: null, bar: 0, target: 0, level: cfg.level, mode: M.modes[cfg.fam] || 'aeolian', rng: rng((M.seed * 31 + name.length * 977 + name.charCodeAt(1)) >>> 0), prog: null, born: 0 };
   }
   function cueOf(name) { let c = M.live[name]; if (!c) { c = M.live[name] = makeCue(name); } if (!c.prog) { const ps = c.cfg.prog; c.prog = ps[Math.floor(c.rng() * ps.length)]; } return c; }

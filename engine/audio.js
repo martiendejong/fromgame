@@ -66,7 +66,7 @@ export function makeAudio(game, opts = {}) {
     try { const P = g.player; if (g.clearShot && P && !g.clearShot(P.x, P.z, x, z)) o = 1; const pa = g.world.placeAt(P.x, P.z), pb = g.world.placeAt(x, z); if (pa !== pb) o = Math.max(o, (pa && pa.door && pa.door.open > 0.3) || (pb && pb.door && pb.door.open > 0.3) ? 0.45 : 0.9); } catch { /* fine */ }
     return o;
   }
-  function wetSend(inp, amt) { if (amt <= 0.001) return; const s = G(amt); inp.connect(s); s.connect(X2 && X2.rvIn ? X2.rvIn : env === 'cave' ? verbC : verbA); }
+  function wetSend(inp, amt, bus) { if (amt <= 0.001) return; const s = G(amt); inp.connect(s); s.connect(X2 && X2.rvIn ? X2.rvInFor(bus || sfx) : env === 'cave' ? verbC : verbA); }
   // o: {at:[x,z,y], wet, pan, bus, occl, ref, roll, gain}; returns a gain node to connect sources into
   function dest(o = {}) {
     const out = G(o.gain ?? 1), bus = o.bus || sfx; let wet = o.wet ?? 0;
@@ -75,7 +75,7 @@ export function makeAudio(game, opts = {}) {
       const lp = F('lowpass', clamp(16000 / (1 + d / 28), 450, 16000) * (1 - 0.88 * occ)), vg = G(1 - 0.5 * occ), p = ctx.createPanner(); stats.nodes++; p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 800; setPos(p, x, y, z);
       out.connect(lp); lp.connect(vg); vg.connect(p); p.connect(bus); wet *= ref / (ref + roll * Math.max(0, d - ref)) * (1 - 0.6 * occ) * 3;
     } else if (o.pan && ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = o.pan; stats.nodes++; out.connect(sp); sp.connect(bus); } else out.connect(bus);
-    if (wet) wetSend(out, wet * (env === 'cave' ? 1.5 : env === 'in' ? 0.5 : 1)); return out;
+    if (wet) wetSend(out, wet * (env === 'cave' ? 1.5 : env === 'in' ? 0.5 : 1), bus); return out;
   }
   const playerAt = () => { const P = game && game.player; return P ? [P.x, P.z, (P.y || 0) + 1.2] : null; };
 

@@ -51,7 +51,7 @@ export function installVehicle(H, X) {
   function buildRadio() {
     if (R.built) return; R.built = true; R.stations = stationsFor(); const out = R.out = H.G(0), bp = H.F('bandpass', 1500, 0.45), hp = H.F('highpass', 280, 0.7); bp.connect(hp); hp.connect(out); out.connect(B.music); R.bus = bp;
     R.stat = H.loopSrc('white', 'bandpass', 2200, 0.5, bp, 0); R.hiss = H.loopSrc('pink', 'highpass', 4500, 0.4, bp, 0); R.sig = {}; for (const s of R.stations) R.sig[s.id] = H.G(0), R.sig[s.id].connect(bp);
-    X.send(out, 0.15);
+    X.send(out, 0.15, B.music);
   }
   const signal = (f) => { let best = 0, who = null; for (const s of R.stations) { const q = Math.exp(-Math.pow((f - s.f) / 0.32, 2)); if (q > best) { best = q; who = s; } } return { q: best, s: who }; };
   R.state = () => ({ on: R.on, freq: +R.freq.toFixed(1), station: signal(R.freq).q > 0.35 ? signal(R.freq).s.id : null, stations: R.stations.map(s => ({ id: s.id, freq: +s.f.toFixed(1) })) });
