@@ -23,7 +23,7 @@ try:
           g.keys = g.keys || {}; g.rain = 0.8; g.tension = 0.9; P.hp = 25; step(60);
           g.keys.KeyW = true; g.keys.ControlLeft = true; step(45); g.keys.ControlLeft = false; g.keys.KeyC = true; step(30); g.keys.KeyC = false;
           g.spawnCreature(1, P.x + 15, P.z + 10); step(90); const c = g.creatures[0]; if (c) { c.state = 'hunt'; step(150); c.hp -= 10; step(3); c.hp = 0; c.dead = true; step(3); }
-          g.enterCar(); g.car.v = 14; g.keys.KeyD = true; step(60); g.car.v = 30; step(30); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })); step(5); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ' })); g.keys.KeyD = false; g.keys.KeyW = false; g.exitCar && (g.car.v = 0, g.exitCar()); g.inCar = false; step(10);
+          g.enterCar(); g.car.v = 14; g.keys.KeyD = true; step(60); g.car.v = 30; step(30); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU' })); step(5); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU' })); g.keys.KeyD = false; g.keys.KeyW = false; g.exitCar && (g.car.v = 0, g.exitCar()); g.inCar = false; step(10);
           g.underground = true; step(60); g.underground = false;
           g.clock.min = 1300; g.rain = 0; step(40); g.thunder = 0.3; step(3);
           g.hurtPlayer(5, null, 'test'); step(3); P.hp = 100; g.dead = false; g.tension = 0.1; step(20);

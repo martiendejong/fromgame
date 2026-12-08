@@ -287,7 +287,7 @@ export class Play {
   }
   toggleLights() { const g = this.g; this.lights = this.lights === 'auto' ? 'on' : this.lights === 'on' ? 'off' : 'auto'; g.say('system', `Headlights: ${this.lights}.`); }
   horn(v, who) {
-    const g = this.g; if (!v || this.hornCd > this.t) return; this.hornCd = this.t + 0.5; const A = typeof window !== 'undefined' && window.__audio; if (A && A.horn) A.horn(); else this.beep();
+    const g = this.g; if (!v || this.hornCd > this.t) return; this.hornCd = this.t + 0.5; const A = typeof window !== 'undefined' && window.__audio; if (A && A.horn) A.horn(); else if (!(typeof window !== 'undefined' && window.__audioHorn)) this.beep();
     g.makeNoise(v.x, v.z, who === 'player' ? 42 : 30); g.dir.note('act', `${who} honked`); for (const n of g.npcs) if (n.alive && !n.ride && !n.drive && Math.hypot(n.x - v.x, n.z - v.z) < 14 && n.say <= 0 && Math.random() < 0.25) n.a = Math.atan2(-(v.x - n.x), -(v.z - n.z));
   }
   beep() { try { const AC = window.AudioContext || window.webkitAudioContext; this.ac = this.ac || new AC(); const ctx = this.ac; for (const f of [349, 440]) { const o = ctx.createOscillator(), gn = ctx.createGain(); o.type = 'square'; o.frequency.value = f; gn.gain.value = 0.05; gn.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.45); o.connect(gn); gn.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.45); } } catch { /* no audio */ } }

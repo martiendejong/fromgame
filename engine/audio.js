@@ -7,7 +7,8 @@
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 function hash(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
 const NINE = { semis: [0, 3, 7, 5, 3, -2, 0, 7, 12], beats: [0.5, 0.5, 0.7, 0.5, 0.5, 0.7, 0.6, 0.7, 1.8] };   // the nine-note melody of the bottle tree (A minor)
-const HORN_KEY = 'KeyJ';
+const HORN_KEY = 'KeyU';   // J = headlights (play.js); play.js also reacts to U for noise/alerts but stays silent when window.__audioHorn is set
+if (typeof window !== 'undefined') window.__audioHorn = true;
 
 export function makeAudio(game, opts = {}) {
   let ctx = null, master, comp, sfx, music, amb, verbA, verbC, noise = {}, L = { x: 0, y: 1.6, z: 0 }, env = 'out', envMix = { out: 1, in: 0, cave: 0 }, muted = false, started = false, gestureHooked = false;
