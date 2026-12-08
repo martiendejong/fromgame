@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>FROM</title>
+<meta name="theme-color" content="#050608"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./engine/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" type="image/svg+xml" href="./engine/icon.svg"><link rel="apple-touch-icon" href="./engine/icons/icon-192.png">
+<script src="./engine/ux2_early.js"></script>
 <script type="importmap">{"imports":{"three":"./lib/three-shim.js"}}</script>
 <style>
 :root{--ink:#e8e2d4;--dim:#9a9484;--warn:#ff8a5c;--ok:#8fd6a0}
@@ -40,6 +43,7 @@ button{background:#23262b;color:var(--ink);border:1px solid #555;border-radius:6
 </style>
 </head>
 <body>
+<noscript><p style="position:fixed;inset:0;margin:0;padding:24px;background:#050608;color:#e8e2d4;font:16px Georgia,serif;z-index:3000">FROM needs JavaScript. / Voor dit spel is JavaScript nodig.</p></noscript>
 <canvas id="c" tabindex="0"></canvas>
 <div id="boot"><h1>FROM</h1><div class="st">Loading</div><div class="bar"><i></i></div><div class="tip">Be indoors before sunset. Nobody who stays outside after dark is found again.</div></div>
 <script>

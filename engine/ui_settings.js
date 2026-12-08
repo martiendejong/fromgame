@@ -3,6 +3,7 @@
 //          lang:'en|nl', reducedMotion:bool, colorblind:bool, textScale:1|1.15|1.3, difficulty:'relaxed|normal|hard|permadeath',
 //          touch:'auto|on|off', gamepad:bool, invertY:bool }
 // Other agents: read window.__settings.<key> at use time (it is mutated in place) or listen to the 'from:settings' window event (detail = settings).
+import { extendSettings, settingsRows } from './ux2_settings.js';
 const KEY = 'from.settings';
 const rm0 = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
 export const DEFAULTS = { quality: 'auto', sens: 1, fov: 62, volume: { master: 1, music: 0.8, sfx: 1, voice: 1 }, subtitles: true, lang: 'en', reducedMotion: rm0, colorblind: false, textScale: 1, difficulty: 'normal', touch: 'auto', gamepad: true, invertY: false };
@@ -16,6 +17,7 @@ export function loadSettings() {
     lang: s.lang === 'nl' ? 'nl' : s.lang === 'en' ? 'en' : null, reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : rm0, colorblind: !!s.colorblind, textScale: [1, 1.15, 1.3].includes(s.textScale) ? s.textScale : 1,
     difficulty: ['relaxed', 'normal', 'hard', 'permadeath'].includes(s.difficulty) ? s.difficulty : 'normal', touch: ['auto', 'on', 'off'].includes(s.touch) ? s.touch : 'auto', gamepad: s.gamepad !== false, invertY: !!s.invertY });
   for (const k of ['master', 'music', 'sfx', 'voice']) S.volume[k] = num(v[k], 0, 1, DEFAULTS.volume[k]);
+  try { extendSettings(S, s); } catch { /* round 2 settings keep their defaults */ }
   window.__settings = S; return S;
 }
 export function saveSettings() { const S = window.__settings; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } window.dispatchEvent(new CustomEvent('from:settings', { detail: S })); }
@@ -50,6 +52,7 @@ export function settingsPanel(g, onClose) {
   h(L('Language and text', 'Taal en tekst')); select(L('Language', 'Taal'), 'lang', [['en', 'English'], ['nl', 'Nederlands']]); toggle(L('Subtitles', 'Ondertitels'), 'subtitles');
   select(L('Text size', 'Tekstgrootte'), 'textScale', [['1', L('Normal', 'Normaal')], ['1.15', L('Large', 'Groot')], ['1.3', L('Larger', 'Groter')]], Number);
   h(L('Accessibility', 'Toegankelijkheid')); toggle(L('Colour-blind safe HUD', 'Kleurenblind-veilige HUD'), 'colorblind'); toggle(L('Reduced motion', 'Minder beweging'), 'reducedMotion');
+  try { settingsRows({ g, body, h, slider, toggle, select, L }); } catch (e) { console.warn('ux2 settings rows', e); }
   const close = () => { el.remove(); onClose && onClose(); }; el.querySelector('[data-x=close]').onclick = close; el.addEventListener('keydown', e => { if (e.code === 'Escape') { e.stopPropagation(); close(); } }, true);
   el.close = close; setTimeout(() => el.querySelector('select,input,button')?.focus(), 30); return el;
 }

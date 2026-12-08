@@ -21,8 +21,18 @@ GM_MOCK=1 node server/server.js                # fake game master for tests
 ```
 Open the page, click "New game", click the game to capture the mouse. `?scenario=thomas_alone&seed=5` forces an opening for testing.
 
-Controls: WASD move/drive, mouse look, F use/take/talk, hold R strengthen talisman, X put talisman down, click/V attack, K kick, 1/2/3 weapons, G shoot, B bandages, Y/H shout, Z sleep, L torch, Enter type what you do, M map, Tab journal, Esc back.
+Controls (F1 shows them in the game, F2 rebinds them): WASD move/drive, mouse look, F use/take/talk, hold R strengthen talisman, X put talisman down, click/V attack, K kick, 1/2/3 weapons, G shoot, B bandages, Y/H shout, Z sleep, L torch, Enter type what you do, M map, Tab journal, Esc back.
 Gameplay layer (`engine/play.js`): P actions menu (craft, gather, trunk, trade, repair; in the car: invite a passenger or ask someone to drive), T throw a stone/bottle (Shift = far), O drop passengers off (in the car) or place a trap (on foot), U horn, J headlights (auto/on/off), Space + steer at speed = handbrake drift. People may ask for a lift when you stop; say "can you drive me to the diner" to ride as a passenger. Difficulty comes from `window.__settings.difficulty` (relaxed, normal, hard, permadeath).
+
+## UX, accessibility, localisation and performance (round 2, engine/ux2_*.js)
+- **F1** help that follows what you do (on foot / in the car / talking) and can be searched; **F2** key bindings with conflict detection (`__settings.keys`, applied by a capture-phase input layer in `ux2_keys.js`); **F10** statistics (play time, distance, nights, kills, items, deaths, favourites).
+- Stacked toasts with icons (`g.say('system', ...)` is routed there, categories can be muted in the settings), sound captions with direction arrows (window event `from:sound` `{name,x,z}`), minimap (corner, rotating, settings), screen reader live region.
+- Accessibility: high contrast, outlines for what you can use, larger prompt text, dyslexia friendly font stack, interface scale, colour-blind palette (round 1).
+- Dutch: `engine/ux2_nl.js` translates the hard coded English sentences live; `python tools/check_i18n.py` audits STR/TIPS parity, L() pairs and untranslated sentences.
+- Resilience: unsupported-browser message, error overlay with a copyable report (secrets redacted), WebGL context recovery, offline banner, missing-model fallback notice (`engine/ux2_early.js`, `ux2_boot.js`).
+- Phones: orientation hint, safe areas, vibration on hit, tap to interact, pinch to zoom the map, light preset. Installable (web app manifest + generated icons, `tools/make_icons.py`); no service worker on purpose (the sign-in redirect and `no-store` caching make an offline cache unsafe).
+- Release notes: edit `docs/CHANGELOG_GAME.md`, run `python tools/build_changelog.py` (writes `engine/changelog.json`, shown as the "What is new" card).
+- Dev: `?perf=1` shows a frame-time HUD; `window.__devStats.push(fn)` publishes numbers to the dev overlay; `__ux2.X.perf.leak(2000)` runs the leak test. Test: `python tests/r2_ux2.py`.
 
 ## Online and sign-in
 The server refuses to listen on anything but loopback unless `AUTH_MODE=iam` (sign-in with a Jengo IAM account, OpenID Connect + PKCE). See `DEPLOY.md` for the production setup and `tests/auth.mjs` for the 15 sign-in tests.

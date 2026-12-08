@@ -1,0 +1,45 @@
+// Performance layer II: frame-time statistics (frame / update / render, draw calls, triangles, geometries, textures, JS heap), numbers published to the
+// dev overlay through window.__devStats.push(fn), an optional small frame HUD (?perf=1 or __ux2.perfHud(true)), the phone preset, and a leak test helper.
+// Nothing here changes game rules; it wraps g.update / g.fx.render only to time them.
+import { clamp } from './ux2_util.js';
+
+export function isPhone() { return /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820); }
+
+export function initPerf(g, X) {
+  const N = 180, ft = new Float32Array(N), ut = new Float32Array(N), rt = new Float32Array(N); let i = 0, filled = 0, last = performance.now(), updMs = 0, renMs = 0;
+  const wrapT = (obj, name, set) => { const o = obj[name].bind(obj); obj[name] = (...a) => { const t = performance.now(); try { return o(...a); } finally { set(performance.now() - t); } }; };
+  wrapT(g, 'update', ms => { updMs = ms; });
+  if (g.fx && g.fx.render) wrapT(g.fx, 'render', ms => { renMs = ms; });
+  const frame = now => { requestAnimationFrame(frame); const dt = now - last; last = now; if (dt > 1000) return; ft[i] = dt; ut[i] = updMs; rt[i] = renMs; i = (i + 1) % N; filled = Math.min(N, filled + 1); };
+  requestAnimationFrame(frame);
+  const pct = (a, p) => { const s = Array.from(a.subarray(0, filled)).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
+  const avg = a => { let t = 0; for (let k = 0; k < filled; k++) t += a[k]; return filled ? t / filled : 0; };
+  const stats = () => {
+    const info = g.renderer.info, f = avg(ft); const mem = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0;
+    return { fps: f ? 1000 / f : 0, frameMs: f, p95: pct(ft, 0.95), worst: pct(ft, 1), updateMs: avg(ut), renderMs: avg(rt), calls: info.render.calls, tris: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs ? info.programs.length : 0, heapMB: mem, tier: g.fx && g.fx.tier, pr: g.fx && g.fx.pr };
+  };
+  const line = () => { const s = stats(); return `frame ${s.frameMs.toFixed(1)} ms (${s.fps.toFixed(0)} fps) p95 ${s.p95.toFixed(1)} worst ${s.worst.toFixed(0)} | update ${s.updateMs.toFixed(1)} render ${s.renderMs.toFixed(1)} | calls ${s.calls} tris ${(s.tris / 1000).toFixed(0)}k | geo ${s.geometries} tex ${s.textures} prog ${s.programs}${s.heapMB ? ' | heap ' + s.heapMB.toFixed(0) + ' MB' : ''}`; };
+  // dev overlay hook (the AI debug agent owns the overlay and reads window.__devStats): push our line provider, again later in case the array is replaced
+  const publish = () => { const a = window.__devStats = window.__devStats || []; if (Array.isArray(a) && !a.includes(devFn)) a.push(devFn); };
+  const devFn = () => 'perf: ' + line(); devFn.label = 'perf'; devFn.stats = stats; publish(); setTimeout(publish, 1500); setTimeout(publish, 5000);
+
+  // optional small HUD
+  let hud = null; const showHud = on => { if (on && !hud) { hud = document.createElement('div'); hud.id = 'ux2perf'; document.body.appendChild(hud); } if (hud) hud.hidden = !on; X.perfHudOn = !!on; };
+  if (/[?&]perf(=1|&|$)/.test(location.search)) showHud(true);
+  let acc = 0; X.tickPerf = dt => { acc += dt; if (acc > 0.5) { acc = 0; if (hud && !hud.hidden) hud.textContent = line(); } };
+
+  // phone preset: pixel ratio 1, cap the auto tier at medium; applied when perfPreset is 'phone' or (auto and this is a phone)
+  const preset = () => { const S = window.__settings, want = S.perfPreset === 'phone' || (S.perfPreset === 'auto' && isPhone()); if (X.phoneMode === want) return; X.phoneMode = want; document.documentElement.classList.toggle('phone', want);
+    try { if (want) { g.renderer.setPixelRatio(1); if (g.fx) { g.fx.pr = 1; if (g.fx.autoMax === 'high' || g.fx.autoMax === 'ultra') g.fx.autoMax = 'medium'; if (g.fx.setting === 'auto') g.fx.apply(g.fx.autoMax); } g.resize(); } } catch (e) { console.warn('phone preset', e); } };
+  window.addEventListener('from:settings', preset); setTimeout(preset, 50);
+
+  // leak test: teleport around for n frames and report geometry / texture counts (used by tests/r2_ux2.py)
+  const leak = async (n = 2000, step = 40) => {
+    const r0 = stats(), P = g.player, ox = P.x, oz = P.z, samples = []; const frame1 = () => new Promise(r => requestAnimationFrame(r));
+    for (let k = 0; k < n; k++) { if (k % step === 0) { const a = (k / step) * 2.399, d = 60 + (k / step) * 9; P.x = ox + Math.cos(a) * d; P.z = oz + Math.sin(a) * d; if (g.world.updateForest) g.world.updateForest(P.x, P.z); }
+      await frame1(); if (k % 250 === 249) { const s = stats(); samples.push({ k: k + 1, geo: s.geometries, tex: s.textures, prog: s.programs, heap: Math.round(s.heapMB) }); } }
+    P.x = ox; P.z = oz; return { start: { geo: r0.geometries, tex: r0.textures }, samples, end: stats() };
+  };
+  X.perf = { stats, line, leak, showHud, isPhone, clamp };
+  return X.perf;
+}

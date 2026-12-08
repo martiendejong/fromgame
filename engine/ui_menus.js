@@ -3,7 +3,7 @@ import { settingsPanel, applySettings, saveSettings } from './ui_settings.js';
 import { pickTip } from './ui_tips.js';
 const $ = h => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const VERSION = '0.9.0';
+export const VERSION = '1.0.0';
 const SLOTS = 'from.slots', ONB = 'from.onboarded';
 const DIFFS = {
   relaxed: { en: ['Relaxed', 'Less damage taken (50%), you heal faster. For the story and the mystery.'], nl: ['Ontspannen', 'Minder schade (50%), sneller herstel. Voor het verhaal en het mysterie.'] },
