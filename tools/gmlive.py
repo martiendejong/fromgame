@@ -7,9 +7,9 @@
   python tools/gmlive.py building cabin|shack|camp|wreck|stones|grave|bottles [--bearing N] [--dist 220] [--name ".."] [--desc ".."] [--hint ".."]
   python tools/gmlive.py weather clear|fog|rain | time 1320 | objective "text" | item "Name" | apparition boy|girl|yellow | blackout | clear
   python tools/gmlive.py raw '{"commands":[{"type":"say","text":"x"}]}'
-Env: FROM_URL (default http://127.0.0.1:8820), LIVE_TOKEN (shared secret; or file tools/.gmlive_token)."""
+Env: FROM_URL (default https://from.martiendejong.nl), LIVE_TOKEN (shared secret; or file tools/.gmlive_token)."""
 import json, os, sys, time, urllib.request, pathlib
-URL = os.environ.get('FROM_URL', 'http://127.0.0.1:8820').rstrip('/')
+URL = os.environ.get('FROM_URL', 'https://from.martiendejong.nl').rstrip('/')
 tf = pathlib.Path(__file__).with_name('.gmlive_token')
 TOKEN = os.environ.get('LIVE_TOKEN') or (tf.read_text().strip() if tf.exists() else '')
 def call(path, body=None):

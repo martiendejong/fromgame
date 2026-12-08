@@ -193,7 +193,7 @@ def live(ssh):
     """Add LIVE_TOKEN (game-master bridge secret, generated on the server) to the existing service environment WITHOUT touching the other variables; fetch it to tools/.gmlive_token (gitignored)."""
     lines = ["$ErrorActionPreference='Stop'", "$f='C:\\apps\\fromgame\\live.token'",
              "if(-not (Test-Path $f)){ $b=New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ([BitConverter]::ToString($b) -replace '-','').ToLower() | Set-Content -NoNewline $f; icacls $f /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null }",
-             "$t=(Get-Content $f -Raw).Trim()", "$cur=@(& nssm get %s AppEnvironmentExtra) | Where-Object { $_ -and ($_ -notlike 'LIVE_TOKEN=*') }" % SERVICE,
+             "$t=(Get-Content $f -Raw).Trim()", "$cur=@(& nssm get %s AppEnvironmentExtra) | ForEach-Object { ($_ -replace '[^\\x20-\\x7e]','').Trim() } | Where-Object { $_ -match '^[A-Za-z_][A-Za-z0-9_]*=' -and $_ -notlike 'LIVE_TOKEN=*' }" % SERVICE,
              "$a=@($cur) + ('LIVE_TOKEN='+$t)", "& nssm set %s AppEnvironmentExtra $a | Out-Null" % SERVICE, "& nssm restart %s | Out-Null" % SERVICE]
     sftp = ssh.open_sftp()
     path = APP_DIR + "/_live.ps1"
