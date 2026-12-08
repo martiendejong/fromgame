@@ -58,7 +58,7 @@ export function createAmbient(W, group) {
       if (ff.visible) for (let i = 0; i < 160; i++) { if (i >= nF) { a.alpha[i] = 0; continue; } const ph = ffS[i * 4], sp = ffS[i * 4 + 1];
         let x = a.pos[i * 3], z = a.pos[i * 3 + 2]; if (!a.pos[i * 3 + 1] || Math.hypot(x - cx, z - cz) > 46) { let ok = false; for (let tr = 0; tr < 6 && !ok; tr++) { place(a, i, cx, cz, 40); x = a.pos[i * 3]; z = a.pos[i * 3 + 2]; ok = goodFly(x, z); } a.pos[i * 3 + 1] = 1; }
         x += Math.sin(now * 0.4 * sp + ph) * 0.35 * dt * 3; z += Math.cos(now * 0.33 * sp + ph * 1.7) * 0.35 * dt * 3; a.pos[i * 3] = x; a.pos[i * 3 + 2] = z;
-        a.pos[i * 3 + 1] = W.heightAt(x, z) + 0.6 + 0.5 * ffS[i * 4 + 2] + Math.sin(now * 0.7 * sp + ph) * 0.35; const blink = Math.pow(Math.max(0, Math.sin(now * 1.6 * sp + ph * 3)), 3); a.alpha[i] = blink * k; a.size[i] = 0.28; }
+        a.pos[i * 3 + 1] = W.heightAt(x, z) + 0.6 + 0.5 * ffS[i * 4 + 2] + Math.sin(now * 0.7 * sp + ph) * 0.35; const blink = Math.pow(Math.max(0, Math.sin(now * 1.6 * sp + ph * 3)), 3); a.alpha[i] = blink * k; a.size[i] = 0.1; }
       ff.geometry.attributes.position.needsUpdate = ff.geometry.attributes.aAlpha.needsUpdate = ff.geometry.attributes.aSize.needsUpdate = true; }
     // ---- pollen / dust motes by day in the sun, drifting with the wind
     { const nP = [30, 60, 90, 120][tier], k = smoothstep(0.6, 0.95, f) * (1 - rain) * (1 - fog), a = pol.userData.arrays; pol.visible = k > 0.02 && !under; const wz = WIND.g.value;
@@ -73,7 +73,7 @@ export function createAmbient(W, group) {
       smoke.visible = nE > 0 && !under; if (smoke.visible) { while (smokeS.length < nE * per) smokeS.push(r()); const lean = 0.8 + wz.z * 3.2;
         for (let e = 0; e < nE; e++) for (let k = 0; k < per; k++) { const i = e * per + k, age = ((now * 0.25 * (0.8 + smokeS[i] * 0.4) + k / per + smokeS[i]) % 1), s = age * 7 * lean;
           m.pos[i * 3] = emit[e][0] + wz.x * s * 0.55 + Math.sin(age * 6 + smokeS[i] * 9) * 0.15 * age; m.pos[i * 3 + 1] = emit[e][1] + age * 5.5 - s * 0.05; m.pos[i * 3 + 2] = emit[e][2] + wz.y * s * 0.55;
-          m.size[i] = 0.5 + age * 2.2; m.alpha[i] = Math.sin(Math.min(1, age * 5) * 1.57) * (1 - age) * (1 - age) * 0.5 * rate * (e % 3 === 0 ? 0.6 : 1); }
+          m.size[i] = 0.7 + age * 3.2; m.alpha[i] = Math.sin(Math.min(1, age * 5) * 1.57) * (1 - age) * (1 - age) * 0.95 * rate * (e % 3 === 0 ? 0.6 : 1); }
         for (let i = nE * per; i < 300; i++) m.alpha[i] = 0; smoke.geometry.attributes.position.needsUpdate = smoke.geometry.attributes.aAlpha.needsUpdate = smoke.geometry.attributes.aSize.needsUpdate = true; } }
     wildlife.tick(dt, cam, G, { tier, f, night, rain, fog, under, now });
   };

@@ -79,11 +79,11 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 66. DONE Endless streamed terrain, rivers, lakes, ridges, undergrowth, procedural points of interest
 67. TODO Trails and dirt roads to points of interest
 68. TODO Bridges and fords, boats
-69. TODO Wildlife (deer, birds), fireflies, crows behaviour
-70. TODO Wind sway, water ripples, clouds, moon phases
-71. TODO Better terrain textures and ground cover per biome
+69. DONE Wildlife (deer that graze and bolt, rabbits, bird flocks that burst out of trees), fireflies at dusk, pollen by day (engine/wildlife.js, engine/ambient_world.js)
+70. DONE Wind gusts that travel across the land, cloud shadows on the ground, chimney smoke that follows the wind (water ripples and moon phases still TODO)
+71. DONE Terrain colour blend (dry grass, soil, silty bank, dark wet shore edge), finer detail normal, ground cover per biome (flowers, mushrooms, reeds, rock clusters, branches, moss)
 72. TODO More caves and a lighthouse cellar
-73. TODO Performance: spread chunk building over frames, LOD
+73. DONE Chunk building spread over frames (generator job queue, W.buildMs per frame); LOD still as before
 
 ## F. Narrative and the game master
 74. DONE OpenAI game master and NPC chat with story state, attitude, relations
