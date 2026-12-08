@@ -358,6 +358,7 @@ export function make(look = {}, opts = {}) {
     }
     // procedural layers on top: lean, bank, fidgets, talk gestures, kick, recoil, creature hunch
     const glance = FXc.post(person, adt, t, sp, near) || 0;
+    if (person._x2) person._x2(adt, t, sp, near);   // round 2 (engine/life2_face.js): posture, gait sway, expressions' body language, gestures
     if (near) { FXc.heldTick(person, t); if (!seated && sp > 0.8) FXc.footsteps(person, sp, nowS); }
     // body offset (seated on a chair, hit slide)
     { const off = person._off || ZERO, sl = FXc.slideOffset(person, adt), k = 1 - Math.exp(-9 * adt), ip = inner.position; ip.x += (off.x + (sl ? sl.x : 0) - ip.x) * k; ip.y += (off.y - ip.y) * k; ip.z += (off.z + (sl ? sl.z : 0) - ip.z) * k; }
