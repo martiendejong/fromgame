@@ -48,7 +48,7 @@ export class VisualFX {
 
   // CSS fallback for the low-health vignette when there is no post chain (low tier)
   buildOverlay() {
-    const d = this.ov = document.createElement('div'); d.id = 'fxhurt'; d.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center, rgba(120,0,0,0) 38%, rgba(150,10,10,0.55) 80%, rgba(90,0,0,0.85) 100%)'; document.body.appendChild(d);
+    const d = this.ov = document.createElement('div'); d.id = 'fxhurt'; d.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center, rgba(120,0,0,0) 50%, rgba(150,10,10,0.35) 85%, rgba(90,0,0,0.65) 100%)'; document.body.appendChild(d);
   }
 
   update(dt) {
@@ -103,7 +103,7 @@ export class VisualFX {
       u.uNight.value = (under ? 0.4 : night) * (g.inside ? 0.5 : 1); u.uFlash.value = flash;
     }
     // low tier: DOM vignette instead of the post pass
-    if (this.ov) { const a = !pass && (o.hurt || F.low != null) ? clamp(this.lowS * (0.3 + 0.7 * this.heartEnv) * 0.9 + this.hurtS * 0.8, 0, 1) : 0; this.ov.style.opacity = a > 0.01 ? a.toFixed(3) : '0'; }
+    if (this.ov) { const a = !pass && (o.hurt || F.low != null) ? clamp(this.lowS * (0.3 + 0.7 * this.heartEnv) * 0.9 + this.hurtS * 0.8, 0, 1) * 0.85 : 0; this.ov.style.opacity = a > 0.01 ? a.toFixed(3) : '0'; }
     // ---- V6 night readability: slightly brighter moonlit environment so shapes read blue instead of black
     if (!under && night > 0.3) fx.scene.environmentIntensity *= 1 + 0.55 * night * (1 - rain * 0.5);
   }

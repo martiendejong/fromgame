@@ -63,6 +63,6 @@ try:
         check('setTier exposed', j['hasSetTier'] == 'function')
         b.close()
 finally: srv.terminate()
-print('console problems:', len(errs)); [print(' ', e[:300]) for e in errs[:15]]
+print('console problems:', len(errs)); [print(' ', e[:300].replace(chr(10), ' | ')) for e in errs[:3]]; open(os.path.join(SH, 'polish_errors.txt'), 'w').write(chr(10).join(errs))
 check('no console/page errors', len(errs) == 0)
 print('FAILED' if fails else 'ALL OK'); sys.exit(1 if fails else 0)
