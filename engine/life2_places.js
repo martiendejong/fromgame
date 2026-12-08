@@ -69,7 +69,7 @@ export class Places {
   // ---------------------------------------------------------------- the Colony House rules and roster board
   buildColonyBoard() {   // the existing wall board of the great hall gets the rules and the roster painted on it
     const g = this.g, pl = g.world.places.colony; if (!pl || !pl.size || !pl.plan) return; const hd = pl.size[1] / 2, L = this.L;
-    const items = pl.plan.levels[0].items.filter(i => i.t === 'board'), it0 = items.find(i => i.z > -hd + 3) || items[0] || { x: -3.4, z: -hd + 0.14, len: 2.0 }, len = it0.len || 2.0, [wx, wz] = toW(pl, it0.x, it0.z + 0.05);
+    const items = pl.plan.levels[0].items.filter(i => i.t === 'board'), it0 = items.find(i => i.z > -hd + 3) || items[0] || { x: -3.4, z: -hd + 0.14, len: 2.0 }, len = it0.len || 2.0, [wx, wz] = toW(pl, it0.x, it0.z + 0.17);
     const grp = new THREE.Group(); grp.position.set(wx, pl.group.position.y + 0.09, wz); grp.rotation.y = pl.a; g.scene.add(grp); this.objs.push(grp);
     this.boardCv = document.createElement('canvas'); this.boardCv.width = 640; this.boardCv.height = Math.round(640 * 0.9 / (len - 0.2)); this.boardTex = new THREE.CanvasTexture(this.boardCv); this.boardTex.colorSpace = THREE.SRGBColorSpace; this.boardTex.anisotropy = 4;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.2, 0.9), new THREE.MeshBasicMaterial({ map: this.boardTex })); face.position.set(0, 1.5, 0.0); face.userData.noShadow = true; grp.add(face); this.board = { grp, pl };
