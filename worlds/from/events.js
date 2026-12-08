@@ -7,6 +7,7 @@
 // Phases: morning, day, dusk, night, roam (forest encounters), arrival (new strangers). Opening scenarios are chosen once per run.
 
 import { SERIES } from './events_series.js';
+import { EVENTS_R2, SCENARIOS_R2 } from './events_r2.js';   // round 2 story content (30 events, 10 openings)
 export const POOLS = {
   names: ['Marlene', 'Ruth', 'Dale', 'Priya', 'Oscar', 'Lena', 'Tomasz', 'Ines', 'Cal', 'Wren', 'Hector', 'Nadia', 'Bram', 'Yuki', 'Mara', 'Leo', 'Greta', 'Sol', 'Ilse', 'Femi', 'Dara', 'Pim'],
   roles: ['nurse', 'teacher', 'mechanic', 'student', 'retired soldier', 'salesman', 'musician', 'farmer', 'journalist', 'pastor', 'truck driver', 'tourist'],
@@ -127,3 +128,4 @@ EVENTS.push(
 export const ARRIVAL_CHANCE = 0.55;
 
 EVENTS.push(...SERIES);
+EVENTS.push(...EVENTS_R2); SCENARIOS.push(...SCENARIOS_R2);

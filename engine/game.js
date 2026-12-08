@@ -17,6 +17,7 @@ import { makeAudio } from './audio.js';
 import { installUIPlus } from './ui_plus.js';
 import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
 import { Play } from './play.js';   // gameplay layer: passengers, NPC drivers, car damage, throwables, traps, crafting, barter, chores, achievements, difficulty
+import { installStoryR2 } from './story_r2.js';   // story round 2: GM memory, endings, world events, clues (engine/story_r2*.js)
 
 const BEAT_NL = {
   arrive: 'Je rijdt alleen door een bosrijke omgeving. Je navigatie is twintig minuten geleden uitgevallen; de radio geeft alleen ruis. Na een bocht moet je remmen: een enorme omgevallen boom versperrt de weg. Zwarte kraaien cirkelen erboven. Je herkent de situatie meteen.',
@@ -47,7 +48,7 @@ export class Game {
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
-    this.play = new Play(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.setupTitle();
+    this.play = new Play(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); installStoryR2(this); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }

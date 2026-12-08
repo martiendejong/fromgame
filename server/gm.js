@@ -2,7 +2,8 @@
 // calls the LLM, and returns a VALIDATED, whitelisted action list. The engine never trusts free text from the model.
 import pack from '../worlds/from/pack.js';
 
-const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give', 'damage', 'project'];
+const EVENTS = ['rel', 'narrate', 'say', 'knock', 'voice', 'apparition', 'crack', 'radio', 'flag', 'objective', 'tension', 'item', 'blackout', 'npc_go', 'give', 'damage', 'project', 'clue', 'topic', 'world_event'];
+const WORLD_EVENTS = ['storm', 'outbreak', 'fire', 'power'];
 let lastTick = 0;
 
 export function systemPrompt(lang, extra) {
@@ -37,6 +38,8 @@ THINGS: each npc in the state lists the items it carries (for example the keys o
 
 THE LIVING VILLAGE: state.village shows food, meals, materials, damaged buildings, building projects and who has which skill (farming, repair, mechanic, medicine, cooking, fishing, guard, teaching, faith). People with skills really work: farmers grow food, carpenters repair damage and build (greenhouse, watchtower, woodshed), mechanics refuel vehicles, nurses make bandages, cooks make meals. Newcomers arrive with skills of their own: let them matter in what you narrate. You may damage a building (damage event, after a storm, an attack, a fire) or start a building project; people react to hunger. Do not invent skills the state does not list.
 
+LONG-TERM MEMORY (round 2): state.memory.summary is a compact digest of the whole run (key events, who is dead, who trusts or distrusts the player, open promises). Treat it as true and stay consistent with it. In mode "plan" you may add a field "memory": a fresh summary of at most 400 characters (key events, relations, promises) that replaces the narrative part of the digest. state.told_to lists what the player said to nearby people (they remember it and may repeat or leak it). state.topics lists dialogue topics the player has learned and ones now open; an NPC may reveal an open topic if they plausibly know it and trust the player enough, never a closed one. state.clues lists clue ids found. state.world_event shows a running storm, outbreak, fire or power loss; narrate consistently. You may start one with {"type":"world_event","kind":"storm"|"outbreak"|"fire"|"power"} (the engine allows at most one per two days and only when none is running), add a clue with {"type":"clue","key":"short_id","text":"..."} and open a topic with {"type":"topic","key":"short_id"}.
+
 PLACES: ${places}
 
 You receive a JSON state snapshot (time, player position/inventory, NPC locations and moods, talisman health, creatures, recent events) plus a "mode":
@@ -49,7 +52,7 @@ Respond with ONLY a JSON object, no markdown:
 Allowed event objects (anything else is ignored):
  {"type":"narrate","text"} {"type":"say","id","text"} {"type":"knock","place","who?","text?"} {"type":"voice","text","who?"} {"type":"apparition","kind":"girl"|"boy"|"creature"|"yellow","place?"}
  {"type":"crack","place","amount":1-40} {"type":"radio","text"} {"type":"flag","key","value"} {"type":"objective","text"} {"type":"tension","delta":-0.3..0.3}
- {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"} {"type":"give","id":npcId,"name":item,"to":"player"|npcId} {"type":"damage","place","amount":1-60} {"type":"project","kind":"greenhouse"|"watchtower"|"woodshed"}
+ {"type":"item","name"} {"type":"blackout","seconds":2-12} {"type":"npc_go","id","place","minutes"} {"type":"give","id":npcId,"name":item,"to":"player"|npcId} {"type":"damage","place","amount":1-60} {"type":"project","kind":"greenhouse"|"watchtower"|"woodshed"} {"type":"clue","key","text"} {"type":"topic","key"} {"type":"world_event","kind":"storm"|"outbreak"|"fire"|"power"}
 Use place ids from PLACES. Never kill the player directly; the engine decides physical danger. Never contradict the snapshot (e.g. do not move a character who is dead).`;
 }
 
@@ -57,7 +60,7 @@ export function sanitize(raw, state) {
   const ids = new Set(pack.cast.map(c => c.id).concat(['girl', 'boy', 'creature', 'yellowman'], ((state && state.cast_extra) || []).slice(0, 12).map(c => String(c.id).slice(0, 12)))), places = new Set(pack.places.map(p => p.id)), out = { narration: null, say: [], events: [] };
   const str = (s, n = 400) => (typeof s === 'string' ? s.slice(0, n) : '');
   if (raw && typeof raw === 'object') {
-    out.narration = str(raw.narration, 700) || null;
+    out.narration = str(raw.narration, 700) || null; const mem = str(raw.memory, 480).replace(/[ -]+/g, ' ').trim(); if (mem) out.memory = mem;
     out.library_add = Array.isArray(raw.library_add) ? raw.library_add.slice(0, 3).filter(e => e && typeof e === 'object' && JSON.stringify(e).length < 3000) : [];
     for (const s of Array.isArray(raw.say) ? raw.say.slice(0, 4) : []) if (s && ids.has(s.id) && str(s.text)) out.say.push({ id: s.id, text: str(s.text, 400) });
     for (const e of Array.isArray(raw.events) ? raw.events.slice(0, 4) : []) {
@@ -66,9 +69,9 @@ export function sanitize(raw, state) {
       if (e.value !== undefined) o.value = typeof e.value === 'boolean' || typeof e.value === 'number' ? e.value : str(e.value, 80);
       if (e.to !== undefined) o.to = (e.to === 'player' || ids.has(e.to)) ? e.to : 'player';
       if (e.id !== undefined) { if (!ids.has(e.id)) continue; o.id = e.id; } if (e.place !== undefined) { if (!places.has(e.place)) continue; o.place = e.place; }
-      if (e.kind !== undefined) o.kind = ['girl', 'boy', 'creature', 'yellow'].includes(e.kind) ? e.kind : 'girl'; if (e.name !== undefined) o.name = str(e.name, 60);
+      if (e.kind !== undefined) o.kind = e.type === 'world_event' ? (WORLD_EVENTS.includes(e.kind) ? e.kind : null) : ['girl', 'boy', 'creature', 'yellow'].includes(e.kind) ? e.kind : 'girl'; if (e.type === 'world_event' && !o.kind) continue; if (e.type === 'topic' && !o.key) continue; if (e.name !== undefined) o.name = str(e.name, 60);
       for (const k of ['amount', 'delta', 'seconds', 'minutes']) if (e[k] !== undefined) o[k] = Math.max(-60, Math.min(120, +e[k] || 0)); for (const k of ['trust', 'fear']) if (e[k] !== undefined) o[k] = Math.max(-3, Math.min(3, +e[k] || 0));
-      if (['narrate', 'voice', 'radio', 'objective', 'say'].includes(o.type) && !o.text) continue; out.events.push(o);
+      if (['narrate', 'voice', 'radio', 'objective', 'say', 'clue'].includes(o.type) && !o.text) continue; out.events.push(o);
     }
   }
   return out;
@@ -76,7 +79,7 @@ export function sanitize(raw, state) {
 
 function mock(body) {
   const s = body.state || {}, night = s.time && s.time.night;
-  if (body.mode === 'plan') return { narration: null, say: [], events: [], library_add: [{ id: 'mock_followup', phase: 'morning', weight: 1.5, once: true, req: { minDay: 2 }, fx: [{ op: 'narrate', text: '[GM mock] Someone left a message under your door.' }, { op: 'flag', key: 'mock_message' }] }] };
+  if (body.mode === 'plan') return { narration: null, say: [], events: [], memory: '[GM mock] Day 1 to 2: the player arrived, met people, kept one promise.', library_add: [{ id: 'mock_followup', phase: 'morning', weight: 1.5, once: true, req: { minDay: 2 }, fx: [{ op: 'narrate', text: '[GM mock] Someone left a message under your door.' }, { op: 'flag', key: 'mock_message' }] }] };
   if (body.mode === 'absence') return { narration: '[GM mock] The village looks a little different after your absence.', say: [], events: [{ type: 'tension', delta: 0.05 }] };
   if (body.mode === 'talk') return { narration: null, say: [{ id: body.npc || 'boyd', text: `[GM mock] ${body.npc || 'boyd'} considers: "${String(body.text).slice(0, 60)}"` }], events: [{ type: 'tension', delta: 0.05 }] };
   if (body.mode === 'action') return { narration: `[GM mock] You try: ${String(body.text).slice(0, 80)}. It mostly works.`, say: [], events: night ? [{ type: 'voice', text: 'Did you hear that?' }] : [] };
