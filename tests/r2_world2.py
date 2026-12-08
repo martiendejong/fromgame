@@ -92,6 +92,11 @@ try:
         pg.wait_for_timeout(800)
         # ---- 11/13 far scenery and anim
         shot('far_mountains', cam(0, 12, 3.14, 0.02, 3, t=840, extra="g.world2.season.setSeason('summer', true);"), 3500)
+        # ---- 13 performance: cost of the World II tick and of its draw calls / triangles (group hidden vs visible)
+        if not only or 'perf' in only or 'none' in only:
+            ev(cam(0, 40, 3.14, 0.14, 9)); ev("const g=window.__game; g.world.updateForest(g.player.x,g.player.z,420,400); g.world2.flush();"); pg.wait_for_timeout(1500)
+            pf = ev("""const g=window.__game, W2=g.world2; for(let i=0;i<80;i++){W2.tick(0.016);W2.postLight(0.016);} const t0=performance.now(); for(let i=0;i<120;i++){W2.tick(0.016);W2.postLight(0.016);} const dt=(performance.now()-t0)/120; const grp=W2.X.group, info=g.renderer.info; info.reset(); g.renderer.render(g.scene,g.camera); const a={calls:info.render.calls,tris:info.render.triangles}; grp.visible=false; info.reset(); g.renderer.render(g.scene,g.camera); const b={calls:info.render.calls,tris:info.render.triangles}; grp.visible=true; return JSON.stringify({tickMs:+dt.toFixed(3), withW2:a, without:b})"""); print('perf', pf)
+            pd = json.loads(pf); ok('world2 tick under 1.5 ms', pd['tickMs'] < 1.5, pf)
         ok('no page errors', not [e for e in errs if 'PAGEERROR' in e or 'CONSOLE' in e], [e for e in errs][:5])
         ft = ev("return JSON.stringify({ms: performance.now()})")
         b.close()

@@ -74,8 +74,11 @@ export function build(C, type, x, z, r, opt) {
 
 // ---------- farmland ----------
 export function farm(C, x, z, r, opt) {
-  const W = C.W, g = C.g, a = (opt.a != null ? opt.a : r() * 3.14), cs = Math.cos(a), sn = Math.sin(a), w = (opt.big ? 34 : 20 + r() * 14), d = (opt.big ? 24 : 14 + r() * 10), y0 = C.hh(x, z), L = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
-  let lo = 1e9, hi = -1e9; for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, 0]]) { const h = C.hh(...L(lx, lz)); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (lo < -0.2 || hi - lo > 2.2 || C.W.roadDist(L(0, 0)[0], L(0, 0)[1] - C.off) < w * 0.6) return;
+  const W = C.W, g = C.g, a = (opt.a != null ? opt.a : r() * 3.14), cs = Math.cos(a), sn = Math.sin(a), w = (opt.big ? 34 : 20 + r() * 14), d = (opt.big ? 24 : 14 + r() * 10);
+  // find flat ground (authored farms search outwards from their nominal spot)
+  const flat = (px, pz) => { let lo = 1e9, hi = -1e9; for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, 0], [w / 2 + 6, 0], [-w / 2 - 8, 0]]) { const h = C.hh(px + lx * cs + lz * sn, pz - lx * sn + lz * cs); lo = Math.min(lo, h); hi = Math.max(hi, h); } return lo > 0.05 && hi - lo < (opt.big ? 1.3 : 2.0) && C.W.roadDist(px, pz - C.off) > w * 0.6 + 4; };
+  if (!flat(x, z)) { let ok = false; if (opt.big) for (let rr = 14; rr <= 220 && !ok; rr += 14) for (let k = 0; k < 14 && !ok; k++) { const px = x + Math.cos(k * 0.449 + rr) * rr, pz = z + Math.sin(k * 0.449 + rr) * rr; if (flat(px, pz)) { x = px; z = pz; ok = true; } } if (!ok) return; }
+  const y0 = C.hh(x, z), L = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
   const crop = pick(r, [[0.82, 0.68, 0.26, 0.7], [0.3, 0.5, 0.2, 0.9], [0.22, 0.4, 0.16, 0.55], [0.5, 0.42, 0.2, 0.65]]), list = [];
   for (let rz = -d / 2 + 1.2; rz < d / 2 - 0.6; rz += 1.5) for (let sx = -w / 2 + 2.5; sx < w / 2 - 1.5; sx += 5.2) { const [px, pz] = L(sx, rz); list.push([px, C.hh(px, pz) - 0.05, pz, 1, a + Math.PI / 2, crop[3] + (r() - 0.5) * 0.25]); }
   const bg = new Builder().box(0.55, 1, 5, 0, 0.5, 0, col(0xffffff)).geometry(), im = instanced(bg, propMat(), list, [crop[0], crop[1], crop[2]]); im.userData.noAO = true; C.cell.g.add(im);

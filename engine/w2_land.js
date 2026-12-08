@@ -40,10 +40,10 @@ export function createLand(X) {
     constructor(size, map, build, radius) { Object.assign(this, { size, map, build, radius }); }
     desired(px, pz, R) { const cs = [[px, pz]]; if (pz > LP.zb - 1100) cs.push([px, pz - P]); const need = new Map(), S0 = this.size; for (const [qx, qz] of cs) for (let cx = Math.floor((qx - R) / S0); cx <= Math.floor((qx + R) / S0); cx++) for (let cz = Math.floor((qz - R) / S0); cz <= Math.floor((qz + R) / S0); cz++) { const d = Math.hypot((cx + 0.5) * S0 - qx, (cz + 0.5) * S0 - qz); if (d > R + S0 * 0.7) continue; const k = cx * 100003 + cz, o = need.get(k); if (!o || d < o.d) need.set(k, { k, cx, cz, d }); } return need; }
     update(px, pz, budget = 1, flush = false) {
-      const R = this.radius(), need = this.desired(px, pz, R), S0 = this.size; let built = 0;
+      const R = this.radius(), need = this.desired(px, pz, R), S0 = this.size, t0 = performance.now(); let built = 0;
       for (const [k, c] of this.map) if (!need.has(k) || need.get(k).d > R + S0 * 2.2) this.drop(k, c);
       const todo = [...need.values()].filter(n => !this.map.has(n.k)).sort((a, b) => a.d - b.d);
-      for (const n of todo) { if (!flush && built >= budget) break; const off = n.cz * S0 >= LP.zc ? P : 0, grp = new THREE.Group(), cell = { g: grp, cols: [], its: [], tick: [], cx: n.cx, cz: n.cz }; try { this.build(n.cx, n.cz - off / S0, off, cell); } catch (e) { console.error('w2 cell', e); } group.add(grp); this.map.set(n.k, cell); built++; L.count++; }
+      for (const n of todo) { if (!flush && (built >= budget * 6 || (built >= 1 && performance.now() - t0 > 2.5))) break; const off = n.cz * S0 >= LP.zc ? P : 0, grp = new THREE.Group(), cell = { g: grp, cols: [], its: [], tick: [], cx: n.cx, cz: n.cz }; try { this.build(n.cx, n.cz - off / S0, off, cell); } catch (e) { console.error('w2 cell', e); } group.add(grp); this.map.set(n.k, cell); built++; L.count++; }
       return built;
     }
     drop(k, c) { group.remove(c.g); c.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const o of c.cols) W.removeCollider && W.removeCollider(o); for (const it of c.its) { const i = W.interactables.indexOf(it); if (i >= 0) W.interactables.splice(i, 1); } for (const b of c.bridges || []) { const i = L.bridges.indexOf(b); if (i >= 0) L.bridges.splice(i, 1); } this.map.delete(k); }
