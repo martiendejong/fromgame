@@ -63,14 +63,14 @@ Legend: DONE = in the game now, TODO = on the JengoWork board (FROM (3D game)).
 52. DONE Exploration map (M), cave map
 53. DONE Seeded story engine, event library, GM-added events, saves
 54. DONE Crafting (talismans from stone, torches), hunger and thirst (optional)
-55. TODO Handheld radio, phone camera
-56. TODO Fire and lanterns as light sources
+55. DONE Handheld radio (3 channels), phone camera with photo album and from:photo event (r2 systems II)
+56. DONE Campfires, held lantern/torch, fuel, creatures avoid fire, fire spread to buildings (r2 systems II)
 57. TODO Spatial audio, footsteps, voices (TTS option)
-58. TODO Interaction wheel with multiple actions per object
+58. DONE Interaction wheel (Q), data driven actions (r2 systems II)
 59. TODO Journal clue board and relationship graph
 60. TODO Save slots, settings, difficulty presets, permadeath option
 61. TODO Touch controls, gamepad, accessibility (subtitles for sounds)
-62. TODO Jump and climb, ladders
+62. DONE Jump, vault low obstacles, ladders, lookout and watchtower (r2 systems II)
 63. TODO Vehicles: other cars, horn, headlight signalling
 64. DONE Throwables (rocks, bottles) to lure creatures
 65. DONE Traps (tripwires, bells) and alarms
