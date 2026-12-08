@@ -98,6 +98,7 @@ const TG = { x: 0, y: 0, z: 0 };
 export function npcLook(p, n, game) {
   const now = performance.now() / 1000, P = game.player, talking = game.talking === n, d = Math.hypot(P.x - n.x, P.z - n.z);
   if (p._seat) { p.lookAt(null); return; }
+  if (n._lookAt && n._lookAt.until > now) { p.lookAt(n._lookAt); return; }   // round 2: emotes and group reactions steer the gaze (engine/life2.js)
   if (talking) { p.lookAt(P); return; }
   if (game.talking && game.talking !== n && game.talking.alive && p.state !== 'die') { const s = game.talking, ds = Math.hypot(s.x - n.x, s.z - n.z); if (ds < 7 && d < 30) { TG.x = s.x; TG.z = s.z; TG.y = s.gy || 0; p.lookAt(TG); return; } }   // listening to the conversation
   if (!game.inCar && d < 9 && p.state !== 'die' && !(n.hostile && !n.afraid)) {   // a passer-by notices you now and then

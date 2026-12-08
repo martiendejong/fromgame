@@ -51,6 +51,7 @@ export function initJournal(g, X) {
     for (const n of P) { const e = $(`<div class="person ${n.alive === false ? 'dead' : ''}" style="cursor:pointer"><div class="av" style="background:${rgb((n.cast.look || {}).shirt)};border:2px solid ${skinTone((n.cast.look || {}).skin)}">${esc(initials(n.name))}</div><div><b>${esc(n.name)}</b><br><span class="dim">${esc(n.cast.role || '')}</span></div></div>`); e.onclick = () => show(n); box.appendChild(e); }
     cv.onclick = ev => { const r = cv.getBoundingClientRect(), mx = (ev.clientX - r.left) * W / r.width, my = (ev.clientY - r.top) * H / r.height; for (const p of pos.values()) if (Math.hypot(p.x - mx, p.y - my) < 20) show(p.n); };
     const keep = P.find(n => n.id === sel); if (keep) show(keep);
+    if (g.life2) body.insertAdjacentHTML('beforeend', g.life2.bondsHtml());   // round 2: friendships, rivalries, romances, funerals (story.l2)
   }
 
   // ---------------------------------------------------------------- map overlay

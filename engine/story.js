@@ -24,7 +24,7 @@ export class Story {
   constructor(game) { this.g = game; this.reset(1); }
   reset(seed) {
     this.seed = seed >>> 0; this.n = 0; this.rand = rng(this.seed); this.cast = []; this.fired = {}; this.lastFired = {}; this.timers = []; this.library = []; this.relN = {}; this.shelter = {}; this.scenario = null; this.people = []; this.follow = true;
-    this.trust0 = {}; this.locals = []; this.names = new Set(); this.recent = []; this.lastNightAt = -1e9; this.phaseDone = {}; this.gmNew = 0; this.threads = [];
+    this.trust0 = {}; this.locals = []; this.l2 = null; this.names = new Set(); this.recent = []; this.lastNightAt = -1e9; this.phaseDone = {}; this.gmNew = 0; this.threads = [];
   }
   r() { return this.rand(); }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
@@ -247,9 +247,9 @@ export class Story {
   // ---------------------------------------------------------------- summary for the game master + persistence
   summary() { return { seed: this.seed, opening: this.scenario && this.scenario.id, people: this.people.map(p => p.entry.name), recentEvents: this.recent.slice(-8).map(r => r.text), shelterTonight: this.shelter[this.g.clock.day] || null, libraryAdded: this.library.map(e => e.id), pendingTimers: this.timers.map(t => t.event) }; }
   castExtra() { return this.cast.map(c => ({ id: c.id, name: c.name, role: c.role, traits: c.traits })); }
-  toJSON() { return { seed: this.seed, n: this.n, cast: this.cast, fired: this.fired, lastFired: this.lastFired, timers: this.timers, library: this.library, relN: this.relN, shelter: this.shelter, scenario: this.scenario && this.scenario.id, people: this.people.map(p => ({ ref: p.ref, id: p.entry.id })), follow: this.follow, names: [...this.names], recent: this.recent.slice(-20), phaseDone: this.phaseDone, trust0: this.trust0 }; }
+  toJSON() { return { seed: this.seed, n: this.n, cast: this.cast, fired: this.fired, lastFired: this.lastFired, timers: this.timers, library: this.library, relN: this.relN, l2: this.l2, shelter: this.shelter, scenario: this.scenario && this.scenario.id, people: this.people.map(p => ({ ref: p.ref, id: p.entry.id })), follow: this.follow, names: [...this.names], recent: this.recent.slice(-20), phaseDone: this.phaseDone, trust0: this.trust0 }; }
   fromJSON(j) {
-    if (!j) return; this.reset(j.seed); this.n = j.n || 0; this.cast = j.cast || []; this.fired = j.fired || {}; this.lastFired = j.lastFired || {}; this.timers = j.timers || []; this.library = j.library || []; this.relN = j.relN || {}; this.shelter = j.shelter || {}; this.scenario = SCENARIOS.find(s => s.id === j.scenario) || null;
+    if (!j) return; this.reset(j.seed); this.n = j.n || 0; this.cast = j.cast || []; this.fired = j.fired || {}; this.lastFired = j.lastFired || {}; this.timers = j.timers || []; this.library = j.library || []; this.relN = j.relN || {}; this.l2 = j.l2 || null; this.shelter = j.shelter || {}; this.scenario = SCENARIOS.find(s => s.id === j.scenario) || null;
     this.people = (j.people || []).map(p => ({ ref: p.ref, entry: this.castEntry(p.id) })).filter(p => p.entry); this.follow = j.follow !== false; this.names = new Set(j.names || []); this.recent = j.recent || []; this.phaseDone = j.phaseDone || {}; this.trust0 = j.trust0 || {}; this.rand = rng((this.seed ^ (Object.keys(this.fired).length * 7919)) >>> 0);
   }
 }
