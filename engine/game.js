@@ -15,6 +15,7 @@ import { buildUI, STR } from './ui.js';
 import { makeAudio } from './audio.js';
 import { installUIPlus } from './ui_plus.js';
 import { npcReply, offlineAct, OFFLINE_TEXT } from './offline.js';
+import { AI2 } from './ai2.js';   // creatures and AI II (engine/ai2_*.js)
 import { Play } from './play.js';   // gameplay layer: passengers, NPC drivers, car damage, throwables, traps, crafting, barter, chores, achievements, difficulty
 
 const BEAT_NL = {
@@ -46,7 +47,7 @@ export class Game {
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
-    this.play = new Play(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.setupTitle();
+    this.play = new Play(this); this.ai2 = new AI2(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
@@ -963,7 +964,7 @@ export class Game {
     this.world.colLevel = 0; this.stepCar(dt); this.world.colLevel = this.player.level || 0; this.stepPlayer(dt); this.world.colLevel = 0; this.stepVan(dt);
     if (!this.away) for (const n of this.npcs) this.stepNpc(n, sdt);
     for (const c of this.creatures) this.stepCreature(c, sdt); this.creatures = this.creatures.filter(c => { if (c.dead) { this.scene.remove(c.h.group); return false; } return true; });
-    for (const e of this.extra) this.stepExtra(e, dt); this.extra = this.extra.filter(e => !e.dead); this.play.update(dt);
+    for (const e of this.extra) this.stepExtra(e, dt); this.extra = this.extra.filter(e => !e.dead); this.play.update(dt); this.ai2.update(dt);
     this.inside = !!(this.world.placeAt(this.player.x, this.player.z)); if (this.looping === undefined) this.looping = false; this.loopCheck(); this.dormancy();
     // first-town beat
     const dc = Math.hypot(this.player.x, this.player.z - 30); if (!this.flags.arrivedTown && dc < 270 && this.inCar !== undefined && this.flags.drove !== false) this.arriveTown();
