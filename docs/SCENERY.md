@@ -20,3 +20,13 @@ Everything you see in the world that is not a building plan or a creature. Gener
 
 ## Shots
 `SHOTS=road,town,forest,colony,fallen,bottle,lighthouse,cave,night,dread python tests/scenery_shot.py [low|medium|high] [port] [tag]` writes `shots/<tag>_<tier>_<scene>.png` (software GL: use `low` or `medium` to iterate).
+
+## World polish (branch polish-world)
+- **Wind** (`WIND` in scenery.js): gusts travel along +x with a z-periodic wobble (so the loop seam is exact); low plants sway linearly with height. Strength follows the weather. **Cloud shadows**, **standing puddles** (rise in rain, dry slowly), **road haze sheen** and a second **detail normal** scale are fragment patches (`skyfx`) on terrain and road materials.
+- **Ground cover** (`flowerGeo`, `mushroomGeo`, `reedGeo`, `rockClusterGeo`, `branchGeo`, moss patches): own random stream per chunk on folded coordinates; half density on `?q=low`.
+- **Village detail** (`villageDetail`): picket fence, vegetable patch, laundry line, firewood stack, rain barrel, bike, hanging lantern whose glass glows at dusk; chimneys feed the smoke system.
+- **Road detail**: cat's eyes, delineators, warning signs, skid marks before the fallen tree and at hash-chosen spots (folded coordinates, identical in the loop copy).
+- **Landmarks**: lighthouse beam (long, tilted, fading, with a lens flare), radio tower and water tower beacons, bottle tree glints, water tower dusk silhouette.
+- **Ambient tick** (`engine/ambient_world.js`, driven from the atmosphere hook, frozen by `__freezeFx`): fireflies, pollen, smoke, lanterns, beacons, wind uniforms, wildlife (`engine/wildlife.js`: spawned around the camera at runtime, never harms, tier-gated counts).
+- **Chunk streaming**: terrain and forest chunks are generators run from a job queue with a per-frame time budget (`W.buildMs`); `updateForest(..., budget > 100)` still builds everything at once (tests).
+- Test: `python tests/polish_world.py [tier] [port] [shots]` writes `shots/pw_<tier>_<name>.png`.
