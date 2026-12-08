@@ -22,6 +22,7 @@ export function initJournal(g, X) {
       const L = g.dir.log.filter(l => l.kind !== 'system').slice(-40).map(l => `<div class="jl ${l.kind}"><b>${l.t}</b> ${esc(l.text)}</div>`).join('');
       body.innerHTML = `<div style="margin-bottom:8px;color:#d8c98a">${g.t('objective')}: ${esc(g.objective || '-')}</div>${L || '<div class="dim">-</div>'}`;
     } else if (tab === 'board') renderBoard(body); else renderNotes(body);
+    if (tab !== 'board' && g.play && g.play.journalHtml) { body.insertAdjacentHTML('beforeend', g.play.journalHtml()); g.play.bindJournal(body); }   // achievements, chore, run link (gameplay layer)
     j.scrollTop = tab === 'log' ? 1e6 : 0;
   }
   function renderNotes(body) {

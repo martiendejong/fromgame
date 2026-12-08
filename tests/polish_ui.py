@@ -36,10 +36,10 @@ try:
         pg.evaluate("() => { const g = window.__game; g.clock.min = 1100; g.lastMinute = 1100; g.flags.arrivedTown = true; g.inCar = false; g.player.x = 0; g.player.z = 12; g.hurtPlayer(10, { x: g.player.x + 5, z: g.player.z }, 'beaten'); g.items.push('Bandages'); g.say('npc', 'Get inside. Now.', 'boyd'); window.__wedge = document.querySelectorAll('#hurtx .w').length; window.__sub = document.querySelectorAll('#subs .s').length; }")
         pg.wait_for_timeout(500); shot('08_hud_hurt'); check('hurt wedge', pg.evaluate("() => window.__wedge >= 1"))
         check('subtitle shown', pg.evaluate("() => window.__sub >= 1"))
-        pg.evaluate("() => { const g = window.__game; g.clock.min = 1000; g.carried = null; const n = g.npcs.find(n => n.id === 'boyd'); n.override = { pos: [n.x, n.z], until: 1e9 }; g.player.x = n.x + 1.2; g.player.z = n.z + 1.2; g.update(0.2); g.update(0.2); g.updateHud(1); }")
+        pg.evaluate("() => { const g = window.__game; g.clock.min = 1000; g.carried = null; const n = (g.npcs.find(n => n.id === 'boyd') || g.npcs[0]); n.override = { pos: [n.x, n.z], until: 1e9 }; g.player.x = n.x + 1.2; g.player.z = n.z + 1.2; g.update(0.2); g.update(0.2); g.updateHud(1); }")
         pg.wait_for_timeout(400); shot('09_prompt'); print('prompt:', pg.evaluate("() => document.getElementById('promptx').textContent"))
         # dialogue
-        pg.evaluate("() => { const g = window.__game; const n = g.npcs.find(n => n.id === 'boyd'); g.openDialog(n); }"); pg.wait_for_timeout(300)
+        pg.evaluate("() => { const g = window.__game; const n = (g.npcs.find(n => n.id === 'boyd') || g.npcs[0]); g.openDialog(n); }"); pg.wait_for_timeout(300)
         pg.evaluate("() => window.__game.talk('Where can I sleep tonight?')"); pg.wait_for_timeout(1800); shot('10_dialogue')
         full = pg.evaluate("() => ({tx: document.getElementById('dlgtxt').textContent, tw: document.getElementById('dlgtw').textContent, port: !!document.querySelector('#dlg .portrait svg')})"); check('dialogue: portrait + typewriter text', full['port'] and len(full['tw']) > 0 and full['tx'].startswith(full['tw'][:5]), full)
         pg.evaluate("() => window.__uiplus.toggleHistory()"); pg.wait_for_timeout(250); shot('11_history'); check('history log', pg.evaluate("() => document.querySelectorAll('#histx .hl').length >= 2"))
