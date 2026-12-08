@@ -189,6 +189,26 @@ def check():
     sys.exit(1 if bad else 0)
 
 
+def live(ssh):
+    """Add LIVE_TOKEN (game-master bridge secret, generated on the server) to the existing service environment WITHOUT touching the other variables; fetch it to tools/.gmlive_token (gitignored)."""
+    lines = ["$ErrorActionPreference='Stop'", "$f='C:\\apps\\fromgame\\live.token'",
+             "if(-not (Test-Path $f)){ $b=New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ([BitConverter]::ToString($b) -replace '-','').ToLower() | Set-Content -NoNewline $f; icacls $f /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null }",
+             "$t=(Get-Content $f -Raw).Trim()", "$cur=@(& nssm get %s AppEnvironmentExtra) | Where-Object { $_ -and ($_ -notlike 'LIVE_TOKEN=*') }" % SERVICE,
+             "$a=@($cur) + ('LIVE_TOKEN='+$t)", "& nssm set %s AppEnvironmentExtra $a | Out-Null" % SERVICE, "& nssm restart %s | Out-Null" % SERVICE]
+    sftp = ssh.open_sftp()
+    path = APP_DIR + "/_live.ps1"
+    with sftp.open(path, "w") as f:
+        f.write("\n".join(lines))
+    try:
+        print(ps(ssh, "& C:\\apps\\fromgame\\_live.ps1; Start-Sleep 4; (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:%d/health).Content" % PORT, 90)[0].strip())
+        with sftp.open(APP_DIR + "/live.token") as f:
+            tok = f.read().decode().strip()
+        open(os.path.join(ROOT, "tools", ".gmlive_token"), "w").write(tok)
+        print("token saved to tools/.gmlive_token (%d chars)" % len(tok))
+    finally:
+        ps(ssh, "Remove-Item C:\\apps\\fromgame\\_live.ps1 -Force")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if "--plan" in a or not a:
@@ -198,7 +218,7 @@ if __name__ == "__main__":
         check()
     if "--dns" in a:
         dns()
-    ssh = connect() if any(x in a for x in ("--setup", "--server", "--env")) else None
+    ssh = connect() if any(x in a for x in ("--setup", "--server", "--env", "--live")) else None
     try:
         if "--setup" in a:
             setup(ssh)
@@ -207,6 +227,8 @@ if __name__ == "__main__":
             print(ps(ssh, "nssm restart %s" % SERVICE)[0].strip())
         if "--env" in a:
             env(ssh)
+        if "--live" in a:
+            live(ssh)
     finally:
         if ssh:
             ssh.close()

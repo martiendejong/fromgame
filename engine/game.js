@@ -20,6 +20,7 @@ import { AI2 } from './ai2.js';   // creatures and AI II (engine/ai2_*.js)
 import { Sys2 } from './sys2.js';   // systems II (round 2): needs, wounds, fire, radio/phone, wheel, secrets, colony, save v2 (wraps methods on the instance)
 import { Life2 } from './life2.js';   // round 2: village life II (conversations, crowds, kids, funerals, routines, emotes, faces); all code in engine/life2*.js
 import { Play } from './play.js';   // gameplay layer: passengers, NPC drivers, car damage, throwables, traps, crafting, barter, chores, achievements, difficulty
+import { installGmLive } from './gmlive.js';   // live game-master bridge (a GM reads the state and queues commands, see server/live.js)
 import { installStoryR2 } from './story_r2.js';   // story round 2: GM memory, endings, world events, clues (engine/story_r2*.js)
 
 const BEAT_NL = {
@@ -51,7 +52,7 @@ export class Game {
     this.keys = {}; this.mouse = { dx: 0, dy: 0, lock: false }; this.camYaw = 0; this.camPitch = 0.22; this.camDist = 5.6; this.camAuto = 0;
     this.state = 'title'; this.paused = false; this.talking = null; this.items = []; this.flags = {}; this.tension = 0.1; this.creatures = []; this.npcs = []; this.extra = []; this.inCar = false;
     this.vehicles = []; this.drops = []; this.settlement = new Settlement(this); this.clock = { day: 1, min: 0, abs: 0 }; this.timeMult = 1; this.sleeping = false; this.objective = ''; this.time = 0; this.lastMinute = -1; this.blackoutT = 0; this.prayAt = 0; this.discovered = new Set(); this.knownPois = new Set(); this.heat = 0; this.lastAttackAt = -99; this.graves = []; this.weather = { type: 'clear', thunderT: 20 }; this.rain = 0; this.mapSpan = 2600; this.wards = []; this.carried = null; this.tracers = []; this.punchCd = 0; this.punchT = 0; this.hurtT = 0; this.flashT = 0; this.flashL = new THREE.PointLight(0xffd9a0, 0, 30, 1.6); this.scene.add(this.flashL); this.saved = this.loadSave();
-    this.play = new Play(this); this.ai2 = new AI2(this); this.life2 = new Life2(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.sys2 = new Sys2(this); installStoryR2(this); this.setupTitle();
+    this.play = new Play(this); this.ai2 = new AI2(this); this.life2 = new Life2(this); this.bindInput(); this.resize(); window.addEventListener('resize', () => this.resize()); this.ui.refreshText(); installUIPlus(this); this.sys2 = new Sys2(this); installStoryR2(this); installGmLive(this); this.setupTitle();
   }
   S() { return STR[this.lang]; } t(k) { return this.S()[k] ?? k; }
   isNight() { const m = this.clock.min, c = this.pack.clock; return m >= c.sunset || m < c.sunrise; }
@@ -650,11 +651,12 @@ export class Game {
       c.think = 0.35 + Math.random() * 0.3; c.tgt = null; const R = (c.ug ? 32 : this.pack.rules.creature.sightRange) * this.play.diff('perception'), sneak = this.keys.KeyC && !this.inCar ? 0.45 : 1, light = this.torchOn && !this.inCar && night && !c.ug ? 1.2 : 1, rEff = R * sneak * light;
       if (c.hp < 14 && !c.fleeing) { c.fleeing = true; this.say('narrator', 'A badly hurt creature limps away into the dark, still smiling.'); }
       const mmin = this.clock.min, predawn = !c.ug && mmin >= this.pack.clock.sunrise - 70 && mmin < this.pack.clock.sunrise;   // they start for the caves well before the sun comes up
-      if (!night || c.fleeing || predawn) { c.state = c.fleeing ? 'flee' : 'retreat'; if (!c.exitId) c.exitId = this.creatureExit(c); }
+      if ((!night && !c.gm) || c.fleeing || (predawn && !c.gm)) { c.state = c.fleeing ? 'flee' : 'retreat'; if (!c.exitId) c.exitId = this.creatureExit(c); }
       else {
         c.exitId = null; let seen = false;
         if (pExposed && !pleased && dP < rEff && (dP < 7 || this.clearShot(c.x, c.z, px, pz))) { c.tgt = [px, pz, 'player']; c.last = [px, pz, this.time]; seen = true; c.state = 'hunt'; }
         if (!seen) for (const n of this.npcs) if (n.alive && this.npcExposed(n, c) && Math.hypot(n.x - c.x, n.z - c.z) < R * 0.8 && this.clearShot(c.x, c.z, n.x, n.z)) { c.tgt = [n.x, n.z, n]; c.state = 'hunt'; seen = true; break; }
+        if (!seen && c.gm && pExposed && !pleased && dP < 320) { c.tgt = [px, pz, 'player']; c.last = [px, pz, this.time]; seen = true; c.state = 'hunt'; }   // a creature the game master sent keeps coming, day or night
         if (!seen && c.alertT > 0 && c.alertPos) { c.tgt = [c.alertPos[0], c.alertPos[1], 'alert']; c.state = 'investigate'; seen = true; }
         if (!seen && c.last && this.time - c.last[2] < 8 && pExposed && !pleased) { c.tgt = [c.last[0], c.last[1], 'memory']; c.state = 'search'; seen = true; if (Math.hypot(c.last[0] - c.x, c.last[1] - c.z) < 2) c.last = null; }
         if (!seen && pleased && pExposed) { c.tgt = [px, pz, 'friend']; c.state = 'friend'; seen = true; }

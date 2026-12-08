@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { handleGm, provider } from './gm.js';
+import { handleLive } from './live.js';
 import { loadAuthConfig, validateAuthConfig, createAuth } from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,11 +35,13 @@ export function createServer(cfg = loadAuthConfig()) {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/health') { res.writeHead(200).end('ok'); return; }
       if (await auth.route(req, res, u)) return;
+      if (u.pathname === '/api/live/peek' || u.pathname === '/api/live/send') { await handleLive(req, res, u, null); return; }   // the game master side: shared secret, no browser session
       const sess = auth.session(req);
       if (!sess) {
         if (u.pathname.startsWith('/api/')) { res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'sign in required' })); return; }
         res.writeHead(302, { location: '/auth/login?return=' + encodeURIComponent(u.pathname + u.search) }).end(); return;
       }
+      if (await handleLive(req, res, u, sess)) return;
       if (u.pathname === '/api/gm' && req.method === 'POST') {
         if (!allow(sess.sub)) { res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '30' }).end(JSON.stringify({ error: 'too many requests' })); return; }
         let body = ''; for await (const ch of req) { body += ch; if (body.length > 64 * 1024) { res.writeHead(413).end(); return; } }
