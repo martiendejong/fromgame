@@ -1,9 +1,16 @@
 // Performance layer II: frame-time statistics (frame / update / render, draw calls, triangles, geometries, textures, JS heap), numbers published to the
 // dev overlay through window.__devStats.push(fn), an optional small frame HUD (?perf=1 or __ux2.perfHud(true)), the phone preset, and a leak test helper.
 // Nothing here changes game rules; it wraps g.update / g.fx.render only to time them.
+import * as THREE from 'three';
 import { clamp } from './ux2_util.js';
 
 export function isPhone() { return /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820); }
+
+// exact geometry accounting for the leak test: three registers a 'dispose' listener named onGeometryDispose when a geometry is first uploaded to the GPU, so wrapping
+// addEventListener on BufferGeometry gives the set of geometries the renderer currently holds (removed again when they are disposed). Cost: one Set entry per upload.
+const uploaded = new Set();
+(() => { const proto = THREE.BufferGeometry.prototype; if (proto.__ux2track) return; proto.__ux2track = true; const add = proto.addEventListener;
+  proto.addEventListener = function (type, fn) { if (type === 'dispose' && fn && fn.name === 'onGeometryDispose') { const self = this, h = () => { uploaded.delete(self); self.removeEventListener('dispose', h); }; uploaded.add(self); add.call(this, 'dispose', h); } return add.apply(this, arguments); }; })();
 
 export function initPerf(g, X) {
   const N = 180, ft = new Float32Array(N), ut = new Float32Array(N), rt = new Float32Array(N); let i = 0, filled = 0, last = performance.now(), updMs = 0, renMs = 0;
@@ -26,14 +33,21 @@ export function initPerf(g, X) {
   // frustum culling pass: the forest/undergrowth InstancedMeshes are created with frustumCulled = false (a default instanced bounding sphere would be the single
   // base geometry and make trees vanish), so every chunk behind the camera is drawn too. Give each one a real bounding sphere over its instances and let three cull per chunk
   // (per camera, so the shadow pass still culls against the light frustum). Done from here so engine/world.js stays untouched; ?nocull in the URL disables it.
-  const seen = new WeakSet(), culled = []; let scanT = 0, culling = !/[?&]nocull/.test(location.search);
-  const cullScan = () => { if (!g.world || !g.world.group) return; g.world.group.traverse(o => { if (!o.isInstancedMesh || o.frustumCulled !== false || seen.has(o) || !(o.count > 0) || o.userData.noCull) return; seen.add(o);
+  const seen = new WeakSet(); let culled = []; let scanT = 0, culling = !/[?&]nocull/.test(location.search);
+  const cullScan = () => { if (!g.world || !g.world.group) return; culled = culled.filter(o => o.parent && o.parent.parent);   // forget meshes of evicted chunks (no strong refs kept)
+    g.world.group.traverse(o => { if (!o.isInstancedMesh || o.frustumCulled !== false || seen.has(o) || !(o.count > 0) || o.userData.noCull) return; seen.add(o);
     try { o.computeBoundingSphere(); const bs = o.boundingSphere; if (bs && isFinite(bs.radius) && bs.radius > 0) { bs.radius += 6; o.frustumCulled = culling; culled.push(o); } } catch { /* leave it uncullable */ } }); };
+  // leak guard: engine/world.js drops a forest chunk by disposing its InstancedMeshes only; the per-chunk points of interest (tents, shacks, graves, ... built by def.make())
+  // keep their own BufferGeometries on the GPU forever (found by the teleport leak test: ~+25 geometries per 250 frames). Chunk groups that left world.group get their
+  // non-instanced geometries disposed here (three re-uploads a shared geometry if it is ever used again). Proper fix for engine/world.js: traverse ch.g in the eviction line.
+  let known = new Set(), disposedGeo = 0, guardOn = !/[?&]noguard/.test(location.search);
+  const guardScan = () => { const gr = g.world && g.world.group; if (!gr || !guardOn) return; const cur = new Set(); for (const c of gr.children) if (c.isGroup) cur.add(c);
+    for (const c of known) if (!cur.has(c) && !c.parent) c.traverse(o => { if (!o.isInstancedMesh && o.geometry) { o.geometry.dispose(); disposedGeo++; } }); known = cur; };
   const setCulling = on => { culling = !!on; for (const o of culled) o.frustumCulled = culling; };
   // optional small HUD
   let hud = null; const showHud = on => { if (on && !hud) { hud = document.createElement('div'); hud.id = 'ux2perf'; document.body.appendChild(hud); } if (hud) hud.hidden = !on; X.perfHudOn = !!on; };
   if (/[?&]perf(=1|&|$)/.test(location.search)) showHud(true);
-  let acc = 0; X.tickPerf = dt => { scanT -= dt; if (scanT <= 0) { scanT = 1.2; cullScan(); } acc += dt; if (acc > 0.5) { acc = 0; if (hud && !hud.hidden) hud.textContent = line(); } };
+  let acc = 0; X.tickPerf = dt => { scanT -= dt; if (scanT <= 0) { scanT = 1.2; cullScan(); guardScan(); } acc += dt; if (acc > 0.5) { acc = 0; if (hud && !hud.hidden) hud.textContent = line(); } };
 
   // adaptive HUD: the HUD module redraws its compass every frame; when frames are slow (> 28 ms) run it at ~20 Hz instead
   { const th = X.tickHud; let hacc = 0; if (th) X.tickHud = dt => { hacc += dt; if (avg(ft) > 28 && hacc < 0.05) return; const d = hacc; hacc = 0; th(d); }; }
@@ -50,11 +64,14 @@ export function initPerf(g, X) {
     for (let k = 0; k < n; k++) {
       if (k % step === 0) { const a = (k / step) * 2.399, d = 60 + ((k / step) % 40) * 9; P.x = ox + Math.cos(a) * d; P.z = oz + Math.sin(a) * d; }
       g.update(1 / 30); if (k % renderEvery === 0) g.fx.render(1 / 30);
-      if (k % 50 === 49) await tick();
-      if (k % 250 === 249) { g.fx.render(1 / 30); const s = stats(); samples.push({ k: k + 1, geo: s.geometries, tex: s.textures, prog: s.programs, heap: Math.round(s.heapMB) }); }
+      if (k % 50 === 49) { guardScan(); await tick(); }
+      if (k % 250 === 249) {   // settle: stand still so the chunk builder catches up and evictions happen, then count; also count geometries the renderer holds that no object in the scene uses any more
+        for (let j = 0; j < 90; j++) g.update(1 / 30); guardScan(); g.fx.render(1 / 30); const s = stats(), reach = new Set(); g.scene.traverse(o => { if (o.geometry) reach.add(o.geometry); });
+        const lost = [...uploaded].filter(ge => !reach.has(ge)), by = {}; for (const ge of lost) { const key = ge.type + ' v' + (ge.attributes.position ? ge.attributes.position.count : 0) + ' ' + Object.keys(ge.attributes).join(','); by[key] = (by[key] || 0) + 1; }
+        samples.push({ k: k + 1, geo: s.geometries, tracked: uploaded.size, lost: lost.length, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4), tex: s.textures, prog: s.programs, heap: Math.round(s.heapMB) }); }
     }
     P.x = ox; P.z = oz; g.paused = was; return { start: { geo: r0.geometries, tex: r0.textures }, samples, end: stats() };
   };
-  X.perf = { stats, line, leak, showHud, isPhone, clamp, setCulling, cullScan, culledCount: () => culled.length };
+  X.perf = { stats, line, leak, showHud, isPhone, clamp, setCulling, cullScan, guardScan, setGuard: on => { guardOn = !!on; }, culledCount: () => culled.length, disposedCount: () => disposedGeo };
   return X.perf;
 }
